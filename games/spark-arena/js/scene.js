@@ -4,124 +4,15 @@ import { THREE, toonMat, addOutline, canvasTexture } from '../../../shared/table
 import { charById } from './data/characters.js';
 import { SAFE_HP } from './rules.js';
 
-export const TEAM_HEX = [0x3d8bfd, 0xf03e3e];
+import { buildModel, animateModel, TEAM_HEX } from './models.js';
+export { TEAM_HEX };
+const MODEL_SCALE = 1.15; // 위에서 봐도 잘 보이게 살짝 크게
 export const TEAM_CSS = ['#3d8bfd', '#f03e3e'];
 const INK = 0x1e2a3a;
 const _m = new THREE.Matrix4();
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
-
-// ---------- 캐릭터 모형 ----------
-export function buildModel(chId, team) {
-  const ch = charById(chId);
-  const L = ch.look;
-  const g = new THREE.Group();
-  const body = new THREE.Group();
-  g.add(body);
-  const mat = (c) => toonMat(c);
-  const add = (geo, color, x, y, z, parent = body, outline = true) => {
-    const m = new THREE.Mesh(geo, mat(color));
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    if (outline) addOutline(m, { color: INK, thickness: 0.035 });
-    parent.add(m);
-    return m;
-  };
-  if (L.kind === 'golem') {
-    add(new THREE.CylinderGeometry(0.36, 0.28, 0.55, 10), L.body, 0, 0.3, 0);
-    add(new THREE.CylinderGeometry(0.4, 0.4, 0.1, 10), L.item, 0, 0.6, 0);
-    add(new THREE.SphereGeometry(0.3, 10, 8), L.belly, 0, 0.82, 0);
-    const leaf = add(new THREE.ConeGeometry(0.14, 0.4, 5), 0x3f9b39, 0.12, 1.15, 0);
-    leaf.rotation.z = -0.5;
-    const leaf2 = add(new THREE.ConeGeometry(0.12, 0.34, 5), 0x52b947, -0.12, 1.1, 0.04);
-    leaf2.rotation.z = 0.6;
-  } else {
-    add(new THREE.SphereGeometry(0.34, 12, 10), L.body, 0, 0.42, 0).scale.set(1, 1.1, 0.95);
-    add(new THREE.SphereGeometry(0.22, 10, 8), L.belly, 0, 0.36, -0.17, body, false).scale.set(1, 1.1, 0.5);
-    if (L.kind === 'raccoon') {
-      add(new THREE.ConeGeometry(0.1, 0.18, 6), L.body, -0.2, 0.84, 0);
-      add(new THREE.ConeGeometry(0.1, 0.18, 6), L.body, 0.2, 0.84, 0);
-      add(new THREE.BoxGeometry(0.5, 0.1, 0.06), 0x3a2f28, 0, 0.55, -0.31, body, false); // 눈가 무늬
-      const lid = add(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 14), L.item, 0, 0.42, -0.42);
-      lid.rotation.x = Math.PI / 2;
-      add(new THREE.SphereGeometry(0.06, 8, 6), 0x3a3f45, 0, 0.42, -0.47, body, false);
-    } else if (L.kind === 'frog') {
-      add(new THREE.SphereGeometry(0.12, 10, 8), L.body, -0.15, 0.78, -0.08);
-      add(new THREE.SphereGeometry(0.12, 10, 8), L.body, 0.15, 0.78, -0.08);
-      const gun = add(new THREE.CylinderGeometry(0.07, 0.09, 0.42, 8), L.item, 0.26, 0.38, -0.3);
-      gun.rotation.x = Math.PI / 2;
-      add(new THREE.SphereGeometry(0.12, 8, 6), 0xffd43b, 0.26, 0.48, -0.1);
-    } else if (L.kind === 'girl') {
-      add(new THREE.SphereGeometry(0.36, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), 0x5c3d2e, 0, 0.5, 0.03);
-      add(new THREE.SphereGeometry(0.1, 8, 6), 0x5c3d2e, 0, 0.68, 0.3);
-      const plane = add(new THREE.ConeGeometry(0.16, 0.5, 3), L.item, 0.32, 0.5, -0.12);
-      plane.rotation.x = -Math.PI / 2;
-    } else if (L.kind === 'cat' || L.kind === 'fox' || L.kind === 'bat') {
-      const big = L.kind === 'bat' ? 1.4 : L.kind === 'fox' ? 1.2 : 1;
-      for (const sx of [-1, 1]) add(new THREE.ConeGeometry(0.09 * big, 0.2 * big, 4), L.body, sx * 0.19, 0.84, 0);
-      if (L.kind === 'fox') add(new THREE.ConeGeometry(0.08, 0.2, 6), L.belly, 0, 0.44, -0.38).rotation.x = -Math.PI / 2;
-      if (L.kind === 'bat')
-        for (const sx of [-1, 1]) {
-          const w = add(new THREE.ConeGeometry(0.22, 0.5, 3), L.belly, sx * 0.42, 0.5, 0.05);
-          w.rotation.z = sx * -1.3;
-        }
-      else add(new THREE.SphereGeometry(0.1, 8, 6), L.item, 0.3, 0.32, -0.22);
-    } else if (L.kind === 'bear' || L.kind === 'mole') {
-      if (L.kind === 'bear') for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.1, 8, 6), L.body, sx * 0.22, 0.8, 0.02);
-      else add(new THREE.SphereGeometry(0.08, 8, 6), 0xff8fab, 0, 0.42, -0.36, body, false);
-      add(new THREE.BoxGeometry(0.2, 0.2, 0.2), L.item, 0.32, 0.34, -0.2);
-    } else if (L.kind === 'bunny') {
-      for (const sx of [-1, 1]) add(new THREE.CapsuleGeometry(0.06, 0.3, 4, 8), L.body, sx * 0.12, 0.98, 0.02);
-      add(new THREE.SphereGeometry(0.09, 8, 6), L.item, 0.3, 0.34, -0.2);
-    } else if (L.kind === 'bird') {
-      add(new THREE.ConeGeometry(0.07, 0.18, 6), 0xffa94d, 0, 0.46, -0.38).rotation.x = -Math.PI / 2;
-      for (const sx of [-1, 1]) {
-        const w = add(new THREE.SphereGeometry(0.14, 8, 6), L.body, sx * 0.34, 0.4, 0.02);
-        w.scale.set(0.5, 1, 1);
-      }
-      add(new THREE.SphereGeometry(0.06, 6, 6), L.item, 0, 0.8, 0.04);
-    } else if (L.kind === 'robot') {
-      add(new THREE.BoxGeometry(0.42, 0.28, 0.36), L.body, 0, 0.82, 0);
-      add(new THREE.CylinderGeometry(0.015, 0.015, 0.2, 4), 0x495057, 0, 1.04, 0, body, false);
-      add(new THREE.SphereGeometry(0.05, 6, 6), L.item, 0, 1.15, 0);
-      for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.12, 0.12, 0.2), L.item, sx * 0.38, 0.4, -0.12);
-    } else if (L.kind === 'ghost') {
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        add(new THREE.ConeGeometry(0.07, 0.18, 5), L.body, Math.cos(a) * 0.24, 0.1, Math.sin(a) * 0.24).rotation.x = Math.PI;
-      }
-      add(new THREE.SphereGeometry(0.1, 8, 6), L.item, 0.3, 0.42, -0.22);
-    }
-    if (L.hat != null) {
-      add(new THREE.CylinderGeometry(0.2, 0.22, 0.14, 10), L.hat, 0, L.kind === 'robot' ? 1.0 : 0.8, 0);
-    }
-    // 눈
-    for (const sx of [-1, 1]) {
-      const yy = L.kind === 'frog' ? 0.8 : L.kind === 'robot' ? 0.84 : 0.52;
-      const zz = L.kind === 'frog' ? -0.17 : L.kind === 'robot' ? -0.19 : -0.3;
-      add(new THREE.SphereGeometry(0.05, 6, 6), 0x111111, sx * (L.kind === 'frog' ? 0.15 : 0.11), yy, zz, body, false);
-    }
-  }
-  if (L.kind === 'golem')
-    for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.05, 6, 6), 0x111111, sx * 0.11, 0.86, -0.27, body, false);
-  // 발밑 팀 고리
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.5, 24), new THREE.MeshBasicMaterial({ color: TEAM_HEX[team], transparent: true, opacity: 0.9 }));
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.03;
-  g.add(ring);
-  // 보호막 거품, 느려짐 고리 (평소엔 숨김)
-  const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.28, depthWrite: false }));
-  bubble.position.y = 0.5;
-  bubble.visible = false;
-  const frost = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 24), new THREE.MeshBasicMaterial({ color: 0x74c0fc, transparent: true, opacity: 0.85 }));
-  frost.rotation.x = -Math.PI / 2;
-  frost.position.y = 0.05;
-  frost.visible = false;
-  g.add(bubble, frost);
-  g.userData = { body, ring, bubble, frost };
-  return g;
-}
 
 // ---------- 무대 ----------
 export class ArenaStage {
@@ -134,6 +25,8 @@ export class ArenaStage {
     this.sun = new THREE.DirectionalLight(0xffffff, 1.5);
     this.sun.position.set(6, 14, 4);
     this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.03;
     Object.assign(this.sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 40 });
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.world = new THREE.Group();
@@ -476,9 +369,23 @@ export class ArenaStage {
         this.world.add(m);
         this.models.set(p.id, m);
       }
+      const u = m.userData;
+      // 쓰러짐: 0.55초 동안 뒤로 넘어지며 작아진 뒤 사라짐
+      if (!p.alive && m.visible && u.dying == null) u.dying = 0.55;
+      if (p.alive) u.dying = null;
+      if (u.dying != null && u.dying > 0) {
+        u.dying -= dt;
+        const k = 1 - Math.max(0, u.dying) / 0.55;
+        u.rig.rotation.x = k * 1.5;
+        u.rig.position.y = Math.sin(k * Math.PI) * 0.3;
+        m.scale.setScalar(MODEL_SCALE * (1 - k * k * 0.9));
+        if (u.dying <= 0) m.visible = false;
+        continue;
+      }
       const visible = p.alive && !p.hidden;
       m.visible = visible;
       if (!visible) continue;
+      m.scale.setScalar(MODEL_SCALE);
       // 부드럽게 따라가기 (온라인 보간 자리)
       const k = 1 - Math.exp(-dt * 25);
       const moved = Math.hypot(p.x - m.position.x, p.y - m.position.z);
@@ -492,23 +399,17 @@ export class ArenaStage {
       let d = target - m.rotation.y;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       m.rotation.y += d * Math.min(1, dt * 14);
-      const body = m.userData.body;
       const walking = moved > 0.004;
-      m.userData.walk = (m.userData.walk || 0) + (walking ? dt * 14 : 0);
-      body.position.y = walking ? Math.abs(Math.sin(m.userData.walk)) * 0.08 : 0;
-      body.scale.y += (1 - body.scale.y) * Math.min(1, dt * 12);
+      animateModel(m, dt, { walking, dashing: p.dashing });
       m.userData.bubble.visible = !!p.shield && p.alive;
       m.userData.frost.visible = p.slow > 0 && p.alive;
-      if (p.dashing) body.rotation.x = -0.35;
-      else body.rotation.x *= 0.8;
       // 내 것이 수풀 속이면 반투명
-      const ghost = p.inBush;
-      body.traverse((o) => {
-        if (o.material && o.material.opacity !== undefined && o.material.isMeshToonMaterial) {
-          o.material.transparent = ghost;
-          o.material.opacity = ghost ? 0.55 : 1;
-        }
-      });
+      const mat = m.userData.mat;
+      if (mat.transparent !== !!p.inBush) {
+        mat.transparent = !!p.inBush;
+        mat.opacity = p.inBush ? 0.55 : 1;
+        mat.needsUpdate = true;
+      }
     }
     for (const [id, m] of this.models)
       if (!seen.has(id)) {
@@ -590,7 +491,7 @@ export class ArenaStage {
     this.preview = null;
     if (!chId) return;
     const m = buildModel(chId, 0);
-    m.scale.setScalar(2.4);
+    m.scale.setScalar(2.2);
     this.preview = m;
     this.scene.add(m);
   }
@@ -619,6 +520,7 @@ export class ArenaStage {
     }
     if (this.preview) {
       this.preview.rotation.y += dt * 0.9;
+      animateModel(this.preview, dt);
       this.camPos.set(0, 3.2, 7.5);
       this.camLook.set(0, 1.1, 0);
       this.preview.position.set(this.portrait ? 0 : 2.2, 0, 0);

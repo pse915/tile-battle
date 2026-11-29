@@ -5,6 +5,7 @@ import * as ui from '../../../shared/ui-core.js';
 import { common } from '../../../shared/storage.js';
 import { TutorialRunner } from '../../../shared/tutorial-core.js';
 import { ArenaStage, TEAM_CSS } from './scene.js';
+import { kickModel, hitModel } from './models.js';
 import { Controls } from './controls.js';
 import { audio } from './audio.js';
 import { CHARACTERS, ROLES, charById } from './data/characters.js';
@@ -371,6 +372,7 @@ function handleEvents(evs) {
   for (const e of evs) {
     switch (e.t) {
       case 'shot':
+        kickModel(stage.models.get(e.id));
         if (e.id === meId && !m.net) audio.shot(e.shape);
         break;
       case 'hit': {
@@ -390,7 +392,7 @@ function handleEvents(evs) {
           document.body.classList.add('sa-ouch');
         }
         const model = stage.models.get(e.id);
-        if (model) model.userData.body.scale.y = 0.75; // 맞으면 찌그러짐
+        hitModel(model); // 맞으면 번쩍·찌그러짐
         break;
       }
       case 'kill': {
@@ -478,6 +480,10 @@ async function endMatch(team) {
   const m = match;
   controls.setEnabled(false);
   const won = !m.spectate && team === m.s.players[m.me].team;
+  for (const p of m.s.players) {
+    const md = stage.models.get(p.id);
+    if (md) md.userData.pose = p.team === team ? 'win' : 'lose';
+  }
   if (won || m.spectate) {
     audio.win();
     ui.confetti(3);
