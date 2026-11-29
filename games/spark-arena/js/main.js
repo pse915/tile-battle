@@ -633,9 +633,10 @@ async function pause() {
   if (choice === 'exit') toMenu();
 }
 
-// ---------- 튜토리얼: 이동 → 공격 → 필살기 → 수풀 → 목표 ----------
+// ---------- 튜토리얼: 이동 → 공격 → 필살기 → 수풀 → 점프대 → 목표 → 다른 모드 ----------
 function runTutorial() {
-  startMatch(common.load('sparkarena:ch', 'frog'), 'easy', { calm: true });
+  // 장터 골목: 보석 쟁탈 + 점프대가 있는 맵
+  startMatch(common.load('sparkarena:ch', 'frog'), 'easy', { calm: true, mapId: 'market' });
   const s = match.s;
   const waitFor = (cond) => () =>
     new Promise((res) => {
@@ -679,9 +680,20 @@ function runTutorial() {
       html: '<p>짙은 초록 🌿 <b>수풀</b>에 들어가면 적에게 안 보여요. 대신 적이 가까이 오거나 내가 쏘면 들켜요.</p>',
     },
     {
-      title: '5. 목표: 보석 쟁탈',
-      html: `<p>가운데 광산의 💎를 주워요. 우리 팀이 <b>${R.GEM_GOAL}개 이상</b>, 상대보다 많은 채로 <b>${R.COUNTDOWN}초</b> 버티면 승리! 쓰러지면 보석을 다 떨어뜨려요. 이제 상대 봇이 움직이기 시작해요!</p>`,
+      title: '5. 점프대',
+      html: '<p>바닥의 🔵 <b>파란 원판</b>이 점프대예요. 밟으면 하얀 화살표 쪽으로 벽을 넘어 5칸 날아가요. 빨리 가운데로 가거나 위험할 때 도망칠 때 좋아요.</p>',
+    },
+    {
+      title: '6. 목표: 보석 쟁탈',
+      html: `<p>가운데 광산의 💎를 주워요. 우리 팀이 <b>${R.GEM_GOAL}개 이상</b>, 상대보다 많은 채로 <b>${R.COUNTDOWN}초</b> 버티면 승리! 쓰러지면 보석을 다 떨어뜨려요.</p>`,
       spot: () => $('#sa-score'),
+    },
+    {
+      title: '7. 다른 모드도 있어요',
+      html: `<p>「봇과 연습」에서 모드를 고를 수 있어요. 온라인 방은 판마다 모드가 바뀌어요.</p>${Object.entries(R.MODES)
+        .filter(([k]) => k !== 'gem')
+        .map(([, md]) => `<p><b>${md.icon} ${md.name}</b> — ${md.desc}</p>`)
+        .join('')}<p>이제 상대 봇이 움직이기 시작해요!</p>`,
     },
   ];
   tutorial = new TutorialRunner({
