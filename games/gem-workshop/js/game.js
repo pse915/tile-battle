@@ -9,7 +9,23 @@ const TIER_NAME = ['', '견습', '장인', '명장'];
 /** 보석 동그라미 (색 + 글자: 색을 구분하기 어려워도 알아보게) */
 export const gemDot = (c, n = null, cls = '') => `<span class="gw-gem g-${c} ${cls}" title="${GEM_NAME[c]}">${n == null ? GEM_NAME[c][0] : n}</span>`;
 
-/** 카드 HTML (button) */
+/** 카드 가운데 그림: 그 색 원석을 깎는 작업대 (단계가 높을수록 보석이 커지고 받침이 화려해짐) */
+function cardArt(color, tier) {
+  const fill = GEM_CSS[color];
+  const big = [0, 13, 16, 19][tier];
+  const stand = ['', '#8a5a3b', '#9c6b2f', '#c9952e'][tier];
+  return `<svg class="gw-art" viewBox="0 0 60 44" aria-hidden="true">
+    <rect x="6" y="34" width="48" height="6" rx="2" fill="${stand}" stroke="#2b1d14" stroke-width="1.5"/>
+    <rect x="12" y="40" width="5" height="4" fill="${stand}"/><rect x="43" y="40" width="5" height="4" fill="${stand}"/>
+    <polygon points="${30 - big},20 ${30 - big / 2},${20 - big * 0.7} ${30 + big / 2},${20 - big * 0.7} ${30 + big},20 30,${20 + big * 0.75}" fill="${fill}" stroke="#2b1d14" stroke-width="1.6" stroke-linejoin="round"/>
+    <polyline points="${30 - big},20 ${30 + big},20" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/>
+    <polyline points="${30 - big / 2},${20 - big * 0.7} 30,20 ${30 + big / 2},${20 - big * 0.7}" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.1"/>
+    ${tier >= 2 ? '<circle cx="12" cy="10" r="2" fill="#fff6c8"/><circle cx="50" cy="13" r="1.5" fill="#fff6c8"/>' : ''}
+    ${tier >= 3 ? '<circle cx="47" cy="5" r="2.2" fill="#fff6c8"/><circle cx="9" cy="24" r="1.4" fill="#fff6c8"/>' : ''}
+  </svg>`;
+}
+
+/** 카드 HTML (button). 위: 점수 별·할인 보석 / 가운데: 그림 / 아래: 값 */
 export function cardHtml(id, { cls = '', act = 'card', mine = null } = {}) {
   const c = cardOf(id);
   if (!c) return '';
@@ -18,15 +34,18 @@ export function cardHtml(id, { cls = '', act = 'card', mine = null } = {}) {
     .join('');
   const ok = mine && payment(mine, c) ? ' can' : '';
   return `<button type="button" class="gw-card t${c.tier} c-${c.color}${ok} ${cls}" data-${act}="${id}" aria-label="${TIER_NAME[c.tier]} ${GEM_NAME[c.color]} 카드 ${c.pts}점">
-    <span class="gw-card-top"><b>${c.pts || ''}</b>${gemDot(c.color, null, 'bonus')}</span>
+    <span class="gw-card-top">${c.pts ? `<b class="gw-star">${c.pts}</b>` : '<i></i>'}${gemDot(c.color, null, 'bonus')}</span>
+    ${cardArt(c.color, c.tier)}
     <span class="gw-card-cost">${cost}</span></button>`;
 }
 export function patronHtml(id, cls = '') {
   const p = patronOf(id);
-  return `<div class="gw-patron ${cls}" title="${PATRON_NAME[id]}"><span class="pe">${PATRON_EMOJI[id]}</span><b>${p.pts}</b><span class="need">${Object.entries(p.need)
-    .map(([c, v]) => gemDot(c, v, 'cost'))
+  return `<div class="gw-patron ${cls}" title="${PATRON_NAME[id]}"><b class="gw-star">${p.pts}</b><span class="pe">${PATRON_EMOJI[id]}</span><span class="nm">${PATRON_NAME[id]}</span><span class="need">${Object.entries(p.need)
+    .map(([c, v]) => `<span class="sq g-${c}">${v}</span>`)
     .join('')}</span></div>`;
 }
+
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class GWGame {
   constructor(view, lobby, shell, audio) {
@@ -44,7 +63,8 @@ export class GWGame {
     this.endShown = -1;
     this.covered = false;
     this.view.onPickGem = (c) => this.toggleGem(c);
-    this.view.stage.frame.add(() => this.placeBadges());
+    this.turnSince = Date.now();
+    this.lastTurn = -1;
   }
 
   enter(mode) {
@@ -58,17 +78,28 @@ export class GWGame {
     this.endShown = -1;
     this.state = null;
     this.covered = false;
+    document.body.classList.add('gw-on');
     $('#hud-body').innerHTML = `
-      <div class="gw-players" id="gw-players"></div>
-      <div class="gw-badges" id="gw-badges"></div>
+      <div class="gw-board" id="gw-board">
+        <aside class="gw-side" id="gw-players" aria-label="다른 공방"></aside>
+        <section class="gw-market" id="gw-market" aria-label="카드 시장"></section>
+        <section class="gw-tokens gw-pickrow" id="gw-tokens" aria-label="보석 더미"></section>
+        <section class="gw-patrons" id="gw-patrons" aria-label="후원자"></section>
+        <section class="gw-mine" id="gw-me" aria-label="내 공방">
+          <div class="gw-mine-head" id="gw-me-head"></div>
+          <div class="gw-mine-gems" id="gw-me-gems"></div>
+        </section>
+        <div class="gw-clock" id="gw-clock" aria-hidden="true"><i></i><span id="gw-clock-t">0</span></div>
+        <section class="gw-tray" id="gw-tray" aria-label="이번 턴">
+          <div class="gw-tray-count" id="gw-tray-count"></div>
+          <div class="gw-tray-slots" id="gw-me-extra"></div>
+          <div class="gw-tray-msg" id="gw-flag"></div>
+        </section>
+        <div class="gw-go" id="gw-actions"></div>
+        <div class="gw-turnbar" id="gw-turnbar"></div>
+      </div>
+      <div class="gw-rotate">📱↻ 가로로 돌리면 더 크게 보여요</div>
       <div class="k-log" id="gw-log"><button type="button" id="gw-log-btn">📜 기록</button><ol id="gw-log-list"></ol></div>
-      <section class="gw-market" id="gw-market" aria-label="카드 시장"></section>
-      <div class="k-flag gw-flag" id="gw-flag" hidden></div>
-      <section class="gw-me" id="gw-me" aria-label="내 공방">
-        <div class="gw-me-row" id="gw-me-gems"></div>
-        <div class="gw-me-row" id="gw-me-extra"></div>
-        <div class="k-actions" id="gw-actions"></div>
-      </section>
       <div class="gw-cover" id="gw-cover" hidden></div>`;
     $('#gw-log-btn').addEventListener('click', () => $('#gw-log').classList.toggle('open'));
     $('#hud-body').addEventListener('click', (e) => this.onClick(e));
@@ -76,6 +107,8 @@ export class GWGame {
   }
 
   exit() {
+    document.body.classList.remove('gw-on');
+    clearInterval(this.clockTimer);
     this.state = null;
     this.queue = [];
     this.pick = [];
@@ -179,17 +212,20 @@ export class GWGame {
     switch (e.type) {
       case 'take':
         this.audio.take(e.gems.length);
+        e.gems.forEach((c, k) => this.fly(`[data-gem="${c}"]`, this.seatEl(e.seat), gemDot(c), k * 70));
         this.addLog(`${who}: 보석 ${e.gems.map((c) => GEM_NAME[c]).join(' · ')}`);
         break;
       case 'buy': {
         const c = cardOf(e.card);
         this.audio.buy();
+        this.fly(`[data-card="${e.card}"]`, this.seatEl(e.seat), null, 0, true);
         this.addLog(`${who}: ${GEM_NAME[c.color]} 카드 사기${c.pts ? ` (+${c.pts}점)` : ''}${e.from === 'reserved' ? ' · 찜했던 카드' : ''}`);
         this.flash(e.seat);
         break;
       }
       case 'reserve':
         this.audio.reserve();
+        this.fly(e.card ? `[data-card="${e.card}"]` : `[data-deck="deck${e.tier}"]`, this.seatEl(e.seat), null, 0, true);
         this.addLog(`${who}: ${e.card ? GEM_NAME[cardOf(e.card).color] + ' 카드' : TIER_NAME[e.tier] + ' 덱 맨 위 카드'} 찜${e.gold ? ' + 황금 1' : ''}`);
         break;
       case 'discard':
@@ -223,6 +259,40 @@ export class GWGame {
     }
   }
 
+  /** 그 자리 판 (내 자리는 아래 왼쪽 내 공방) */
+  seatEl(seat) {
+    return seat === this.state?.mySeat && !this.covered ? '#gw-me' : `#gw-players [data-seat="${seat}"]`;
+  }
+
+  /** from 요소(지금 화면)에서 to 요소로 복제본이 날아감. 다시 그리기 전에 위치를 잡아 둠 */
+  fly(fromSel, toSel, html, delay = 0, clone = false) {
+    if (reduceMotion()) return;
+    const from = document.querySelector(fromSel);
+    if (!from) return;
+    const a = from.getBoundingClientRect();
+    const ghost = document.createElement('div');
+    ghost.className = 'gw-fly';
+    if (clone) ghost.appendChild(from.cloneNode(true));
+    else ghost.innerHTML = html;
+    Object.assign(ghost.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px' });
+    requestAnimationFrame(() => {
+      const to = document.querySelector(toSel);
+      if (!to) return;
+      const b = to.getBoundingClientRect();
+      document.body.appendChild(ghost);
+      const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+      const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+      ghost.animate(
+        [
+          { transform: 'translate(0,0) scale(1)', opacity: 1 },
+          { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 30}px) scale(.85)`, opacity: 1, offset: 0.6 },
+          { transform: `translate(${dx}px, ${dy}px) scale(.35)`, opacity: 0.2 },
+        ],
+        { duration: 320, delay, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'forwards' },
+      ).onfinish = () => ghost.remove();
+    });
+  }
+
   flash(seat) {
     const el = document.querySelector(`#gw-players [data-seat="${seat}"]`);
     if (!el) return;
@@ -238,43 +308,80 @@ export class GWGame {
     const g = s.gw;
     this.view.setBank(g.bank);
     this.view.setPicked(this.pick);
+    if (g.turn !== this.lastTurn) {
+      this.lastTurn = g.turn;
+      this.turnSince = Date.now();
+    }
+    clearInterval(this.clockTimer);
+    this.clockTimer = setInterval(() => this.tickClock(), 1000);
+    this.tickClock();
     $('#hud-round').textContent = g.finalRound ? '🔔 마지막 바퀴' : `목표 ${GOAL}점`;
-    $('#hud-table').textContent = g.phase === 'over' ? '끝!' : g.turn === s.mySeat && !this.covered ? '내 차례' : `${this.pname(g.turn)} 차례`;
+    const turnText = g.phase === 'over' ? '끝!' : g.turn === s.mySeat && !this.covered ? '내 차례' : `${this.pname(g.turn)} 차례`;
+    $('#hud-table').textContent = turnText;
+    $('#gw-turnbar').innerHTML = `<b>${esc(turnText)}</b><span>${g.finalRound ? '🔔 마지막 바퀴' : `먼저 ${GOAL}점`}</span>`;
     this.renderPlayers();
     this.renderMarket();
+    this.renderTokens();
     this.renderMe();
-    this.renderBadges();
+  }
+
+  tickClock() {
+    const el = $('#gw-clock-t');
+    if (!el) return clearInterval(this.clockTimer);
+    const sec = Math.floor((Date.now() - this.turnSince) / 1000);
+    el.textContent = sec < 60 ? sec : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    $('#gw-clock').style.setProperty('--a', `${(sec % 60) * 6}deg`);
+  }
+
+  /** 한 사람 판: 이름·점수 별 + 색별 [할인 / 보석] 칸 */
+  seatHtml(i, { big = false } = {}) {
+    const s = this.state;
+    const g = s.gw;
+    const p = s.players[i];
+    const gp = g.players[i];
+    const cells = ALL.map((c) => {
+      const b = COLORS.includes(c) ? gp.bonus[c] || 0 : null;
+      const n = gp.gems[c] || 0;
+      return `<span class="gw-cell g-${c}">${b == null ? '<i class="gw-cell-card none"></i>' : `<i class="gw-cell-card${b ? '' : ' empty'}">${b || ''}</i>`}<i class="gw-cell-gem${n ? '' : ' empty'}">${n || ''}</i></span>`;
+    }).join('');
+    const turn = g.turn === i && g.phase !== 'over';
+    return `<div class="gw-seat${turn ? ' turn' : ''}${big ? ' big' : ''}" data-seat="${i}" role="button" tabindex="0" aria-label="${esc(p.name)} ${gp.pts}점 자세히 보기">
+      <div class="gw-seat-name"><span>${p.emoji} ${esc(p.name)}${p.away ? ' 💤' : ''}</span><b class="gw-star">${gp.pts}</b></div>
+      <div class="gw-cells">${cells}</div>
+      <div class="gw-seat-sub">🔖${gp.reserved.length}${gp.patrons.length ? ' · ' + gp.patrons.map((x) => PATRON_EMOJI[x]).join('') : ''}</div>
+    </div>`;
   }
 
   renderPlayers() {
     const s = this.state;
-    const g = s.gw;
-    $('#gw-players').innerHTML = s.players
-      .map((p, i) => {
-        const gp = g.players[i];
-        const mine = i === s.mySeat;
-        const bonus = COLORS.filter((c) => gp.bonus[c]).map((c) => gemDot(c, gp.bonus[c], 'mini bonus'));
-        return `<button type="button" class="gw-pl ${g.turn === i && g.phase !== 'over' ? 'turn' : ''} ${mine ? 'me' : ''}" data-seat="${i}" aria-label="${esc(p.name)} ${gp.pts}점 자세히 보기">
-          <span class="who">${p.emoji} ${esc(p.name)}${p.away ? ' 💤' : ''}</span>
-          <span class="pts">${gp.pts}<small>점</small></span>
-          <span class="mini-row">${bonus.join('') || '<i>카드 없음</i>'}</span>
-          <span class="mini-row sub">💎${sumGems(gp.gems)} · 🔖${gp.reserved.length}${gp.patrons.length ? ' · ' + gp.patrons.map((x) => PATRON_EMOJI[x]).join('') : ''}</span>
-        </button>`;
-      })
-      .join('');
+    const others = s.players.map((_, i) => i).filter((i) => i !== s.mySeat || this.covered);
+    $('#gw-players').innerHTML = others.map((i) => this.seatHtml(i)).join('');
   }
 
   renderMarket() {
     const s = this.state;
     const g = s.gw;
     const mine = s.mySeat >= 0 ? this.mineFull() : null;
-    const rows = [2, 1, 0]
+    const roman = ['Ⅰ', 'Ⅱ', 'Ⅲ'];
+    $('#gw-market').innerHTML = [2, 1, 0]
       .map((t) => {
-        const deck = `<button type="button" class="gw-deck t${t + 1}" data-deck="deck${t + 1}" aria-label="${TIER_NAME[t + 1]} 덱 ${g.deckCounts[t]}장">${TIER_NAME[t + 1]}<b>${g.deckCounts[t]}</b></button>`;
-        return `<div class="gw-row">${deck}${g.market[t].map((id) => cardHtml(id, { mine })).join('')}</div>`;
+        const deck = `<button type="button" class="gw-deck t${t + 1}" data-deck="deck${t + 1}" aria-label="${TIER_NAME[t + 1]} 덱 ${g.deckCounts[t]}장"><b>${roman[t]}</b><small>${TIER_NAME[t + 1]}</small><em>${g.deckCounts[t]}</em></button>`;
+        const cards = g.market[t].map((id) => cardHtml(id, { mine }));
+        while (cards.length < 4) cards.push('<span class="gw-card empty"></span>');
+        return `<div class="gw-row">${deck}${cards.join('')}</div>`;
       })
       .join('');
-    $('#gw-market').innerHTML = `<div class="gw-patrons" aria-label="후원자">${g.patrons.map((id) => patronHtml(id)).join('')}</div>${rows}`;
+    $('#gw-patrons').innerHTML = g.patrons.map((id) => patronHtml(id)).join('');
+  }
+
+  renderTokens() {
+    const g = this.state.gw;
+    const n = (c) => this.pick.filter((x) => x === c).length;
+    $('#gw-tokens').innerHTML = ALL.map((c) => {
+      const gold = c === 'y';
+      return `<button type="button" class="gw-token g-${c}${n(c) ? ' on' : ''}${n(c) > 1 ? ' two' : ''}" ${gold ? 'data-gold="y"' : `data-gem="${c}"`} ${g.bank[c] ? '' : 'disabled'} aria-pressed="${!!n(c)}" aria-label="${GEM_NAME[c]} ${g.bank[c]}개${gold ? ' (찜하면 받아요)' : ' 고르기'}">
+        <span class="gw-token-n">${g.bank[c]}</span>${gemDot(c, n(c) > 1 ? '×2' : null, 'chip')}</button>`;
+    }).join('');
   }
 
   /** 내 상태 (rules.payment에 넘길 모양) */
@@ -289,55 +396,51 @@ export class GWGame {
     const s = this.state;
     const g = s.gw;
     const box = $('#gw-me');
+    const flag = $('#gw-flag');
     if (s.mySeat < 0 || this.covered) {
       box.hidden = true;
-      $('#gw-flag').hidden = true;
+      $('#gw-tray').hidden = true;
+      $('#gw-actions').innerHTML = '';
       return;
     }
     box.hidden = false;
+    $('#gw-tray').hidden = false;
     const gp = g.players[s.mySeat];
     const discarding = g.phase === 'discard' && g.turn === s.mySeat;
     const over = sumGems(gp.gems) - HAND_MAX;
     const left = { ...gp.gems };
     this.returns.forEach((c) => left[c]--);
-    $('#gw-me-gems').innerHTML =
-      `<span class="lbl">보석 ${sumGems(gp.gems)}/${HAND_MAX}</span>` +
-      ALL.map((c) => `<button type="button" class="gw-mygem ${discarding && left[c] > 0 ? 'can-return' : ''}" data-mygem="${c}" ${discarding ? '' : 'tabindex="-1"'}>${gemDot(c, left[c], left[c] ? '' : 'zero')}${COLORS.includes(c) && gp.bonus[c] ? `<small>+${gp.bonus[c]}</small>` : ''}</button>`).join('');
-    const reserved = gp.reserved.map((x) => cardHtml(x.id, { cls: 'small', act: 'card', mine: this.mineFull() })).join('');
-    $('#gw-me-extra').innerHTML = `<span class="lbl">찜 ${gp.reserved.length}/${RESERVE_MAX}</span>${reserved || '<i class="hint">카드를 눌러 사거나 찜해요</i>'}`;
-    // 버튼과 안내
-    const flag = $('#gw-flag');
+    const p = s.players[s.mySeat];
+    box.classList.toggle('turn', g.turn === s.mySeat && g.phase !== 'over');
+    $('#gw-me-head').innerHTML = `<span>${p.emoji} ${esc(p.name)}</span><b class="gw-star">${gp.pts}</b>${gp.patrons.length ? `<span class="pat">${gp.patrons.map((x) => PATRON_EMOJI[x]).join('')}</span>` : ''}`;
+    $('#gw-me-gems').innerHTML = ALL.map((c) => {
+      const b = COLORS.includes(c) ? gp.bonus[c] || 0 : 0;
+      return `<button type="button" class="gw-mygem${discarding && left[c] > 0 ? ' can-return' : ''}${left[c] || b ? '' : ' none'}" data-mygem="${c}" ${discarding ? '' : 'tabindex="-1"'} aria-label="${GEM_NAME[c]} 보석 ${left[c]}개${b ? `, 할인 ${b}` : ''}">
+        ${gemDot(c, left[c], 'chip' + (left[c] ? '' : ' zero'))}${b ? `<small class="gw-disc">${b}</small>` : ''}</button>`;
+    }).join('');
+    // 아래 가운데: 보석 수 + 찜 3칸 (고르는 중이면 고른 보석)
+    $('#gw-tray-count').innerHTML = `<b>${sumGems(gp.gems)}</b>/${HAND_MAX}<small>보석</small>`;
+    const slots = [];
+    for (let k = 0; k < RESERVE_MAX; k++) {
+      const x = gp.reserved[k];
+      slots.push(x ? cardHtml(x.id, { cls: 'small', act: 'card', mine: this.mineFull() }) : '<span class="gw-slot">찜</span>');
+    }
+    $('#gw-me-extra').innerHTML = slots.join('');
     let acts = '';
     if (discarding) {
-      flag.hidden = false;
-      flag.textContent = `보석 ${over}개를 골라 돌려놓아요 (${this.returns.length}/${over})`;
-      acts = `<button class="btn" data-act="clearReturn">다시 고르기</button><button class="btn primary ${this.returns.length === over ? '' : 'is-off'}" data-act="discard">돌려놓기</button>`;
+      flag.textContent = `보석 ${over}개를 골라 돌려놓아요 (${this.returns.length}/${over}) — 왼쪽 내 보석을 눌러요`;
+      acts = `<button class="btn gw-sub" data-act="clearReturn">다시 고르기</button><button class="btn gw-end ${this.returns.length === over ? '' : 'is-off'}" data-act="discard">돌려놓기</button>`;
     } else if (this.myTurn()) {
-      flag.hidden = false;
-      flag.textContent = this.pick.length ? `고른 보석: ${this.pick.map((c) => GEM_NAME[c]).join(' · ')}` : '보석 더미를 누르거나 카드를 눌러요';
       const can = this.pickValid();
-      const n = (c) => this.pick.filter((x) => x === c).length;
-      acts =
-        `<div class="gw-pickrow">${COLORS.map((c) => `<button type="button" class="gw-pickgem ${n(c) ? 'on' : ''}" data-gem="${c}" ${g.bank[c] ? '' : 'disabled'} aria-pressed="${!!n(c)}" aria-label="${GEM_NAME[c]} 고르기">${gemDot(c, n(c) > 1 ? '×2' : null)}</button>`).join('')}</div>` +
-        (this.pick.length ? `<button class="btn" data-act="clearPick">취소</button><button class="btn primary ${can ? '' : 'is-off'}" data-act="take">가져오기</button>` : '');
+      flag.innerHTML = this.pick.length ? `고른 보석 ${this.pick.map((c) => gemDot(c)).join('')}` : '보석을 누르거나, 카드를 눌러 사거나 찜해요';
+      acts = this.pick.length
+        ? `<button class="btn gw-sub" data-act="clearPick">취소</button><button class="btn gw-end ${can ? '' : 'is-off'}" data-act="take">가져오고 턴 끝</button>`
+        : '<button class="btn gw-end is-off" tabindex="-1">내 차례</button>';
     } else {
-      flag.hidden = true;
+      flag.textContent = g.phase === 'over' ? '게임 끝!' : `${this.pname(g.turn)} 차례를 기다려요`;
+      acts = `<button class="btn gw-end is-off wait" tabindex="-1">기다리는 중</button>`;
     }
     $('#gw-actions').innerHTML = acts;
-  }
-
-  renderBadges() {
-    const g = this.state.gw;
-    $('#gw-badges').innerHTML = ALL.map((c) => `<span class="gw-badge" data-badge="${c}">${g.bank[c]}</span>`).join('');
-    this.placeBadges();
-  }
-  placeBadges() {
-    const wrap = $('#gw-badges');
-    if (!wrap || !this.state || !this.state.gw) return;
-    wrap.querySelectorAll('[data-badge]').forEach((el) => {
-      const p = this.view.screenOf(el.dataset.badge);
-      el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
-    });
   }
 
   // ---------- 입력 ----------
@@ -356,6 +459,7 @@ export class GWGame {
     if (s.gw.phase === 'discard' && s.gw.turn === s.mySeat) return;
     if (!this.myTurn()) {
       this.audio.error();
+      this.shakeEl(`[data-gem="${c}"]`);
       return toast('아직 내 차례가 아니에요.');
     }
     const g = s.gw;
@@ -378,11 +482,19 @@ export class GWGame {
       this.pick = [c];
     } else if (p.length >= 3) {
       this.audio.error();
+      this.shakeEl(`[data-gem="${c}"]`);
       return toast('서로 다른 색은 3개까지예요.');
     } else p.push(c);
     this.audio.pick();
     this.view.setPicked(this.pick);
+    this.renderTokens();
     this.renderMe();
+  }
+
+  shakeEl(sel) {
+    const el = document.querySelector(sel);
+    if (!el || reduceMotion()) return;
+    el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], { duration: 240 });
   }
 
   async onClick(e) {
@@ -393,6 +505,7 @@ export class GWGame {
     if (act) return this.onAct(act);
     const gem = t.closest('[data-gem]')?.dataset.gem;
     if (gem) return this.toggleGem(gem);
+    if (t.closest('[data-gold]')) return toast('황금(만능)은 카드를 찜하면 1개 받아요.');
     const mg = t.closest('[data-mygem]')?.dataset.mygem;
     if (mg && s.gw.phase === 'discard' && s.gw.turn === s.mySeat) return this.toggleReturn(mg);
     const card = t.closest('[data-card]')?.dataset.card;
@@ -465,7 +578,7 @@ export class GWGame {
       title: `${TIER_NAME[c.tier]} 카드 · ${GEM_NAME[c.color]}`,
       html: `<div class="gw-zoom">${cardHtml(id, { cls: 'big', act: 'none', mine })}</div>
         <p>사면 <b>${c.pts}점</b>, 앞으로 ${GEM_NAME[c.color]} 비용이 <b>1개씩 할인</b>돼요.</p>
-        ${mine ? (pay ? `<p>낼 보석: ${payText}</p>` : '<p class="note">보석이 모자라요. 찜해 두면 황금(만능) 1개도 받아요.</p>') : ''}
+        ${mine ? (pay ? `<p>낼 보석: ${payText}</p>` : `<p class="note gw-short">모자란 보석: ${this.shortHtml(mine, c)} · 찜해 두면 황금(만능) 1개도 받아요.</p>`) : ''}
         ${turn ? '' : '<p class="note">내 차례에 살 수 있어요.</p>'}`,
       buttons: [
         ...(turn && pay ? [{ label: '💎 사기', value: 'buy', primary: true }] : []),
@@ -475,6 +588,25 @@ export class GWGame {
     });
     if (v === 'buy') await this.send('buy', { card: id });
     if (v === 'reserve') await this.send('reserve', { card: id });
+  }
+
+  /** 사려면 더 필요한 보석 (할인·황금 반영) */
+  shortHtml(mine, c) {
+    const bonus = {};
+    for (const id of mine.cards) {
+      const k = cardOf(id).color;
+      bonus[k] = (bonus[k] || 0) + 1;
+    }
+    let gold = mine.gems.y || 0;
+    const out = [];
+    for (const k of COLORS) {
+      let need = Math.max(0, (c.cost[k] || 0) - (bonus[k] || 0) - (mine.gems[k] || 0));
+      const g = Math.min(gold, need);
+      gold -= g;
+      need -= g;
+      if (need) out.push(gemDot(k, need, 'short'));
+    }
+    return out.join(' ') || '-';
   }
 
   async openDeck(deck) {
