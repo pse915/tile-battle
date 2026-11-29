@@ -10,6 +10,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { randomUUID } from 'node:crypto';
+import { attachSpark } from './spark-ws.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 8080);
@@ -121,7 +122,7 @@ const headers = {
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
-http
+const httpServer = http
   .createServer((req, res) => {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, headers);
@@ -152,4 +153,5 @@ http
       res.end(out);
     });
   })
-  .listen(PORT, () => console.log(`학교 게임 서버: http://localhost:${PORT}  (데이터: ${DATA_DIR})`));
+httpServer.listen(PORT, () => console.log(`학교 게임 서버: http://localhost:${PORT}  (데이터: ${DATA_DIR})`));
+attachSpark(httpServer, () => ctx); // 번개 광장 실시간 경기 (ws://서버/spark)

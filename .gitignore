@@ -2,3 +2,5 @@
 skills-lock.json
 node_modules/
 data/
+# 번개 광장 게임 데이터는 서버 저장 폴더가 아니라 소스
+!games/spark-arena/js/data/

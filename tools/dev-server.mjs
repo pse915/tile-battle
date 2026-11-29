@@ -6,6 +6,7 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { randomUUID } from 'node:crypto';
+import { attachSpark } from '../server/spark-ws.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 5173);
@@ -62,7 +63,7 @@ function server() {
 
 const TYPES = { '.gs': 'text/plain', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.md': 'text/plain' };
 
-http
+const httpServer = http
   .createServer((req, res) => {
     if (req.method === 'POST' && req.url.startsWith('/api')) {
       let body = '';
@@ -87,4 +88,5 @@ http
     res.writeHead(200, { 'Content-Type': (TYPES[extname(file)] || 'application/octet-stream') + '; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(readFileSync(file));
   })
-  .listen(PORT, () => console.log(`dev server: http://localhost:${PORT}/?api=/api`));
+httpServer.listen(PORT, () => console.log(`dev server: http://localhost:${PORT}/?api=/api`));
+attachSpark(httpServer, server); // 번개 광장 실시간 경기

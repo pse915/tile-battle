@@ -88,6 +88,11 @@ body.hub {
 .gem .c i { position: absolute; right: 8px; top: 10px; width: 18px; height: 18px; transform: rotate(45deg); border: 2px solid #2b2140; border-radius: 4px; }
 .gem .c i.r { background: #e0475b; } .gem .c i.b { background: #3a7bd5; }
 .gem .c1 { left: calc(50% - 68px); background: linear-gradient(#e3e5ff, #b8bdf5); transform: rotate(-8deg); }
+.spark .art { background: radial-gradient(circle at 50% 40%, #8fd16a, #3f7d2c); }
+.spark .t { position: absolute; top: 40px; width: 46px; height: 46px; border-radius: 50%; border: 4px solid #1f2a1a; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
+.spark .t1 { left: calc(50% - 110px); background: #3d8bfd; } .spark .t2 { left: calc(50% + 64px); background: #f03e3e; }
+.spark .z { position: absolute; left: calc(50% - 22px); top: 14px; font-size: 2.8rem; transform: rotate(-12deg); }
+.spark .m { position: absolute; left: calc(50% - 14px); top: 74px; font-size: 1.6rem; }
 .gem .c2 { left: calc(50% + 2px); background: linear-gradient(#e6f4d8, #c9e6b0); transform: rotate(9deg); }
 .onecard .art { background: linear-gradient(135deg, #2f8f86, #1f5f5a); }
 .onecard .t { position: absolute; top: 24px; width: 60px; height: 88px; border-radius: 10px; display: grid; place-items: center; align-content: center; font-family: var(--display); font-size: 1.6rem; line-height: 1; color: #1f2a3a; background: #fffaf0; border: 4px solid #1f3550; box-shadow: 0 8px 0 rgba(0,0,0,.25); }

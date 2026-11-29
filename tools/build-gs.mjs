@@ -37,6 +37,7 @@ const MODULES = [
   'server/games/school-trip.js',
   'server/games/one-card.js',
   'server/games/gem-workshop.js',
+  'server/games/spark-arena.js',
 ];
 
 function wrap({ file, ns }) {
