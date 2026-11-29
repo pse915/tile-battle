@@ -1,6 +1,6 @@
 // 번개 광장 시뮬레이션 — DOM 없는 순수 JS. 브라우저(연습)와 node 서버(온라인)가 같은 코드를 씀.
 // 좌표: 칸 단위. x 오른쪽, y 아래쪽. 파랑 팀(0)은 아래, 빨강 팀(1)은 위에서 시작.
-import { CHARACTERS, charById } from './data/characters.js';
+import { CHARACTERS, ROLES, charById } from './data/characters.js';
 import { mapById, MAPS } from './data/maps.js';
 
 export const TEAM_NAMES = ['파랑', '빨강'];
@@ -166,7 +166,7 @@ export function predictMove(s, pid, mx, my, dt) {
   if (!p || !p.alive || p.dash || p.push) return;
   const l = Math.hypot(mx, my);
   if (l > 1) (mx /= l), (my /= l);
-  const sp = charById(p.ch).speed * dt;
+  const sp = speedOf(p) * dt;
   moveWithCollision(s, p, mx * sp, my * sp);
   if (mx || my) (p.fx = mx), (p.fy = my);
 }
@@ -190,12 +190,19 @@ export function autoAim(s, pid, kind = 'attack') {
   if (best) return { x: best.x - p.x, y: best.y - p.y, target: best.id };
   return { x: p.fx * range * 0.7, y: p.fy * range * 0.7, target: -1 };
 }
-const superShootSpec = (ch) => ch.super.effects.find((e) => e.op === 'shoot' || e.op === 'dash');
+const superShootSpec = (ch) => ch.super.effects.find((e) => e.op === 'shoot' || e.op === 'dash' || e.op === 'blink');
 
 // ---------- 효과 해석기: 모든 공격·필살기는 여기 하나로 ----------
-export const EFFECT_OPS = ['shoot', 'dash', 'heal'];
+export const EFFECT_OPS = ['shoot', 'dash', 'heal', 'shield', 'blink'];
 export const SHOT_SHAPES = ['line', 'spread', 'pierce', 'lob', 'melee'];
-export const TRAIT_OPS = ['dmgTaken', 'reload', 'farDamage', 'regen'];
+export const TRAIT_OPS = ['dmgTaken', 'reload', 'farDamage', 'regen', 'move', 'lifesteal', 'charge'];
+const SLOW_MUL = 0.6;
+/** 지금 이동 속도: 기본 × 특성(move) × 느려짐 */
+export function speedOf(p) {
+  const ch = charById(p.ch);
+  const t = ch.trait && ch.trait.op === 'move' ? ch.trait.mul : 1;
+  return ch.speed * t * (p.slow > 0 ? SLOW_MUL : 1);
+}
 
 function runEffect(s, p, e, ax, ay, isSuper, evs) {
   const len = Math.hypot(ax, ay) || 1;
@@ -221,6 +228,7 @@ function runEffect(s, p, e, ax, ay, isSuper, evs) {
         dmg: e.dmg,
         splash: e.splash || 1,
         knock: e.knock || 0,
+        slow: e.slow || 0,
         breakBoxes: !!e.breakBoxes,
         isSuper,
       });
@@ -246,12 +254,31 @@ function runEffect(s, p, e, ax, ay, isSuper, evs) {
         dmg: e.dmg,
         width: e.width || R_BULLET,
         knock: e.knock || 0,
+        slow: e.slow || 0,
         hit: [],
         isSuper,
       });
     }
   } else if (e.op === 'dash') {
     p.dash = { dx, dy, left: e.dist, speed: e.speed, dmg: e.dmg, radius: e.radius, knock: e.knock || 0, breakBoxes: !!e.breakBoxes, hit: [] };
+  } else if (e.op === 'shield') {
+    for (const q of s.players)
+      if (q.alive && q.team === p.team && dist(p, q) <= (e.radius || 0)) {
+        q.shield = { mul: e.mul, left: e.dur };
+        evs.push({ t: 'shield', id: q.id });
+      }
+  } else if (e.op === 'blink') {
+    const ox = p.x;
+    const oy = p.y;
+    const d = Math.min(Math.max(len, 1), e.dist);
+    for (let k = 0; k < 20; k++) moveWithCollision(s, p, (dx * d) / 20, (dy * d) / 20);
+    evs.push({ t: 'blink', id: p.id, x: ox, y: oy });
+    if (e.dmg)
+      for (const q of s.players)
+        if (q.alive && q.team !== p.team && dist(p, q) <= (e.radius || 1.2)) {
+          damage(s, p, q, e.dmg, evs, p);
+          if (e.slow) q.slow = Math.max(q.slow || 0, e.slow);
+        }
   } else if (e.op === 'heal') {
     for (const q of s.players)
       if (q.alive && q.team === p.team && dist(p, q) <= e.radius) {
@@ -275,12 +302,16 @@ function damage(s, by, q, amount, evs, from) {
   if (far && from) dmg *= 1 + far.bonus * Math.min(1, dist(from, q) / 9);
   const armor = traitOf(q, 'dmgTaken');
   if (armor) dmg *= armor.mul;
+  if (q.shield) dmg *= q.shield.mul;
   dmg = Math.round(dmg);
   q.hp -= dmg;
   q.calm = 0;
   q.reveal = Math.max(q.reveal, 1);
   by.calm = 0;
-  if (!evs.superFrom) by.superCharge = Math.min(1, by.superCharge + dmg / charById(by.ch).super.cost);
+  const chg = traitOf(by, 'charge');
+  if (!evs.superFrom) by.superCharge = Math.min(1, by.superCharge + (dmg * (chg ? chg.mul : 1)) / charById(by.ch).super.cost);
+  const ls = traitOf(by, 'lifesteal');
+  if (ls && by.alive && by !== q) by.hp = Math.min(by.maxHp, by.hp + dmg * ls.pct);
   evs.push({ t: 'hit', id: q.id, by: by.id, dmg, x: q.x, y: q.y });
   if (q.hp <= 0) kill(s, by, q, evs);
 }
@@ -292,6 +323,8 @@ function kill(s, by, q, evs) {
   q.deaths++;
   q.dash = null;
   q.push = null;
+  q.slow = 0;
+  q.shield = null;
   if (by && by !== q) by.kills++;
   // 보석 흩뿌리기
   for (let i = 0; i < q.gems; i++) {
@@ -410,8 +443,11 @@ function botThink(s, p, dt) {
     const spec = ch.attack;
     const canHit = spec.shape === 'lob' ? d <= spec.range + 0.3 : d <= spec.range && lineOfSight(s, p, foe);
     const sup = superShootSpec(ch);
-    const supRange = sup.range ?? sup.dist;
-    if (p.superCharge >= 1 && d <= supRange && (sup.shape === 'lob' || lineOfSight(s, p, foe))) {
+    const supRange = sup ? sup.range ?? sup.dist : 0;
+    if (p.superCharge >= 1 && !sup) {
+      // 치료·보호막 필살기: 적이 가깝거나 내가 다쳤을 때 제자리에서 씀
+      if (d < range + 1.5 || p.hp < p.maxHp * 0.6) queueAction(s, p.id, 'super', p.fx, p.fy);
+    } else if (p.superCharge >= 1 && d <= supRange && (sup.shape === 'lob' || lineOfSight(s, p, foe))) {
       aimAndFire(s, p, foe, 'super', lvl, sup.speed);
     } else if (canHit && p.ammo >= 1 && rng(s) < lvl.fireChance) {
       aimAndFire(s, p, foe, 'attack', lvl, spec.speed);
@@ -492,7 +528,7 @@ export function step(s, dt) {
         evs.push({ t: 'land', id: p.id, x: p.x, y: p.y });
       }
     } else {
-      const sp = ch.speed * dt;
+      const sp = speedOf(p) * dt;
       moveWithCollision(s, p, p.input.mx * sp, p.input.my * sp);
       if (p.input.mx || p.input.my) {
         p.fx = p.input.mx;
@@ -504,6 +540,8 @@ export function step(s, dt) {
     const rl = traitOf(p, 'reload');
     p.ammo = Math.min(3, p.ammo + dt / (ch.attack.reload * (rl ? rl.mul : 1)));
     p.shotGap = Math.max(0, p.shotGap - dt);
+    if (p.slow > 0) p.slow = Math.max(0, p.slow - dt);
+    if (p.shield && (p.shield.left -= dt) <= 0) p.shield = null;
     p.calm += dt;
     p.reveal = Math.max(0, p.reveal - dt);
     if (p.calm > HEAL_DELAY && p.hp < p.maxHp) {
@@ -603,6 +641,7 @@ function stepBullets(s, dt, evs) {
           if (q.alive && q.team !== b.team && dist(b, q) <= b.splash + R_PLAYER * 0.5) {
             damage(s, owner, q, b.dmg, evs, { x: b.sx, y: b.sy });
             knockback(s, b, q, b.knock);
+            if (b.slow) q.slow = Math.max(q.slow || 0, b.slow);
           }
         if (b.breakBoxes)
           for (let ty = Math.floor(b.y - b.splash); ty <= Math.floor(b.y + b.splash); ty++)
@@ -631,6 +670,7 @@ function stepBullets(s, dt, evs) {
             b.hit.push(q.id);
             damage(s, owner, q, b.dmg, evs, { x: b.sx, y: b.sy });
             knockback(s, { x: b.x - b.vx, y: b.y - b.vy }, q, b.knock);
+            if (b.slow) q.slow = Math.max(q.slow || 0, b.slow);
             if (b.kind !== 'pierce') {
               dead = true;
               break;
@@ -673,6 +713,8 @@ export function snapshot(s, viewerTeam) {
       hidden: isHiddenFrom(s, p, viewerTeam),
       inBush: tileAt(s, p.x, p.y) === '"',
       dashing: !!p.dash,
+      slow: p.slow > 0 ? Math.round(p.slow * 10) / 10 : 0,
+      shield: !!p.shield,
     })),
   };
 }
@@ -711,8 +753,34 @@ export function runSelfTests(log = true) {
       (c) =>
         c.id && c.name && c.hp > 0 && c.speed > 0 && SHOT_SHAPES.includes(c.attack.shape) && c.attack.range > 0 && c.attack.reload > 0 &&
         c.super.effects.length && c.super.effects.every((e) => EFFECT_OPS.includes(e.op) && (e.op !== 'shoot' || SHOT_SHAPES.includes(e.shape))) &&
-        TRAIT_OPS.includes(c.trait.op),
+        TRAIT_OPS.includes(c.trait.op) && ROLES[c.role] && c.look && c.look.kind,
     ));
+  t('역할마다 캐릭터 4명씩, 모두 24명', () => CHARACTERS.length === 24 && Object.keys(ROLES).every((r) => CHARACTERS.filter((c) => c.role === r).length === 4));
+  t('24명 모두 봇 경기에서 오류 없이 싸움', () => {
+    for (let k = 0; k < CHARACTERS.length; k += 6) {
+      const s = createMatch({ seed: 11 + k, players: CHARACTERS.slice(k, k + 6).map((c, i) => ({ name: 'b' + i, ch: c.id, team: i % 2, bot: true, difficulty: 'hard' })) });
+      for (const p of s.players) p.superCharge = 1;
+      for (let i = 0; i < 60 * 40; i++) step(s, 1 / 60);
+      if (!s.players.some((p) => p.deaths > 0)) return false;
+    }
+  });
+  t('느려짐: 맞으면 이동 속도가 줄었다가 돌아옴', () => {
+    const s = duel();
+    const q = s.players[1];
+    const base = speedOf(q);
+    q.slow = 1;
+    const slowed = speedOf(q);
+    for (let i = 0; i < 70; i++) step(s, 1 / 60);
+    return slowed < base && speedOf(q) === base;
+  });
+  t('보호막: 받는 피해가 줄어듦', () => {
+    const s = duel();
+    const q = s.players[1];
+    q.shield = { mul: 0.5, left: 3 };
+    const hp = q.hp;
+    damage(s, s.players[0], q, 1000, []);
+    return hp - q.hp === 500;
+  });
   t('캐릭터 id가 겹치지 않음', () => new Set(CHARACTERS.map((c) => c.id)).size === CHARACTERS.length);
   t('벽은 못 지나감', () => {
     const s = duel();

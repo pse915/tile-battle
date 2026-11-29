@@ -127,7 +127,7 @@ export class SparkNet {
     s.gems = snap.gems.map((g) => ({ ...g, age: 1 }));
     snap.players.forEach((q, i) => {
       const p = s.players[i];
-      Object.assign(p, { hp: q.hp, maxHp: q.maxHp, alive: q.alive, respawn: q.respawn, gems: q.gems, superCharge: q.superCharge, hidden: q.hidden });
+      Object.assign(p, { hp: q.hp, maxHp: q.maxHp, alive: q.alive, respawn: q.respawn, gems: q.gems, superCharge: q.superCharge, hidden: q.hidden, slow: q.slow || 0, shield: q.shield ? { mul: 1, left: 1 } : null });
       if (i === this.me || p.team === s.players[Math.max(0, this.me)].team) p.ammo = q.ammo;
       p.dash = q.dashing ? p.dash || {} : null;
       if (i !== this.me) {

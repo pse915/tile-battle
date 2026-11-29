@@ -179,9 +179,9 @@ function startMatch(ch, difficulty, opts = {}) {
     { name: nick, ch, team: 0 },
     { name: names[0], ch: pick(0), team: 0, bot: true, difficulty },
     { name: names[1], ch: pick(1), team: 0, bot: true, difficulty },
-    { name: names[2], ch: CHARACTERS[(Math.random() * 4) | 0].id, team: 1, bot: true, difficulty },
+    { name: names[2], ch: CHARACTERS[(Math.random() * CHARACTERS.length) | 0].id, team: 1, bot: true, difficulty },
     { name: names[3], ch: pick(2), team: 1, bot: true, difficulty },
-    { name: names[4], ch: CHARACTERS[(Math.random() * 4) | 0].id, team: 1, bot: true, difficulty },
+    { name: names[4], ch: CHARACTERS[(Math.random() * CHARACTERS.length) | 0].id, team: 1, bot: true, difficulty },
   ];
   const s = R.createMatch({ seed: (Math.random() * 1e9) | 0, players });
   if (opts.calm) s.players.forEach((p) => p.bot && p.team === 1 && (p.bot = false)); // 튜토리얼: 적이 가만히
@@ -406,6 +406,22 @@ function handleEvents(evs) {
       case 'super':
         if (e.id === meId) audio.superUse();
         break;
+      case 'heal': {
+        const q = s.players[e.id];
+        if (q) stage.burst(q.x, q.y, 0x69db7c, 8);
+        break;
+      }
+      case 'shield': {
+        const q = s.players[e.id];
+        if (q) stage.burst(q.x, q.y, 0xffe066, 6);
+        break;
+      }
+      case 'blink': {
+        stage.burst(e.x, e.y, 0xb197fc, 10);
+        const q = s.players[e.id];
+        if (q) stage.boom(q.x, q.y, 1.2, 0xb197fc);
+        break;
+      }
       case 'land':
         stage.boom(e.x, e.y, 1.2, 0xced4da);
         stage.shake(0.2);
