@@ -9,6 +9,8 @@ import { Controls } from './controls.js';
 import { audio } from './audio.js';
 import { CHARACTERS, ROLES, charById } from './data/characters.js';
 import * as R from './rules.js';
+import { Lobby } from '../../../shared/lobby.js';
+import { SparkNet } from './net.js';
 
 const $ = ui.$;
 const STEP = 1 / 60;
@@ -43,6 +45,8 @@ let stage;
 let controls;
 let match = null; // { s, me, acc, hitstop, over, lastSuperReady, labels }
 let tutorial = null;
+let lobby = null;
+let net = null; // 온라인 경기 연결 (SparkNet)
 
 const shell = createShell({
   prefix: 'sparkarena:',
@@ -54,15 +58,15 @@ const shell = createShell({
   loadingText: '광장 잔디 깎는 중…',
   menu: [
     { go: 'practice', label: '🤖 봇과 연습', small: '3대3 · 인터넷 없이도 OK', primary: true },
-    { go: 'online', label: '🌐 온라인 방', small: '준비 중 (다음 단계)' },
+    { go: 'online', label: '🌐 온라인 방', small: '코드로 친구와 2~6명' },
   ],
   rulesHtml: rulesHtml(),
   audio,
   handlers: {
     practice: () => practice(),
-    online: () => ui.toast('온라인 대전은 다음 단계에서 열려요!', 2400),
-    room: () => ui.toast('온라인 대전은 다음 단계에서 열려요!', 2400),
-    watch: () => ui.toast('온라인 대전은 다음 단계에서 열려요!', 2400),
+    online: () => lobby.open(),
+    room: (code) => lobby.open(code),
+    watch: (code) => watch(code),
     tutorial: () => runTutorial(),
     pause: () => pause(),
     quality: (q) => stage.setQuality(q),
@@ -91,12 +95,21 @@ async function boot() {
     return e.range ?? e.dist ?? 6;
   };
   stage.onFrame = (dt) => frame(dt);
-  window.__spark = { stage, controls, R, startMatch, get match() { return match; } };
+  lobby = new Lobby({
+    game: 'spark-arena',
+    title: '번개 광장',
+    audio,
+    offline: false,
+    onGameState: (s) => onRoomState(s),
+    onLeaveGame: () => closeArena(),
+    onBack: () => toMenu(),
+  });
+  window.__spark = { stage, controls, R, startMatch, lobby, get match() { return match; }, get net() { return net; } };
   shell.ready();
 }
 
 // ---------- 캐릭터 고르기 ----------
-function pickCharacter() {
+function pickCharacter(opts = {}) {
   return new Promise((resolve) => {
     let sel = common.load('sparkarena:ch', 'frog');
     const card = (c) => `
@@ -112,11 +125,13 @@ function pickCharacter() {
       <p class="sa-skill"><b>특성 · ${c.trait.name}</b> ${c.trait.desc}</p>`;
     ui.modal({
       title: '캐릭터 고르기',
-      html: `<div class="sa-picks">${CHARACTERS.map(card).join('')}</div><div id="sa-detail">${detail(charById(sel))}</div>`,
-      buttons: [
-        { label: '이 캐릭터로!', value: 'ok', primary: true },
-        { label: '취소', value: null },
-      ],
+      html: `${opts.online ? '<p class="sa-pick-note" id="sa-pick-note">서버에 연결하는 중…</p>' : ''}<div class="sa-picks">${CHARACTERS.map(card).join('')}</div><div id="sa-detail">${detail(charById(sel))}</div>`,
+      buttons: opts.online
+        ? [{ label: '이 캐릭터로!', value: 'ok', primary: true }]
+        : [
+            { label: '이 캐릭터로!', value: 'ok', primary: true },
+            { label: '취소', value: null },
+          ],
     }).then((v) => {
       document.body.classList.remove('sa-picking');
       resolve(v ? sel : null);
@@ -171,6 +186,11 @@ function startMatch(ch, difficulty, opts = {}) {
   const s = R.createMatch({ seed: (Math.random() * 1e9) | 0, players });
   if (opts.calm) s.players.forEach((p) => p.bot && p.team === 1 && (p.bot = false)); // 튜토리얼: 적이 가만히
   match = { s, me: 0, acc: 0, hitstop: 0, ch, difficulty, lastReady: false, lastCount: -1 };
+  setupArena(s, 0);
+}
+
+/** 경기 화면 꾸리기 (연습·온라인 같이 씀). me: 내 번호 */
+function setupArena(s, me, opts = {}) {
   stage.setPreview(null);
   stage.models.forEach((m) => stage.world.remove(m));
   stage.models.clear();
@@ -184,16 +204,17 @@ function startMatch(ch, difficulty, opts = {}) {
     </div>
     <div class="sa-feed" id="sa-feed"></div>`;
   $('#hud-round').textContent = '보석 쟁탈';
-  $('#hud-table').textContent = `${charById(ch).emoji} ${charById(ch).name}`;
+  const mine = s.players[me];
+  $('#hud-table').textContent = opts.spectate ? '📺 관전 중' : `${charById(mine.ch).emoji} ${charById(mine.ch).name}`;
   $('#labels').innerHTML = s.players
     .map(
-      (p) => `<div class="sa-tag t${p.team}${p.id === 0 ? ' me' : ''}" id="sa-tag-${p.id}">
+      (p) => `<div class="sa-tag t${p.team}${p.id === me && !opts.spectate ? ' me' : ''}" id="sa-tag-${p.id}">
         <span class="nm">${ui.esc(p.name)}</span><span class="gm"></span>
-        <i class="hp"><b></b></i>${p.id === 0 ? '<i class="ammo"><b></b><b></b><b></b></i>' : ''}
+        <i class="hp"><b></b></i>${p.id === me && !opts.spectate ? '<i class="ammo"><b></b><b></b><b></b></i>' : ''}
       </div>`,
     )
     .join('');
-  controls.setEnabled(true);
+  controls.setEnabled(!opts.spectate);
   audio.startBgm?.();
 }
 
@@ -206,6 +227,15 @@ function fire(kind, vec) {
     return;
   }
   const v = vec && Math.hypot(vec.x, vec.y) > 0.05 ? vec : R.autoAim(match.s, match.me, kind);
+  if (match.net) {
+    // 온라인: 서버로 보내고, 소리는 바로 (서버 확인은 조금 늦게 옴)
+    if (kind === 'attack' && p.ammo >= 1) {
+      p.ammo -= 1;
+      audio.shot(charById(p.ch).attack.shape);
+    }
+    match.net.fire(kind, v.x, v.y);
+    return;
+  }
   R.queueAction(match.s, match.me, kind, v.x, v.y);
 }
 
@@ -215,6 +245,16 @@ function frame(dt) {
   const m = match;
   controls.update();
   const s = m.s;
+  if (m.net) {
+    const snap = m.net.frame(dt, m.spectate ? 0 : controls.move.x, m.spectate ? 0 : controls.move.y);
+    handleEvents(m.net.drainEvents());
+    if (!snap || match !== m) return;
+    stage.render(snap, m.me, dt);
+    const me = s.players[m.me];
+    stage.showAim(me.alive && !m.spectate ? { ...me, ...snap.players[m.me] } : null, controls.aim && !controls.aim.cancel ? controls.aim : null);
+    drawHud(snap);
+    return;
+  }
   if (!s.over) {
     R.setMove(s, m.me, controls.move.x, controls.move.y);
     if (m.hitstop > 0) m.hitstop -= dt;
@@ -315,7 +355,7 @@ function handleEvents(evs) {
   for (const e of evs) {
     switch (e.t) {
       case 'shot':
-        if (e.id === meId) audio.shot(e.shape);
+        if (e.id === meId && !m.net) audio.shot(e.shape);
         break;
       case 'hit': {
         const mine = e.by === meId;
@@ -377,7 +417,7 @@ function handleEvents(evs) {
         ui.banner(e.team === s.players[meId].team ? '우리 팀이 버티면 승리!' : '상대가 앞서요! 보석을 뺏어요!');
         break;
       case 'win':
-        endMatch(e.team);
+        if (!m.net) endMatch(e.team);
         break;
     }
   }
@@ -386,8 +426,8 @@ function handleEvents(evs) {
 async function endMatch(team) {
   const m = match;
   controls.setEnabled(false);
-  const won = team === m.s.players[m.me].team;
-  if (won) {
+  const won = !m.spectate && team === m.s.players[m.me].team;
+  if (won || m.spectate) {
     audio.win();
     ui.confetti(3);
   } else audio.lose();
@@ -400,9 +440,22 @@ async function endMatch(team) {
     tutorial.finish?.(true);
     tutorial = null;
   }
+  const table = `<table class="sa-result"><tr><th>선수</th><th>처치</th><th>쓰러짐</th></tr>${rows}</table>`;
+  if (m.net) {
+    // 온라인: 방장이 대기방으로 돌아가면 모두 함께 대기방으로
+    const host = lobby.isHost();
+    const v = await ui.modal({
+      title: m.spectate ? `🏁 ${R.TEAM_NAMES[team]} 팀 승리` : won ? '🏆 승리!' : '😵 아쉽게 졌어요',
+      html: table + (host || m.spectate ? '' : '<p>방장이 대기방으로 돌아가면 같이 이동해요.</p>'),
+      buttons: m.spectate ? [{ label: '확인', value: 'ok', primary: true }] : [host ? { label: '대기방으로', value: 'lobby', primary: true } : { label: '기다리기', value: 'wait', primary: true }, { label: '방에서 나가기', value: 'menu' }],
+    });
+    if (v === 'lobby') lobby.send('lobby');
+    else if (v === 'menu') toMenu();
+    return;
+  }
   const v = await ui.modal({
     title: won ? '🏆 승리!' : '😵 아쉽게 졌어요',
-    html: `<table class="sa-result"><tr><th>선수</th><th>처치</th><th>쓰러짐</th></tr>${rows}</table>`,
+    html: table,
     buttons: [
       { label: '한 판 더', value: 'again', primary: true },
       { label: '캐릭터 바꾸기', value: 'pick' },
@@ -416,9 +469,95 @@ async function endMatch(team) {
   } else toMenu();
 }
 
+// ---------- 온라인 ----------
+async function watch(code) {
+  try {
+    await lobby.watch(code);
+  } catch (err) {
+    audio.error?.();
+    ui.toast(err.message, 2600);
+    shell.showMenu();
+  }
+}
+
+/** 대기방 서버(폴링)에서 온 방 상태: 시작되면 실시간 연결을 엶 */
+function onRoomState(rs) {
+  if (rs.status === 'playing' && rs.sa && (!net || net.seed !== rs.sa.seed)) startOnline(rs);
+  if (lobby.spectator && rs.status === 'lobby' && !net) {
+    shell.enterHud();
+    $('#hud-body').innerHTML = '';
+    $('#hud-table').textContent = '📺 방장이 시작하길 기다리는 중…';
+  }
+}
+
+function startOnline(rs) {
+  closeArena();
+  const spectate = lobby.spectator;
+  let picking = false;
+  net = new SparkNet({
+    code: rs.code,
+    pid: lobby.pid,
+    ch: common.load('sparkarena:ch', 'frog'),
+    watch: spectate,
+    onPick: (m) => {
+      const note = $('#sa-pick-note');
+      if (note) note.textContent = `${Math.ceil(m.left / 1000)}초 안에 골라요 · 고른 사람 ${m.roster.filter((r) => r.ch && !r.bot).length}/${m.roster.filter((r) => !r.bot).length}`;
+    },
+    onStart: (m, s) => {
+      if (picking) {
+        ui.closeModal();
+        document.body.classList.remove('sa-picking');
+        picking = false;
+      }
+      const me = m.me >= 0 ? m.me : 0;
+      match = { s, me, net, online: true, spectate: m.me < 0, acc: 0, hitstop: 0, lastReady: false, lastCount: -1 };
+      setupArena(s, me, { spectate: m.me < 0 });
+      $('#hud-round').textContent = `보석 쟁탈 · 방 ${rs.code}`;
+    },
+    onBot: (m) => {
+      const p = match?.s.players[m.id];
+      if (p) feed(`${m.on ? '🤖' : '🔌'} <b>${ui.esc(p.name)}</b> ${m.on ? '연결 끊김 · 봇이 대신해요' : '다시 들어왔어요'}`);
+    },
+    onEnd: (m) => {
+      if (!match || match.net !== net) return;
+      m.stats.forEach(([k, d], i) => Object.assign(match.s.players[i], { kills: k, deaths: d }));
+      endMatch(m.winner);
+    },
+    onClose: (err) => {
+      if (err) ui.toast(err, 3000);
+    },
+  });
+  net.seed = rs.sa.seed;
+  if (!spectate) {
+    picking = true;
+    pickCharacter({ online: true }).then((ch) => {
+      picking = false;
+      if (ch && net) net.pickCharacter(ch);
+    });
+  }
+}
+
+/** 실시간 경기 화면만 닫기 (대기방 연결은 유지) */
+function closeArena() {
+  net?.close();
+  net = null;
+  if (match?.net) {
+    match = null;
+    ui.closeModal();
+    controls.setEnabled(false);
+    stage.showAim(null, null);
+    stage.models.forEach((m) => stage.world.remove(m));
+    stage.models.clear();
+    audio.stopBgm?.();
+  }
+}
+
 function toMenu() {
   tutorial?.finish?.(true);
   tutorial = null;
+  if (lobby?.active) lobby.leave();
+  net?.close();
+  net = null;
   match = null;
   controls.setEnabled(false);
   stage.showAim(null, null);
@@ -432,7 +571,7 @@ function toMenu() {
 async function pause() {
   const choice = await ui.modal({
     title: '잠깐 멈춤',
-    html: '<p>연습 경기는 멈추지 않아요. 메뉴로 나갈까요?</p>',
+    html: match?.net ? '<p>방에서 나갈까요? 내 자리는 봇이 이어서 해요.</p>' : '<p>연습 경기는 멈추지 않아요. 메뉴로 나갈까요?</p>',
     buttons: [
       { label: '메뉴로 나가기', value: 'exit' },
       { label: '계속하기', value: 'resume', primary: true },

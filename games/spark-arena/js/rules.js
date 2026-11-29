@@ -160,6 +160,17 @@ function moveWithCollision(s, p, dx, dy) {
   if (dy && tryAxis(p.x, p.y + dy)) p.y += dy;
 }
 
+/** 온라인 예측: 내 캐릭터 이동만 미리 계산 (서버 step의 일반 이동과 같은 식) */
+export function predictMove(s, pid, mx, my, dt) {
+  const p = s.players[pid];
+  if (!p || !p.alive || p.dash || p.push) return;
+  const l = Math.hypot(mx, my);
+  if (l > 1) (mx /= l), (my /= l);
+  const sp = charById(p.ch).speed * dt;
+  moveWithCollision(s, p, mx * sp, my * sp);
+  if (mx || my) (p.fx = mx), (p.fy = my);
+}
+
 /** 자동 조준: 사거리 안 가장 가까운 보이는 적 (없으면 바라보는 방향) */
 export function autoAim(s, pid, kind = 'attack') {
   const p = s.players[pid];

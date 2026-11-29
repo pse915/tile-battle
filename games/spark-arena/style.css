@@ -103,3 +103,4 @@ body.sa-picking .modal { background: transparent; align-items: flex-end; }
 .sa-result tr.t0 td:first-child { border-left: 4px solid var(--sa-blue); }
 .sa-result tr.t1 td:first-child { border-left: 4px solid var(--sa-red); }
 .sa-result tr.me { background: #fff3bf; font-weight: 700; }
+.sa-pick-note { text-align: center; font-size: .8rem; color: #e8590c; margin: 0 0 6px; font-weight: 700; }

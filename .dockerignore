@@ -1,2 +1,4 @@
 *
 !server/
+!games/spark-arena/js/rules.js
+!games/spark-arena/js/data/
