@@ -697,8 +697,8 @@ export function step(s, dt) {
           knockback(s, p, q, D.knock);
         }
       if (D.left <= 0.001 || (Math.abs(p.x - ox) + Math.abs(p.y - oy) < d * 0.2)) {
+        evs.push({ t: 'land', id: p.id, x: p.x, y: p.y, normal: !!p.dash.normal });
         p.dash = null;
-        evs.push({ t: 'land', id: p.id, x: p.x, y: p.y });
       }
     } else {
       const sp = speedOf(p) * dt;
@@ -973,7 +973,7 @@ export function snapshot(s, viewerTeam) {
     ball: s.ball && { x: s.ball.x, y: s.ball.y },
     gas: s.gas && s.gas.r,
     gems: s.gems.map((g) => ({ id: g.id, x: g.x, y: g.y })),
-    bullets: s.bullets.map((b) => ({ id: b.id, kind: b.kind, team: b.team, x: b.x, y: b.y, h: b.h || 0, vx: b.vx || 0, vy: b.vy || 0, tx: b.tx, ty: b.ty })),
+    bullets: s.bullets.map((b) => ({ id: b.id, kind: b.kind, team: b.team, x: b.x, y: b.y, h: b.h || 0, vx: b.vx || 0, vy: b.vy || 0, tx: b.tx, ty: b.ty, sup: !!b.isSuper })),
     players: s.players.map((p) => ({
       id: p.id,
       name: p.name,

@@ -5,6 +5,7 @@ import { charById } from './data/characters.js';
 import { SAFE_HP } from './rules.js';
 
 import { buildModel, animateModel, TEAM_HEX } from './models.js';
+import { FxSystem, TrailSet } from './fx.js';
 export { TEAM_HEX };
 const MODEL_SCALE = 1.15; // 위에서 봐도 잘 보이게 살짝 크게
 export const TEAM_CSS = ['#3d8bfd', '#f03e3e'];
@@ -263,9 +264,9 @@ export class ArenaStage {
       m.rotation.x = -Math.PI / 2;
       return m;
     });
-    const pGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
-    this.partPool = pool(80, () => new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ color: 0xffffff })));
     this.fx = [];
+    this.fxs = new FxSystem(this.fxGroup);
+    this.trails = new TrailSet(this.fxGroup);
     // 조준선
     const aimMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false });
     this.aimBar = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), aimMat);
@@ -284,27 +285,54 @@ export class ArenaStage {
   }
 
   burst(x, z, color, n = 8, y = 0.4) {
-    let k = 0;
-    for (const m of this.partPool) {
-      if (m.visible) continue;
-      m.visible = true;
-      m.material.color.setHex(color);
-      m.position.set(x, y, z);
-      const a = Math.random() * Math.PI * 2;
-      const sp = 2 + Math.random() * 3;
-      this.fx.push({ m, life: 0.45, vx: Math.cos(a) * sp, vy: 3 + Math.random() * 3, vz: Math.sin(a) * sp });
-      if (++k >= n) break;
-    }
+    this.fxs.burst(x, z, color, n, y);
   }
 
   boom(x, z, r, color) {
-    const m = this.boomPool.find((b) => !b.visible);
-    if (!m) return;
-    m.visible = true;
-    m.material.color.setHex(color);
-    m.position.set(x, 0.08, z);
-    this.fx.push({ m, life: 0.35, ring: r, max: 0.35 });
-    this.burst(x, z, color, 10, 0.3);
+    const f = this.fxs;
+    f.ring(x, z, r, color, 0.4);
+    f.ring(x, z, r * 0.6, 0xffffff, 0.25);
+    f.flash(x, 0.4, z, color, r * 2.2, 0.25);
+    f.burst(x, z, color, 12, 0.3, 1.2);
+    f.puff(x, z, 0xdee2e6, 5, 0.2, r * 0.6, 1.1);
+  }
+
+  /** 쏠 때 총구 빛 */
+  muzzle(id, color) {
+    const m = this.models.get(id);
+    if (!m || !m.visible) return;
+    const a = m.rotation.y;
+    this.fxs.flash(m.position.x - Math.sin(a) * 0.55 + Math.cos(a) * 0.25, 0.55, m.position.z - Math.cos(a) * 0.55 - Math.sin(a) * 0.25, color, 0.9, 0.1);
+  }
+
+  /** 맞은 자리: 하얀 번쩍 + 조각 */
+  impact(x, z, color, big = false) {
+    this.fxs.flash(x, 0.6, z, 0xffffff, big ? 1.6 : 1.1, 0.12);
+    this.fxs.flash(x, 0.6, z, color, big ? 2 : 1.3, 0.2);
+    this.fxs.burst(x, z, color, big ? 8 : 4, 0.55);
+  }
+
+  /** 필살기 쓸 때: 빛기둥 + 고리 두 개 */
+  superFx(x, z, color) {
+    const f = this.fxs;
+    f.pillar(x, z, color);
+    f.ring(x, z, 1.8, color, 0.5);
+    f.ring(x, z, 1.1, 0xffffff, 0.3);
+    f.flash(x, 0.8, z, color, 3, 0.3);
+    f.burst(x, z, 0xffe066, 10, 0.5, 1.3);
+  }
+
+  /** 쓰러뜨림: 큰 번쩍 + 연기 + 조각 */
+  koFx(x, z, color) {
+    const f = this.fxs;
+    f.flash(x, 0.6, z, 0xffffff, 2.4, 0.2);
+    f.ring(x, z, 1.4, color, 0.45);
+    f.burst(x, z, color, 16, 0.5, 1.3);
+    f.puff(x, z, 0xf1f3f5, 6, 0.3, 0.4, 1.2);
+  }
+
+  dust(x, z) {
+    this.fxs.puff(x, z, 0xe6dcc6, 3, 0.12, 0.3, 0.7);
   }
 
   shake(amount) {
@@ -401,6 +429,11 @@ export class ArenaStage {
       m.rotation.y += d * Math.min(1, dt * 14);
       const walking = moved > 0.004;
       animateModel(m, dt, { walking, dashing: p.dashing });
+      // 필살기 준비되면 발밑 고리가 금색으로 반짝
+      const ready = p.superCharge >= 1;
+      u.ring.material.color.setHex(ready && Math.sin(this.clock.elapsedTime * 8) > 0 ? 0xffd43b : TEAM_HEX[p.team]);
+      if (p.dashing) this.fxs.puff(m.position.x, m.position.z, TEAM_HEX[p.team], 1, 0.4, 0.1, 0.8);
+      else if (walking && !p.inBush && Math.random() < dt * 5) this.dust(m.position.x, m.position.z);
       m.userData.bubble.visible = !!p.shield && p.alive;
       m.userData.frost.visible = p.slow > 0 && p.alive;
       // 내 것이 수풀 속이면 반투명
@@ -423,13 +456,15 @@ export class ArenaStage {
       const m = this.bulletPool[i++];
       if (!m) break;
       m.visible = true;
-      m.material = this.bulletMats[b.team === snap.players[me]?.team ? 'light' : 'team'][b.team];
+      m.material = this.bulletMats.light[b.team];
       m.position.set(b.x, 0.45 + (b.h || 0), b.y);
-      if (b.kind === 'pierce') {
-        m.scale.set(1.2, 0.8, 1.2);
-      } else if (b.kind === 'lob') m.scale.setScalar(1.8);
-      else m.scale.setScalar(1);
+      this.trails.show(i - 1, b, b.sup ? 0xffd43b : TEAM_HEX[b.team], 0.45 + (b.h || 0));
+      const sc = b.sup ? 1.3 : 1;
+      if (b.kind === 'pierce') m.scale.set(1 * sc, 0.7 * sc, 1 * sc);
+      else if (b.kind === 'lob') m.scale.setScalar(1.6 * sc);
+      else m.scale.setScalar(0.8 * sc);
     }
+    this.trails.hideFrom(i);
     for (; i < this.bulletPool.length; i++) this.bulletPool[i].visible = false;
 
     // 보석
@@ -525,6 +560,7 @@ export class ArenaStage {
       this.camLook.set(0, 1.1, 0);
       this.preview.position.set(this.portrait ? 0 : 2.2, 0, 0);
     }
+    this.fxs.update(dt);
     // 흔들림 (trauma²)
     this.trauma = Math.max(0, this.trauma - dt * 1.8);
     const sh = this.trauma * this.trauma * 0.35;

@@ -373,12 +373,14 @@ function handleEvents(evs) {
     switch (e.t) {
       case 'shot':
         kickModel(stage.models.get(e.id));
+        if (e.shape !== 'melee') stage.muzzle(e.id, s.players[e.id].team ? 0xffa8a8 : 0xa5d8ff);
         if (e.id === meId && !m.net) audio.shot(e.shape);
         break;
       case 'hit': {
         const mine = e.by === meId;
         const onMe = e.id === meId;
         if (mine || onMe) dmgNumber(e.x, e.y, e.dmg, mine);
+        stage.impact(e.x, e.y, s.players[e.by]?.team ? 0xff6b6b : 0x4dabf7, e.dmg >= 1000);
         if (mine) {
           audio.hit(true);
           m.hitstop = Math.max(m.hitstop, 0.035);
@@ -386,6 +388,7 @@ function handleEvents(evs) {
         } else if (onMe) {
           audio.hurt();
           stage.shake(0.3);
+          m.hitstop = Math.max(m.hitstop, 0.05);
           navigator.vibrate?.(30);
           document.body.classList.remove('sa-ouch');
           void document.body.offsetWidth;
@@ -398,7 +401,7 @@ function handleEvents(evs) {
       case 'kill': {
         const v = s.players[e.id];
         const k = s.players[e.by];
-        stage.burst(v.x, v.y, v.team ? 0xf03e3e : 0x3d8bfd, 16);
+        stage.koFx(v.x, v.y, v.team ? 0xf03e3e : 0x3d8bfd);
         if (e.id === meId) {
           audio.ko();
           stage.shake(0.5);
@@ -421,8 +424,15 @@ function handleEvents(evs) {
         stage.removeBox(e.tx, e.ty);
         audio.box();
         break;
-      case 'super':
-        if (e.id === meId) audio.superUse();
+      case 'super': {
+        const q = s.players[e.id];
+        if (q) stage.superFx(q.x, q.y, q.team ? 0xff8787 : 0x74c0fc);
+        if (e.id === meId) {
+          audio.superUse();
+          stage.shake(0.25);
+          m.hitstop = Math.max(m.hitstop, 0.06);
+        }
+      }
         break;
       case 'heal': {
         const q = s.players[e.id];
@@ -441,6 +451,10 @@ function handleEvents(evs) {
         break;
       }
       case 'land':
+        if (e.normal) {
+          stage.dust(e.x, e.y);
+          break;
+        }
         stage.boom(e.x, e.y, 1.2, 0xced4da);
         stage.shake(0.2);
         break;
