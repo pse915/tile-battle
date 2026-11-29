@@ -20,8 +20,10 @@ export const GOAL_GOAL = 2;
 export const SAFE_HP = 30000;
 const JUMP_DIST = 5;
 const JUMP_TIME = 0.6;
-const GAS_START = 20;
-const GAS_END = 110;
+const GAS_START = 35;
+export const SURV_LIVES = 3; // 생존 난투: 한 사람당 목숨 3개
+const SURV_RESPAWN = 5;
+const GAS_END = 125;
 const GAS_DPS = 1000;
 
 export const MODES = {
@@ -29,15 +31,16 @@ export const MODES = {
   bounty: { name: '별 사냥', icon: '⭐', desc: '상대를 쓰러뜨릴 때마다 별 1개. 먼저 별 10개를 모으면 이겨요.' },
   ball: { name: '골대 축구', icon: '⚽', desc: '공에 몸으로 부딪혀 차요. 상대 골대(노란 칸)에 먼저 2골 넣으면 이겨요.' },
   heist: { name: '금고 습격', icon: '💰', desc: '상대 금고를 먼저 부수면 이겨요. 우리 금고는 지켜요.' },
-  survival: { name: '생존 난투', icon: '☠️', desc: '쓰러지면 다시 안 나와요. 보라 독구름이 점점 좁아져요. 끝까지 남은 팀이 이겨요.' },
+  survival: { name: '생존 난투', icon: '☠️', desc: '한 사람당 목숨 3개. 세 번 쓰러지면 다시 안 나와요. 보라 독구름이 점점 좁아져요. 끝까지 남은 팀이 이겨요.' },
 };
 const PADS = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
 const SHOT_GAP = 0.32;
+const LUNGE_SPEED = 11;
 
 const BOTS = {
-  easy: { err: 0.42, think: 0.45, lead: 0, fireChance: 0.55 },
-  normal: { err: 0.2, think: 0.28, lead: 0.5, fireChance: 0.8 },
-  hard: { err: 0.07, think: 0.16, lead: 1, fireChance: 1 },
+  easy: { err: 0.42, think: 0.45, lead: 0, fireChance: 0.55, dodge: 0.15 },
+  normal: { err: 0.2, think: 0.28, lead: 0.5, fireChance: 0.8, dodge: 0.4 },
+  hard: { err: 0.07, think: 0.16, lead: 1, fireChance: 1, dodge: 0.6 },
 };
 
 // ---------- 난수 (서버·클라 모두 같은 결과) ----------
@@ -264,6 +267,11 @@ function runEffect(s, p, e, ax, ay, isSuper, evs) {
       });
       return;
     }
+    if (shape === 'melee' && e.lunge) {
+      // 근접 돌진 공격: 앞으로 뛰어들며 스치는 적을 벰 (필살기 게이지도 참)
+      p.dash = { dx, dy, left: e.lunge, speed: LUNGE_SPEED, dmg: e.dmg * (e.count || 1), radius: R_PLAYER + 0.6, knock: e.knock || 0, slow: e.slow || 0, hit: [], normal: true };
+      return;
+    }
     const count = e.count || 1;
     const spread = ((shape === 'spread' || count > 1 ? e.angle || 0 : 0) * Math.PI) / 180;
     const base = Math.atan2(dy, dx);
@@ -349,7 +357,7 @@ function damage(s, by, q, amount, evs, from) {
 function kill(s, by, q, evs) {
   q.alive = false;
   q.hp = 0;
-  q.respawn = s.mode === 'survival' ? 1e9 : RESPAWN;
+  q.respawn = s.mode === 'survival' ? (q.deaths < SURV_LIVES - 1 ? SURV_RESPAWN : 1e9) : RESPAWN;
   q.deaths++;
   q.jump = null;
   if (s.mode === 'bounty') s.score[1 - q.team]++;
@@ -443,12 +451,15 @@ function bfsPath(s, from, goal) {
 function botThink(s, p, dt) {
   const b = p.brain;
   const lvl = BOTS[p.difficulty] || BOTS.normal;
+  if (botDodge(s, p, b, lvl, dt)) return;
   b.t -= dt;
   if (b.t > 0 && b.path) return followPath(s, p, b);
   b.t = lvl.think * (0.7 + rng(s) * 0.6);
   const ch = charById(p.ch);
   const enemies = s.players.filter((q) => q.alive && q.team !== p.team && !isHiddenFrom(s, q, p.team));
-  enemies.sort((a, c) => dist(p, a) - dist(p, c));
+  const short = ch.attack.range < 5;
+  const score = (q) => dist(p, q) + (short ? (q.hp / q.maxHp) * 3 : 0);
+  enemies.sort((a, c) => score(a) - score(c));
   const foe = enemies[0];
   const myTeamGems = teamGems(s, p.team);
   const leading = myTeamGems >= GEM_GOAL && myTeamGems > teamGems(s, 1 - p.team);
@@ -465,13 +476,7 @@ function botThink(s, p, dt) {
     if (gem && (!foe || dist(p, gem) < 5 || dist(p, foe) > range + 2)) goal = gem;
     else if (foe) {
       const d = dist(p, foe);
-      const want = range * 0.75;
-      if (d > want) goal = foe;
-      else {
-        // 거리 유지하며 옆으로
-        const side = p.id % 2 ? 1 : -1;
-        goal = { x: p.x + (p.x - foe.x) * 0.4 + side * (foe.y - p.y) * 0.4, y: p.y + (p.y - foe.y) * 0.4 + side * (p.x - foe.x) * 0.4 };
-      }
+      goal = engage(s, p, foe, range);
     } else goal = s.mine;
   }
   goal = { x: Math.max(0.5, Math.min(s.map.w - 0.5, goal.x)), y: Math.max(0.5, Math.min(s.map.h - 0.5, goal.y)) };
@@ -483,7 +488,7 @@ function botThink(s, p, dt) {
   if (foe) {
     const d = dist(p, foe);
     const spec = ch.attack;
-    const canHit = spec.shape === 'lob' ? d <= spec.range + 0.3 : d <= spec.range && lineOfSight(s, p, foe);
+    const canHit = spec.shape === 'lob' ? d <= spec.range + 0.3 : d <= spec.range + (spec.lunge || 0) * 0.8 && lineOfSight(s, p, foe);
     const sup = superShootSpec(ch);
     const supRange = sup ? sup.range ?? sup.dist : 0;
     if (p.superCharge >= 1 && !sup) {
@@ -505,6 +510,63 @@ function botThink(s, p, dt) {
   followPath(s, p, b);
 }
 
+// 싸울 자리: 멀리 쏘는 캐릭터는 사거리 3/4을 지키며 옆걸음, 근접은 지그재그로 파고듦
+function engage(s, p, foe, range) {
+  const d = dist(p, foe);
+  const side = p.id % 2 ? 1 : -1;
+  if (range < 5) {
+    if (d < range * 0.6) return foe;
+    const w = Math.sin(s.t * 2.4 + p.id) * Math.min(1.4, d * 0.25);
+    const l = d || 1;
+    return { x: foe.x + (-(foe.y - p.y) / l) * w, y: foe.y + ((foe.x - p.x) / l) * w };
+  }
+  if (d > range * 0.75) return foe;
+  return { x: p.x + (p.x - foe.x) * 0.4 + side * (foe.y - p.y) * 0.4, y: p.y + (p.y - foe.y) * 0.4 + side * (p.x - foe.x) * 0.4 };
+}
+
+// 날아오는 탄 피하기: 탄마다 한 번, 난이도 확률로 피할지 정함 → 옆으로 비킴
+function botDodge(s, p, b, lvl, dt) {
+  if (b.dodgeT > 0) {
+    b.dodgeT -= dt;
+    setMove(s, p.id, b.dodgeX, b.dodgeY);
+    return true;
+  }
+  b.seen = b.seen || {};
+  for (const u of s.bullets) {
+    if (u.team === p.team || u.kind === 'melee' || b.seen[u.id]) continue;
+    let ax = 0;
+    let ay = 0;
+    if (u.kind === 'lob') {
+      const d = Math.hypot(p.x - u.tx, p.y - u.ty);
+      if (d > u.splash + R_PLAYER || u.dur - u.t < 0.12) continue;
+      ax = p.x - u.tx || 1;
+      ay = p.y - u.ty;
+    } else {
+      const sp = Math.hypot(u.vx, u.vy) || 1;
+      const rx = p.x - u.x;
+      const ry = p.y - u.y;
+      const along = (rx * u.vx + ry * u.vy) / sp;
+      if (along < 0 || along > Math.min(u.left, sp * 0.55)) continue;
+      const perp = (rx * u.vy - ry * u.vx) / sp;
+      if (Math.abs(perp) > R_PLAYER + u.width + 0.1) continue;
+      const sg = perp >= 0 ? 1 : -1;
+      ax = (u.vy / sp) * sg;
+      ay = (-u.vx / sp) * sg;
+    }
+    b.seen[u.id] = 1;
+    if (rng(s) >= lvl.dodge) continue;
+    const l = Math.hypot(ax, ay) || 1;
+    b.dodgeX = ax / l;
+    b.dodgeY = ay / l;
+    b.dodgeT = 0.28;
+    b.path = null;
+    b.t = 0;
+    setMove(s, p.id, b.dodgeX, b.dodgeY);
+    return true;
+  }
+  return false;
+}
+
 function nearOpen(s, g) {
   for (let rr = 1; rr <= 2; rr++)
     for (const [dx, dy] of [[0, rr], [0, -rr], [rr, 0], [-rr, 0], [rr, rr], [-rr, -rr], [rr, -rr], [-rr, rr]]) {
@@ -521,7 +583,10 @@ function modeGoal(s, p, foe, range, hurt, enemySafe) {
   };
   if (s.mode === 'survival' && s.gas && dist(p, s.mine) > s.gas.r - 2) return s.mine;
   // 생존: 다시 안 살아나니 조심스럽게 — 다치면 물러나고, 멀리서만 싸움
-  if (s.mode === 'survival' && foe) return p.hp < p.maxHp * 0.55 || dist(p, foe) < range * 0.95 ? keepAway(foe) : foe;
+  if (s.mode === 'survival' && foe) {
+    if (range < 5) return p.hp < p.maxHp * 0.45 || p.ammo < 2 ? keepAway(foe) : engage(s, p, foe, range);
+    return p.hp < p.maxHp * 0.55 || dist(p, foe) < range * 0.95 ? keepAway(foe) : foe;
+  }
   if (hurt && foe && dist(p, foe) < range + 1 && s.mode !== 'survival') return p.spawn;
   if (s.mode === 'ball') {
     const B = s.ball;
@@ -531,12 +596,12 @@ function modeGoal(s, p, foe, range, hurt, enemySafe) {
     // 가장 가까운 한 명만 공을 쫓고, 나머지는 싸우거나 수비
     const mates = s.players.filter((q) => q.alive && q.team === p.team).sort((a, c) => dist(a, B) - dist(c, B));
     if (mates[0] === p) return dist(p, behind) < 0.6 ? B : behind;
-    if (foe && dist(p, foe) < range + 2) return dist(p, foe) > range * 0.75 ? foe : keepAway(foe);
+    if (foe && dist(p, foe) < range + 2) return engage(s, p, foe, range);
     return { x: B.x, y: (B.y + p.spawn.y) / 2 };
   }
   if (s.mode === 'heist' && enemySafe) {
     const raider = p.id % 3 !== 0; // 셋 중 둘은 금고로, 하나는 지킴
-    if (foe && dist(p, foe) < (raider ? range * 0.6 : range + 2)) return dist(p, foe) > range * 0.75 ? foe : keepAway(foe);
+    if (foe && dist(p, foe) < (raider ? range * 0.6 : range + 2)) return engage(s, p, foe, range);
     if (!raider) {
       const mine = s.safes.find((q) => q.team === p.team);
       return mine ? { x: mine.x, y: mine.y + (p.team === 0 ? -2.5 : 2.5) } : s.mine;
@@ -546,7 +611,7 @@ function modeGoal(s, p, foe, range, hurt, enemySafe) {
     const l = dist(p, enemySafe) || 1;
     return { x: enemySafe.x + ((p.x - enemySafe.x) / l) * want, y: enemySafe.y + ((p.y - enemySafe.y) / l) * want };
   }
-  if (foe) return dist(p, foe) > range * 0.75 ? foe : keepAway(foe);
+  if (foe) return engage(s, p, foe, range);
   return s.mine;
 }
 
@@ -625,9 +690,10 @@ export function step(s, dt) {
       for (const q of s.players)
         if (q.alive && q.team !== p.team && !D.hit.includes(q.id) && dist(p, q) < D.radius) {
           D.hit.push(q.id);
-          evs.superFrom = true;
+          evs.superFrom = !D.normal;
           damage(s, p, q, D.dmg, evs, p);
           evs.superFrom = false;
+          if (D.slow) q.slow = Math.max(q.slow || 0, D.slow);
           knockback(s, p, q, D.knock);
         }
       if (D.left <= 0.001 || (Math.abs(p.x - ox) + Math.abs(p.y - oy) < d * 0.2)) {
@@ -1021,16 +1087,53 @@ export function runSelfTests(log = true) {
     damage(s, s.players[0], s.players[1], 99999, []);
     return s.score[0] === 1 && s.score[1] === 0;
   });
-  t('생존 난투: 부활 없음, 독구름 밖이면 체력이 깎임', () => {
-    const s = createMatch({ mapId: 'island', players: [{ name: 'a', ch: 'frog', team: 0 }, { name: 'b', ch: 'frog', team: 1 }] });
-    s.t = 200;
-    const p = s.players[1];
-    const hp = p.hp;
-    step(s, 0.1);
-    const gasHurts = p.hp < hp;
-    damage(s, s.players[0], p, 99999, []);
-    for (let i = 0; i < 60 * 5; i++) step(s, 1 / 60);
-    return gasHurts && !p.alive && s.over && s.winner === 0;
+  t('생존 난투: 목숨 3개, 마지막에 쓰러지면 부활 없음, 독구름 밖이면 체력이 깎임', () => {
+    const g = createMatch({ mapId: 'island', players: [{ name: 'a', ch: 'frog', team: 0 }, { name: 'b', ch: 'frog', team: 1 }] });
+    g.t = 200;
+    const hp = g.players[1].hp;
+    step(g, 0.1);
+    const gasHurts = g.players[1].hp < hp;
+    const s2 = createMatch({ mapId: 'island', players: [{ name: 'a', ch: 'frog', team: 0 }, { name: 'b', ch: 'frog', team: 1 }] });
+    const p = s2.players[1];
+    let cameBack = 0;
+    for (let life = 0; life < SURV_LIVES; life++) {
+      damage(s2, s2.players[0], p, 99999, []);
+      for (let i = 0; i < 60 * 6; i++) step(s2, 1 / 60);
+      if (p.alive) cameBack++;
+    }
+    return gasHurts && cameBack === SURV_LIVES - 1 && !p.alive && s2.over && s2.winner === 0;
+  });
+  t('근접 돌진: 공격하면 앞으로 뛰어들어 스친 적에게 피해, 필살기 게이지도 참', () => {
+    const g = createMatch({ mapId: 'clover', players: [{ name: 'a', ch: 'shadow', team: 0 }, { name: 'b', ch: 'lid', team: 1 }] });
+    const [p, q] = g.players;
+    q.x = p.x;
+    q.y = p.y - 2.2;
+    const x0 = p.y;
+    const hp = q.hp;
+    queueAction(g, p.id, 'attack', 0, -1);
+    for (let i = 0; i < 30; i++) step(g, 1 / 60);
+    return p.y < x0 - 1 && q.hp < hp && p.superCharge > 0;
+  });
+  t('봇 피하기: 정면으로 날아오는 탄을 어려움 봇이 쉬움 봇보다 많이 피함', () => {
+    const count = (d) => {
+      let dodged = 0;
+      for (let k = 0; k < 40; k++) {
+        const g = createMatch({ seed: (k + 1) * 2654435761, mapId: 'pitch', players: [{ name: 'a', ch: 'owl', team: 0 }, { name: 'b', ch: 'lid', team: 1, bot: true, difficulty: d }] });
+        const [p, q] = g.players;
+        p.x = q.x = g.mine.x;
+        p.y = g.mine.y + 2.5;
+        q.y = g.mine.y - 2.5;
+        Object.assign(q.brain, { t: 99, path: [], goal: null }); // 피하기 말고는 가만히
+        const hp = q.hp;
+        queueAction(g, p.id, 'attack', 0, -5);
+        for (let i = 0; i < 60; i++) step(g, 1 / 60);
+        if (q.hp === hp) dodged++;
+      }
+      return dodged;
+    };
+    const hard = count('hard');
+    const easy = count('easy');
+    return hard > easy && hard >= 14 && hard <= 34 && easy <= 14;
   });
   t('모든 모드: 봇 3대3이 끝까지 가서 승패가 남', () =>
     MAPS.every((d, k) => {

@@ -27,7 +27,7 @@ const shapeName = { line: '직선', spread: '부채꼴', pierce: '관통', lob: 
 const rulesHtml = () => `
   <h3>모드 (모두 3대3)</h3>
   ${Object.values(R.MODES).map((md) => `<p><b>${md.icon} ${md.name}</b> — ${md.desc}</p>`).join('')}
-  <p>보석 쟁탈에서 쓰러지면 들고 있던 보석을 모두 떨어뜨려요. 생존 난투가 아니면 ${R.RESPAWN}초 뒤 출발점에서 다시 나와요.</p>
+  <p>보석 쟁탈에서 쓰러지면 들고 있던 보석을 모두 떨어뜨려요. ${R.RESPAWN}초 뒤 출발점에서 다시 나와요. 생존 난투는 목숨이 ${R.SURV_LIVES}개라 그만큼만 다시 나와요.</p>
   <p>🔵 파란 원판은 <b>점프대</b>예요. 밟으면 화살표 방향으로 벽을 넘어 뛰어요.</p>
   <h3>조작</h3>
   <ul>
