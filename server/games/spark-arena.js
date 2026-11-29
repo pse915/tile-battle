@@ -17,7 +17,7 @@ registerGame('spark-arena', {
     room.sa = null;
   },
   start(room) {
-    room.sa = { seed: Math.floor(Math.random() * 1e9), map: 'clover' };
+    room.sa = { seed: Math.floor(Math.random() * 1e9), map: 'random' }; // 실제 맵은 spark-ws가 seed로 고름
     room.status = 'playing';
     pushEvent(room, { type: 'start' });
   },

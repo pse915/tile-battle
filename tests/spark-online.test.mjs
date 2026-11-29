@@ -16,6 +16,12 @@ const b = srv.req('join', { code, name: '나' });
 srv.req('addBot', { code, pid: a.me, difficulty: 'hard' });
 const st = srv.req('start', { code, pid: a.me });
 if (st.status !== 'playing' || !st.sa) throw new Error('시작 안 됨');
+// 판마다 맵이 무작위라, 이 테스트는 보석 쟁탈 맵으로 고정
+{
+  const room = srv.ctx.loadRoom(code);
+  room.sa.map = 'clover';
+  srv.ctx.saveRoom(room);
+}
 
 function client(pid, ch) {
   const ws = new WebSocket(url);

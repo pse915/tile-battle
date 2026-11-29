@@ -12,7 +12,26 @@ const R_BULLET = 0.16;
 const GEM_EVERY = 7;
 const BOX_HP = 2600;
 const HEAL_DELAY = 3;
-const TIME_LIMIT = 180;
+const TIME_LIMIT = 180; // 보석 쟁탈
+const MODE_TIME = 150; // 다른 모드: 이 시간이 지나면 앞선 팀 승리
+const HARD_LIMIT = 240; // 그래도 비기면 처치 수 → 남은 체력으로 가름
+export const STAR_GOAL = 10;
+export const GOAL_GOAL = 2;
+export const SAFE_HP = 30000;
+const JUMP_DIST = 5;
+const JUMP_TIME = 0.6;
+const GAS_START = 20;
+const GAS_END = 110;
+const GAS_DPS = 1000;
+
+export const MODES = {
+  gem: { name: '보석 쟁탈', icon: '💎', desc: '가운데 광산의 보석을 모아요. 우리 팀이 10개 이상, 상대보다 많은 채로 15초 버티면 이겨요.' },
+  bounty: { name: '별 사냥', icon: '⭐', desc: '상대를 쓰러뜨릴 때마다 별 1개. 먼저 별 10개를 모으면 이겨요.' },
+  ball: { name: '골대 축구', icon: '⚽', desc: '공에 몸으로 부딪혀 차요. 상대 골대(노란 칸)에 먼저 2골 넣으면 이겨요.' },
+  heist: { name: '금고 습격', icon: '💰', desc: '상대 금고를 먼저 부수면 이겨요. 우리 금고는 지켜요.' },
+  survival: { name: '생존 난투', icon: '☠️', desc: '쓰러지면 다시 안 나와요. 보라 독구름이 점점 좁아져요. 끝까지 남은 팀이 이겨요.' },
+};
+const PADS = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
 const SHOT_GAP = 0.32;
 
 const BOTS = {
@@ -34,8 +53,10 @@ export function tileAt(s, x, y) {
   if (tx < 0 || ty < 0 || tx >= s.map.w || ty >= s.map.h) return '#';
   return s.tiles[ty * s.map.w + tx];
 }
-const blocksMove = (c) => c === '#' || c === 'x' || c === '~';
-const blocksShot = (c) => c === '#' || c === 'x';
+const blocksMove = (c) => c === '#' || c === 'x' || c === '~' || c === 'S';
+const blocksShot = (c) => c === '#' || c === 'x' || c === 'S';
+const blocksBall = (c) => c === '#' || c === 'x' || c === 'S';
+export const isPad = (c) => !!PADS[c];
 
 function setTile(s, tx, ty, c) {
   s.tiles[ty * s.map.w + tx] = c;
@@ -63,6 +84,11 @@ export function createMatch(o) {
     spawns: [[], []],
     mine: { x: map.w / 2, y: map.h / 2 },
     players: [],
+    mode: map.mode || 'gem',
+    score: [0, 0],
+    safes: [],
+    ball: null,
+    gas: null,
   };
   map.rows.forEach((row, y) =>
     [...row].forEach((c, x) => {
@@ -70,8 +96,11 @@ export function createMatch(o) {
       if (c === 'R') s.spawns[1].push({ x: x + 0.5, y: y + 0.5 });
       if (c === 'G') s.mine = { x: x + 0.5, y: y + 0.5 };
       if (c === 'x') s.boxHp[y * map.w + x] = BOX_HP;
+      if (c === 'S') s.safes.push({ team: y < map.h / 2 ? 1 : 0, tx: x, ty: y, x: x + 0.5, y: y + 0.5, hp: SAFE_HP });
     }),
   );
+  if (s.mode === 'ball') s.ball = { x: s.mine.x, y: s.mine.y, vx: 0, vy: 0 };
+  if (s.mode === 'survival') s.gas = { r: Math.hypot(map.w, map.h) / 2 + 1 };
   const count = [0, 0];
   s.players = o.players.map((p, i) => {
     const ch = charById(p.ch);
@@ -134,11 +163,12 @@ function isHiddenFrom(s, p, team) {
 }
 export const hiddenFrom = isHiddenFrom;
 
-export function lineOfSight(s, a, b) {
+export function lineOfSight(s, a, b, toTile = false) {
   const d = dist(a, b);
   const n = Math.ceil(d / 0.2);
   for (let i = 1; i < n; i++) {
     const k = i / n;
+    if (toTile && (1 - k) * d < 0.75) break;
     if (blocksShot(tileAt(s, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k))) return false;
   }
   return true;
@@ -163,7 +193,7 @@ function moveWithCollision(s, p, dx, dy) {
 /** 온라인 예측: 내 캐릭터 이동만 미리 계산 (서버 step의 일반 이동과 같은 식) */
 export function predictMove(s, pid, mx, my, dt) {
   const p = s.players[pid];
-  if (!p || !p.alive || p.dash || p.push) return;
+  if (!p || !p.alive || p.dash || p.push || p.jump) return;
   const l = Math.hypot(mx, my);
   if (l > 1) (mx /= l), (my /= l);
   const sp = speedOf(p) * dt;
@@ -319,8 +349,10 @@ function damage(s, by, q, amount, evs, from) {
 function kill(s, by, q, evs) {
   q.alive = false;
   q.hp = 0;
-  q.respawn = RESPAWN;
+  q.respawn = s.mode === 'survival' ? 1e9 : RESPAWN;
   q.deaths++;
+  q.jump = null;
+  if (s.mode === 'bounty') s.score[1 - q.team]++;
   q.dash = null;
   q.push = null;
   q.slow = 0;
@@ -350,6 +382,14 @@ function knockback(s, from, q, d) {
   const l = Math.hypot(q.x - from.x, q.y - from.y) || 1;
   q.push = { dx: (q.x - from.x) / l, dy: (q.y - from.y) / l, left: d, speed: 12 };
 }
+
+function hurtSafe(s, safe, team, dmg, evs) {
+  if (!safe || safe.team === team || s.over) return;
+  safe.hp = Math.max(0, safe.hp - dmg);
+  evs.push({ t: 'safeHit', team: safe.team, x: safe.x, y: safe.y });
+  if (safe.hp <= 0) finish(s, team, evs);
+}
+const safeAt = (s, tx, ty) => s.safes.find((q) => q.tx === tx && q.ty === ty);
 
 function hurtBox(s, tx, ty, dmg, evs, force) {
   const k = ty * s.map.w + tx;
@@ -417,7 +457,9 @@ function botThink(s, p, dt) {
   // 목표 정하기
   let goal;
   const hurt = p.hp < p.maxHp * 0.35;
-  if ((leading && p.gems > 0) || (hurt && foe && dist(p, foe) < range + 1)) goal = p.spawn;
+  const enemySafe = s.safes.find((q) => q.team !== p.team);
+  if (s.mode !== 'gem') goal = modeGoal(s, p, foe, range, hurt, enemySafe);
+  else if ((leading && p.gems > 0) || (hurt && foe && dist(p, foe) < range + 1)) goal = p.spawn;
   else {
     const gem = s.gems.slice().sort((a, c) => dist(p, a) - dist(p, c))[0];
     if (gem && (!foe || dist(p, gem) < 5 || dist(p, foe) > range + 2)) goal = gem;
@@ -433,7 +475,7 @@ function botThink(s, p, dt) {
     } else goal = s.mine;
   }
   goal = { x: Math.max(0.5, Math.min(s.map.w - 0.5, goal.x)), y: Math.max(0.5, Math.min(s.map.h - 0.5, goal.y)) };
-  if (blocksMove(tileAt(s, goal.x, goal.y))) goal = s.gems[0] || s.mine;
+  if (blocksMove(tileAt(s, goal.x, goal.y))) goal = nearOpen(s, goal) || s.gems[0] || s.mine;
   b.path = bfsPath(s, p, goal) || [];
   b.goal = goal;
 
@@ -453,7 +495,59 @@ function botThink(s, p, dt) {
       aimAndFire(s, p, foe, 'attack', lvl, spec.speed);
     }
   }
+  // 금고 습격: 쏠 적이 없으면 금고를 쏨
+  if (enemySafe && p.ammo >= 1 && (!foe || dist(p, foe) > range * 0.7)) {
+    const spec = ch.attack;
+    const d = dist(p, enemySafe);
+    const ok = spec.shape === 'lob' ? d <= spec.range : d <= spec.range + 0.5 && lineOfSight(s, p, enemySafe, true);
+    if (ok && rng(s) < lvl.fireChance) aimAndFire(s, p, { x: enemySafe.x, y: enemySafe.y, input: { mx: 0, my: 0 }, ch: p.ch }, 'attack', lvl, spec.speed);
+  }
   followPath(s, p, b);
+}
+
+function nearOpen(s, g) {
+  for (let rr = 1; rr <= 2; rr++)
+    for (const [dx, dy] of [[0, rr], [0, -rr], [rr, 0], [-rr, 0], [rr, rr], [-rr, -rr], [rr, -rr], [-rr, rr]]) {
+      const c = tileAt(s, g.x + dx, g.y + dy);
+      if (!blocksMove(c) && !PADS[c]) return { x: Math.floor(g.x + dx) + 0.5, y: Math.floor(g.y + dy) + 0.5 };
+    }
+  return null;
+}
+
+function modeGoal(s, p, foe, range, hurt, enemySafe) {
+  const keepAway = (f) => {
+    const side = p.id % 2 ? 1 : -1;
+    return { x: p.x + (p.x - f.x) * 0.4 + side * (f.y - p.y) * 0.4, y: p.y + (p.y - f.y) * 0.4 + side * (p.x - f.x) * 0.4 };
+  };
+  if (s.mode === 'survival' && s.gas && dist(p, s.mine) > s.gas.r - 2) return s.mine;
+  // 생존: 다시 안 살아나니 조심스럽게 — 다치면 물러나고, 멀리서만 싸움
+  if (s.mode === 'survival' && foe) return p.hp < p.maxHp * 0.55 || dist(p, foe) < range * 0.95 ? keepAway(foe) : foe;
+  if (hurt && foe && dist(p, foe) < range + 1 && s.mode !== 'survival') return p.spawn;
+  if (s.mode === 'ball') {
+    const B = s.ball;
+    const gy = p.team === 0 ? 0.5 : s.map.h - 0.5; // 상대 골대 쪽
+    const l = Math.hypot(B.x - s.mine.x, B.y - gy) || 1;
+    const behind = { x: B.x + ((B.x - s.mine.x) / l) * 0.8, y: B.y + ((B.y - gy) / l) * 0.8 };
+    // 가장 가까운 한 명만 공을 쫓고, 나머지는 싸우거나 수비
+    const mates = s.players.filter((q) => q.alive && q.team === p.team).sort((a, c) => dist(a, B) - dist(c, B));
+    if (mates[0] === p) return dist(p, behind) < 0.6 ? B : behind;
+    if (foe && dist(p, foe) < range + 2) return dist(p, foe) > range * 0.75 ? foe : keepAway(foe);
+    return { x: B.x, y: (B.y + p.spawn.y) / 2 };
+  }
+  if (s.mode === 'heist' && enemySafe) {
+    const raider = p.id % 3 !== 0; // 셋 중 둘은 금고로, 하나는 지킴
+    if (foe && dist(p, foe) < (raider ? range * 0.6 : range + 2)) return dist(p, foe) > range * 0.75 ? foe : keepAway(foe);
+    if (!raider) {
+      const mine = s.safes.find((q) => q.team === p.team);
+      return mine ? { x: mine.x, y: mine.y + (p.team === 0 ? -2.5 : 2.5) } : s.mine;
+    }
+    const want = Math.max(1.5, charById(p.ch).attack.range * 0.8);
+    if (dist(p, enemySafe) <= want) return p;
+    const l = dist(p, enemySafe) || 1;
+    return { x: enemySafe.x + ((p.x - enemySafe.x) / l) * want, y: enemySafe.y + ((p.y - enemySafe.y) / l) * want };
+  }
+  if (foe) return dist(p, foe) > range * 0.75 ? foe : keepAway(foe);
+  return s.mine;
 }
 
 function aimAndFire(s, p, foe, kind, lvl, speed) {
@@ -497,8 +591,21 @@ export function step(s, dt) {
     if (p.bot) botThink(s, p, dt);
     const ch = charById(p.ch);
 
-    // 이동 (돌진·밀림 중이면 그쪽이 우선)
-    if (p.push) {
+    // 점프대 밟으면 벽 너머로 뛰어오름
+    const under = tileAt(s, p.x, p.y);
+    if (!p.jump && !p.dash && PADS[under]) startJump(s, p, under, evs);
+    // 이동 (점프·돌진·밀림 중이면 그쪽이 우선)
+    if (p.jump) {
+      const J = p.jump;
+      J.t += dt;
+      const k = Math.min(1, J.t / J.dur);
+      p.x = J.sx + (J.tx - J.sx) * k;
+      p.y = J.sy + (J.ty - J.sy) * k;
+      if (k >= 1) {
+        p.jump = null;
+        evs.push({ t: 'land', id: p.id, x: p.x, y: p.y });
+      }
+    } else if (p.push) {
       const d = Math.min(p.push.left, p.push.speed * dt);
       moveWithCollision(s, p, p.push.dx * d, p.push.dy * d);
       p.push.left -= d;
@@ -577,9 +684,22 @@ export function step(s, dt) {
 
   stepBullets(s, dt, evs);
 
+  if (s.ball) stepBall(s, dt, evs);
+  if (s.gas) {
+    const full = Math.hypot(s.map.w, s.map.h) / 2 + 1;
+    const k = Math.max(0, Math.min(1, (s.t - GAS_START) / (GAS_END - GAS_START)));
+    s.gas.r = full + (2.5 - full) * k;
+    for (const p of s.players)
+      if (p.alive && dist(p, s.mine) > s.gas.r) {
+        p.hp -= GAS_DPS * dt;
+        p.calm = 0;
+        if (p.hp <= 0) kill(s, null, p, evs);
+      }
+  }
+
   // 보석
   s.gemTimer -= dt;
-  if (s.gemTimer <= 0 && s.gems.length < 12) {
+  if (s.mode === 'gem' && s.gemTimer <= 0 && s.gems.length < 12) {
     s.gemTimer = GEM_EVERY;
     const a = rng(s) * Math.PI * 2;
     dropGem(s, s.mine.x + Math.cos(a) * 0.6, s.mine.y + Math.sin(a) * 0.6);
@@ -598,6 +718,10 @@ export function step(s, dt) {
     }
   }
 
+  if (s.mode !== 'gem') {
+    stepWin(s, evs);
+    return evs;
+  }
   // 승리 조건: 10개 이상 + 상대보다 많은 채로 15초 버티기
   const g0 = teamGems(s, 0);
   const g1 = teamGems(s, 1);
@@ -613,10 +737,93 @@ export function step(s, dt) {
     if (s.countdown.left <= 0) finish(s, lead, evs);
   }
   if (!s.over && s.t >= TIME_LIMIT && g0 !== g1 && !s.countdown) finish(s, g0 > g1 ? 0 : 1, evs);
+  if (!s.over && s.t >= HARD_LIMIT + 60) finish(s, tieBreak(s), evs);
   return evs;
 }
 
+function stepWin(s, evs) {
+  if (s.over) return;
+  const sc = scoreOf(s);
+  if (s.mode === 'bounty' && Math.max(...sc) >= STAR_GOAL) return finish(s, sc[0] > sc[1] ? 0 : 1, evs);
+  if (s.mode === 'ball' && Math.max(...sc) >= GOAL_GOAL) return finish(s, sc[0] > sc[1] ? 0 : 1, evs);
+  if (s.mode === 'survival') {
+    if (sc[0] === 0 || sc[1] === 0) return finish(s, sc[0] ? 0 : sc[1] ? 1 : tieBreak(s), evs);
+    return;
+  }
+  if (s.t >= MODE_TIME && sc[0] !== sc[1]) return finish(s, sc[0] > sc[1] ? 0 : 1, evs);
+  if (s.t >= HARD_LIMIT) finish(s, tieBreak(s), evs);
+}
+
+function startJump(s, p, pad, evs) {
+  const [dx, dy] = PADS[pad];
+  const cx = Math.floor(p.x) + 0.5;
+  const cy = Math.floor(p.y) + 0.5;
+  for (let d = JUMP_DIST; d >= 2; d--) {
+    const tx = cx + dx * d;
+    const ty = cy + dy * d;
+    const c = tileAt(s, tx, ty);
+    if (!blocksMove(c) && !PADS[c]) {
+      p.jump = { sx: p.x, sy: p.y, tx, ty, t: 0, dur: JUMP_TIME };
+      p.push = null;
+      evs.push({ t: 'jump', id: p.id });
+      return;
+    }
+  }
+}
+
+/** 지금 점수 [파랑, 빨강] (모드마다 뜻이 다름) */
+export function scoreOf(s) {
+  if (s.mode === 'gem') return [teamGems(s, 0), teamGems(s, 1)];
+  if (s.mode === 'heist') return [0, 1].map((t) => Math.ceil(((s.safes.find((q) => q.team === t)?.hp ?? 0) / SAFE_HP) * 100));
+  if (s.mode === 'survival') return [0, 1].map((t) => s.players.filter((p) => p.team === t && (p.alive || p.respawn < 1e8)).length);
+  return s.score.slice();
+}
+
+function tieBreak(s) {
+  const k = [0, 1].map((t) => s.players.reduce((n, p) => n + (p.team === t ? p.kills : 0), 0));
+  if (k[0] !== k[1]) return k[0] > k[1] ? 0 : 1;
+  const h = [0, 1].map((t) => s.players.reduce((n, p) => n + (p.team === t && p.alive ? p.hp / p.maxHp : 0), 0));
+  return h[0] >= h[1] ? 0 : 1;
+}
+
+function stepBall(s, dt, evs) {
+  const B = s.ball;
+  for (const p of s.players) {
+    if (!p.alive || p.jump) continue;
+    const d = dist(p, B);
+    if (d < R_PLAYER + 0.32) {
+      const l = d || 1;
+      const dx = d ? (B.x - p.x) / l : p.fx;
+      const dy = d ? (B.y - p.y) / l : p.fy;
+      const sp = p.dash ? 12 : 9;
+      B.vx = dx * sp;
+      B.vy = dy * sp;
+      B.x = p.x + dx * (R_PLAYER + 0.33);
+      B.y = p.y + dy * (R_PLAYER + 0.33);
+      B.last = p.team;
+    }
+  }
+  const k = Math.exp(-1.1 * dt);
+  B.vx *= k;
+  B.vy *= k;
+  const nx = B.x + B.vx * dt;
+  if (blocksBall(tileAt(s, nx, B.y))) B.vx *= -0.6;
+  else B.x = nx;
+  const ny = B.y + B.vy * dt;
+  if (blocksBall(tileAt(s, B.x, ny))) B.vy *= -0.6;
+  else B.y = ny;
+  if (tileAt(s, B.x, B.y) === '=') {
+    const scorer = B.y < s.map.h / 2 ? 0 : 1; // 위쪽 골대는 빨강 것 → 파랑 득점
+    s.score[scorer]++;
+    evs.push({ t: 'goal', team: scorer });
+    Object.assign(B, { x: s.mine.x, y: s.mine.y, vx: 0, vy: 0 });
+    for (const p of s.players)
+      if (p.alive) Object.assign(p, { x: p.spawn.x, y: p.spawn.y, dash: null, push: null, jump: null });
+  }
+}
+
 function finish(s, team, evs) {
+  if (s.over) return;
   s.over = true;
   s.winner = team;
   evs.push({ t: 'win', team });
@@ -643,6 +850,7 @@ function stepBullets(s, dt, evs) {
             knockback(s, b, q, b.knock);
             if (b.slow) q.slow = Math.max(q.slow || 0, b.slow);
           }
+        for (const sf of s.safes) if (dist(b, sf) <= b.splash + 0.7) hurtSafe(s, sf, b.team, b.dmg, evs);
         if (b.breakBoxes)
           for (let ty = Math.floor(b.y - b.splash); ty <= Math.floor(b.y + b.splash); ty++)
             for (let tx = Math.floor(b.x - b.splash); tx <= Math.floor(b.x + b.splash); tx++)
@@ -660,6 +868,7 @@ function stepBullets(s, dt, evs) {
         const c = tileAt(s, b.x, b.y);
         if (blocksShot(c)) {
           if (c === 'x') hurtBox(s, Math.floor(b.x), Math.floor(b.y), b.dmg * 0.6, evs);
+          if (c === 'S') hurtSafe(s, safeAt(s, Math.floor(b.x), Math.floor(b.y)), b.team, b.dmg, evs);
           evs.push({ t: 'spark', x: b.x, y: b.y });
           dead = true;
           break;
@@ -692,6 +901,11 @@ export function snapshot(s, viewerTeam) {
     over: s.over,
     winner: s.winner,
     countdown: s.countdown && { ...s.countdown },
+    mode: s.mode,
+    score: scoreOf(s),
+    safes: s.safes.map((q) => ({ team: q.team, hp: q.hp })),
+    ball: s.ball && { x: s.ball.x, y: s.ball.y },
+    gas: s.gas && s.gas.r,
     gems: s.gems.map((g) => ({ id: g.id, x: g.x, y: g.y })),
     bullets: s.bullets.map((b) => ({ id: b.id, kind: b.kind, team: b.team, x: b.x, y: b.y, h: b.h || 0, vx: b.vx || 0, vy: b.vy || 0, tx: b.tx, ty: b.ty })),
     players: s.players.map((p) => ({
@@ -713,6 +927,7 @@ export function snapshot(s, viewerTeam) {
       hidden: isHiddenFrom(s, p, viewerTeam),
       inBush: tileAt(s, p.x, p.y) === '"',
       dashing: !!p.dash,
+      jh: p.jump ? Math.sin((p.jump.t / p.jump.dur) * Math.PI) * 1.6 : 0,
       slow: p.slow > 0 ? Math.round(p.slow * 10) / 10 : 0,
       shield: !!p.shield,
     })),
@@ -744,9 +959,89 @@ export function runSelfTests(log = true) {
     MAPS.every((d) => {
       const m = mapById(d.id);
       const flat = m.rows.join('');
-      const sym = { B: 'R', R: 'B' };
+      const sym = { B: 'R', R: 'B', '^': 'v', v: '^', '<': '>', '>': '<' };
       for (let i = 0; i < flat.length; i++) if ((sym[flat[i]] || flat[i]) !== flat[flat.length - 1 - i]) return false;
       return (flat.match(/B/g) || []).length === 3 && (flat.match(/R/g) || []).length === 3;
+    }));
+  t('모드 5개마다 맵 3개씩, 모두 15개 이상', () => MAPS.length >= 15 && Object.keys(MODES).every((k) => MAPS.filter((m) => m.mode === k).length >= 3));
+  t('모드에 필요한 칸이 있음 (금고 1개씩·골대·가운데)', () =>
+    MAPS.every((d) => {
+      const s = createMatch({ mapId: d.id, players: [{ name: 'a', ch: 'frog', team: 0 }] });
+      const flat = s.map.rows.join('');
+      if (!flat.includes('G')) return false;
+      if (d.mode === 'heist') return s.safes.length === 2 && s.safes[0].team !== s.safes[1].team;
+      if (d.mode === 'ball') return flat.includes('=');
+      return true;
+    }));
+  t('모든 맵: 출발점에서 가운데·상대 진영까지 걸어갈 수 있음', () =>
+    MAPS.every((d) => {
+      const m = mapById(d.id);
+      const open = (x, y) => x >= 0 && y >= 0 && x < m.w && y < m.h && !'#x~S'.includes(m.rows[y][x]);
+      const start = m.rows.findIndex((row) => row.includes('R'));
+      const seen = new Set([m.rows[start].indexOf('R') + ',' + start]);
+      const q = [[m.rows[start].indexOf('R'), start]];
+      while (q.length) {
+        const [x, y] = q.shift();
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const k = x + dx + ',' + (y + dy);
+          if (!seen.has(k) && open(x + dx, y + dy)) (seen.add(k), q.push([x + dx, y + dy]));
+        }
+      }
+      const need = [];
+      m.rows.forEach((row, y) => [...row].forEach((c, x) => 'RBG'.includes(c) && need.push(x + ',' + y)));
+      return need.every((k) => seen.has(k));
+    }));
+  t('점프대: 밟으면 벽 너머로 뛰어 땅에 내림', () => {
+    const s = createMatch({ mapId: 'market', players: [{ name: 'a', ch: 'frog', team: 1 }] });
+    const p = s.players[0];
+    Object.assign(p, { x: 2.5, y: 7.5 });
+    step(s, 1 / 60);
+    const jumped = !!p.jump;
+    for (let i = 0; i < 60; i++) step(s, 1 / 60);
+    return jumped && !p.jump && Math.abs(p.x - 7.5) < 0.01 && tileAt(s, p.x, p.y) === '.';
+  });
+  t('골대 축구: 공을 상대 골대에 넣으면 득점하고 가운데로', () => {
+    const s = createMatch({ mapId: 'pitch', players: [{ name: 'a', ch: 'frog', team: 0 }, { name: 'b', ch: 'frog', team: 1 }] });
+    Object.assign(s.ball, { x: 8.5, y: 1.5, vx: 0, vy: -6 });
+    for (let i = 0; i < 30; i++) step(s, 1 / 60);
+    return s.score[0] === 1 && s.ball.y > 9;
+  });
+  t('금고 습격: 상대 금고를 부수면 승리', () => {
+    const s = createMatch({ mapId: 'vault', players: [{ name: 'a', ch: 'pot', team: 0 }, { name: 'b', ch: 'frog', team: 1 }] });
+    const red = s.safes.find((q) => q.team === 1);
+    red.hp = 500;
+    const p = s.players[0];
+    Object.assign(p, { x: red.x, y: red.y + 4 });
+    queueAction(s, 0, 'attack', 0, -4);
+    for (let i = 0; i < 90; i++) step(s, 1 / 60);
+    return s.over && s.winner === 0;
+  });
+  t('별 사냥: 쓰러뜨리면 상대 팀 별 +1', () => {
+    const s = createMatch({ mapId: 'starfield', players: [{ name: 'a', ch: 'frog', team: 0 }, { name: 'b', ch: 'frog', team: 1 }] });
+    damage(s, s.players[0], s.players[1], 99999, []);
+    return s.score[0] === 1 && s.score[1] === 0;
+  });
+  t('생존 난투: 부활 없음, 독구름 밖이면 체력이 깎임', () => {
+    const s = createMatch({ mapId: 'island', players: [{ name: 'a', ch: 'frog', team: 0 }, { name: 'b', ch: 'frog', team: 1 }] });
+    s.t = 200;
+    const p = s.players[1];
+    const hp = p.hp;
+    step(s, 0.1);
+    const gasHurts = p.hp < hp;
+    damage(s, s.players[0], p, 99999, []);
+    for (let i = 0; i < 60 * 5; i++) step(s, 1 / 60);
+    return gasHurts && !p.alive && s.over && s.winner === 0;
+  });
+  t('모든 모드: 봇 3대3이 끝까지 가서 승패가 남', () =>
+    MAPS.every((d, k) => {
+      const s = createMatch({
+        seed: 100 + k,
+        mapId: d.id,
+        players: CHARACTERS.slice((k * 6) % 24, ((k * 6) % 24) + 6).map((c, i) => ({ name: 'b' + i, ch: c.id, team: i % 2, bot: true, difficulty: 'normal' })),
+      });
+      for (let i = 0; i < 60 * 320 && !s.over; i++) step(s, 1 / 60);
+      if (!s.over && log) console.warn('안 끝남', d.id, scoreOf(s));
+      return s.over && (s.winner === 0 || s.winner === 1);
     }));
   t('캐릭터 데이터: 모든 효과·탄 모양·특성이 해석기로 처리됨', () =>
     CHARACTERS.every(

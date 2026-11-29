@@ -124,10 +124,14 @@ export class SparkNet {
     s.t = snap.t;
     s.over = snap.over;
     s.countdown = snap.countdown;
+    s.score = snap.score;
+    snap.safes.forEach((q, i) => s.safes[i] && (s.safes[i].hp = q.hp));
+    if (s.ball && snap.ball) Object.assign(s.ball, snap.ball);
+    if (s.gas) s.gas.r = snap.gas;
     s.gems = snap.gems.map((g) => ({ ...g, age: 1 }));
     snap.players.forEach((q, i) => {
       const p = s.players[i];
-      Object.assign(p, { hp: q.hp, maxHp: q.maxHp, alive: q.alive, respawn: q.respawn, gems: q.gems, superCharge: q.superCharge, hidden: q.hidden, slow: q.slow || 0, shield: q.shield ? { mul: 1, left: 1 } : null });
+      Object.assign(p, { hp: q.hp, maxHp: q.maxHp, alive: q.alive, respawn: q.respawn, gems: q.gems, superCharge: q.superCharge, hidden: q.hidden, jump: q.jh > 0 ? { t: 0, dur: 1 } : null, slow: q.slow || 0, shield: q.shield ? { mul: 1, left: 1 } : null });
       if (i === this.me || p.team === s.players[Math.max(0, this.me)].team) p.ammo = q.ammo;
       p.dash = q.dashing ? p.dash || {} : null;
       if (i !== this.me) {
@@ -144,7 +148,7 @@ export class SparkNet {
     this.hist = this.hist.filter((h) => h.q > ack);
     p.x = q.x;
     p.y = q.y;
-    if (q.alive && !q.dashing) for (const h of this.hist) R.predictMove(this.s, this.me, h.mx, h.my, h.dt);
+    if (q.alive && !q.dashing && !q.jh) for (const h of this.hist) R.predictMove(this.s, this.me, h.mx, h.my, h.dt);
     const ex = ox - p.x;
     const ey = oy - p.y;
     if (Math.hypot(ex, ey) < 2) {
@@ -221,6 +225,7 @@ export class SparkNet {
         if (q.id !== this.me && !q.hidden) (p.x = r.x), (p.y = r.y);
         return r;
       }),
+      ball: A.ball && B.ball ? { x: lerp(A.ball.x, B.ball.x, k), y: lerp(A.ball.y, B.ball.y, k) } : B.ball,
       bullets: B.bullets.map((q) => {
         const o = ab.get(q.id);
         return o ? { ...q, x: lerp(o.x, q.x, k), y: lerp(o.y, q.y, k), h: lerp(o.h, q.h, k) } : q;

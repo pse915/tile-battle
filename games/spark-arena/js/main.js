@@ -9,6 +9,7 @@ import { Controls } from './controls.js';
 import { audio } from './audio.js';
 import { CHARACTERS, ROLES, charById } from './data/characters.js';
 import * as R from './rules.js';
+import { MAPS, mapsOfMode } from './data/maps.js';
 import { Lobby } from '../../../shared/lobby.js';
 import { SparkNet } from './net.js';
 
@@ -24,8 +25,10 @@ const statBars = (c) => {
 const shapeName = { line: '직선', spread: '부채꼴', pierce: '관통', lob: '곡사(벽 너머)', melee: '근접' };
 
 const rulesHtml = () => `
-  <h3>💎 보석 쟁탈 (3대3)</h3>
-  <p>가운데 보라색 광산에서 보석이 나와요. 우리 팀이 <b>보석 ${R.GEM_GOAL}개 이상</b>을 들고, 상대보다 많은 채로 <b>${R.COUNTDOWN}초</b> 버티면 이겨요. 쓰러지면 들고 있던 보석을 모두 떨어뜨리고 ${R.RESPAWN}초 뒤 출발점에서 다시 나와요.</p>
+  <h3>모드 (모두 3대3)</h3>
+  ${Object.values(R.MODES).map((md) => `<p><b>${md.icon} ${md.name}</b> — ${md.desc}</p>`).join('')}
+  <p>보석 쟁탈에서 쓰러지면 들고 있던 보석을 모두 떨어뜨려요. 생존 난투가 아니면 ${R.RESPAWN}초 뒤 출발점에서 다시 나와요.</p>
+  <p>🔵 파란 원판은 <b>점프대</b>예요. 밟으면 화살표 방향으로 벽을 넘어 뛰어요.</p>
   <h3>조작</h3>
   <ul>
     <li>📱 왼쪽 아무 데나 끌기 = 이동, 오른쪽 <b>공격</b> 버튼 톡 = 자동 조준, 끌기 = 직접 조준(가운데로 되돌려 떼면 취소)</li>
@@ -53,7 +56,7 @@ const shell = createShell({
   title: '⚡ 번개 광장',
   kicker: '3대3 실시간 대전',
   titleHtml: '번개<br />광장',
-  sub: '💎 보석 10개 모아 15초 버티기 — 쏘고, 숨고, 터뜨리기!',
+  sub: '모드 5가지 · 맵 15개 · 캐릭터 24명 — 쏘고, 숨고, 터뜨리기!',
   startLabel: '광장 입장',
   loadingText: '광장 잔디 깎는 중…',
   menu: [
@@ -152,6 +155,18 @@ function pickCharacter(opts = {}) {
 }
 
 async function practice() {
+  const mode = await ui.modal({
+    title: '🗺️ 모드 고르기',
+    html: `<div class="sa-modes">${Object.entries(R.MODES).map(([k, md]) => `<p><b>${md.icon} ${md.name}</b> ${md.desc}</p>`).join('')}</div>`,
+    buttons: [
+      ...Object.entries(R.MODES).map(([k, md], i) => ({ label: `${md.icon} ${md.name}`, value: k, primary: i === 0 })),
+      { label: '🎲 아무거나', value: 'random' },
+      { label: '취소', value: null },
+    ],
+  });
+  if (!mode) return;
+  const pool = mode === 'random' ? MAPS : mapsOfMode(mode);
+  const mapId = pool[(Math.random() * pool.length) | 0].id;
   const ch = await pickCharacter();
   if (!ch) return;
   const difficulty = await ui.modal({
@@ -165,7 +180,7 @@ async function practice() {
     ],
   });
   if (!difficulty) return;
-  startMatch(ch, difficulty);
+  startMatch(ch, difficulty, { mapId });
 }
 
 const BOT_NAMES = ['도토리', '솜사탕', '번개콩', '오렌지', '구름빵', '젤리곰', '모래알', '단추'];
@@ -183,7 +198,7 @@ function startMatch(ch, difficulty, opts = {}) {
     { name: names[3], ch: pick(2), team: 1, bot: true, difficulty },
     { name: names[4], ch: CHARACTERS[(Math.random() * CHARACTERS.length) | 0].id, team: 1, bot: true, difficulty },
   ];
-  const s = R.createMatch({ seed: (Math.random() * 1e9) | 0, players });
+  const s = R.createMatch({ seed: (Math.random() * 1e9) | 0, mapId: opts.mapId, players });
   if (opts.calm) s.players.forEach((p) => p.bot && p.team === 1 && (p.bot = false)); // 튜토리얼: 적이 가만히
   match = { s, me: 0, acc: 0, hitstop: 0, ch, difficulty, lastReady: false, lastCount: -1 };
   setupArena(s, 0);
@@ -199,11 +214,12 @@ function setupArena(s, me, opts = {}) {
   $('#hud-body').innerHTML = `
     <div class="sa-score" id="sa-score">
       <div class="side blue"><b id="sa-g0">0</b><small>파랑</small></div>
-      <div class="mid"><span class="gem">💎</span><span id="sa-cd"></span></div>
+      <div class="mid"><span class="gem">${R.MODES[s.mode].icon}</span><span id="sa-cd"></span></div>
       <div class="side red"><small>빨강</small><b id="sa-g1">0</b></div>
     </div>
     <div class="sa-feed" id="sa-feed"></div>`;
-  $('#hud-round').textContent = '보석 쟁탈';
+  $('#hud-round').textContent = `${R.MODES[s.mode].name} · ${s.map.name}`;
+  setTimeout(() => ui.banner(`${R.MODES[s.mode].icon} ${R.MODES[s.mode].name} — ${R.MODES[s.mode].desc}`), 300);
   const mine = s.players[me];
   $('#hud-table').textContent = opts.spectate ? '📺 관전 중' : `${charById(mine.ch).emoji} ${charById(mine.ch).name}`;
   $('#labels').innerHTML = s.players
@@ -284,7 +300,7 @@ function drawHud(snap) {
       if (p.id === m.me && !p.alive) {
         const sc = stage.toScreen(p.x, p.y, 0);
         el.style.transform = `translate(${sc.x}px, ${sc.y}px)`;
-        el.querySelector('.nm').textContent = `다시 나오기 ${Math.ceil(p.respawn)}`;
+        el.querySelector('.nm').textContent = p.respawn > 1e6 ? '탈락 — 친구를 응원해요' : `다시 나오기 ${Math.ceil(p.respawn)}`;
       }
       continue;
     }
@@ -303,10 +319,10 @@ function drawHud(snap) {
       });
     }
   }
-  const g0 = R.teamGems(m.s, 0);
-  const g1 = R.teamGems(m.s, 1);
-  $('#sa-g0').textContent = g0;
-  $('#sa-g1').textContent = g1;
+  const [g0, g1] = R.scoreOf(m.s);
+  const unit = m.s.mode === 'heist' ? '%' : '';
+  $('#sa-g0').textContent = g0 + unit;
+  $('#sa-g1').textContent = g1 + unit;
   const cd = snap.countdown;
   const cdEl = $('#sa-cd');
   if (cd) {
@@ -429,6 +445,25 @@ function handleEvents(evs) {
       case 'gem':
         if (s.players[e.id].team === s.players[meId].team) audio.gem();
         break;
+      case 'goal':
+        ui.banner(e.team === s.players[meId].team ? '⚽ 골! 우리 팀 득점!' : '⚽ 상대 팀 득점…');
+        if (e.team === s.players[meId].team) audio.win?.();
+        stage.shake(0.3);
+        break;
+      case 'jump': {
+        const q = s.players[e.id];
+        if (q) stage.burst(q.x, q.y, 0x22b8cf, 8);
+        if (e.id === meId) audio.click?.();
+        break;
+      }
+      case 'safeHit':
+        if (e.team === s.players[meId].team && !m.safeWarned) {
+          m.safeWarned = true;
+          ui.banner('💰 우리 금고가 공격받고 있어요!');
+          setTimeout(() => (m.safeWarned = false), 6000);
+        }
+        if (Math.random() < 0.3) stage.burst(e.x, e.y, 0xffd43b, 3);
+        break;
       case 'countdown':
         ui.banner(e.team === s.players[meId].team ? '우리 팀이 버티면 승리!' : '상대가 앞서요! 보석을 뺏어요!');
         break;
@@ -517,7 +552,9 @@ function startOnline(rs) {
     watch: spectate,
     onPick: (m) => {
       const note = $('#sa-pick-note');
-      if (note) note.textContent = `${Math.ceil(m.left / 1000)}초 안에 골라요 · 고른 사람 ${m.roster.filter((r) => r.ch && !r.bot).length}/${m.roster.filter((r) => !r.bot).length}`;
+      const mp = MAPS.find((x) => x.id === m.mapId);
+      const md = mp && R.MODES[mp.mode];
+      if (note) note.textContent = `${md ? `${md.icon} ${md.name} · ${mp.name} — ` : ''}${Math.ceil(m.left / 1000)}초 안에 골라요 · 고른 사람 ${m.roster.filter((r) => r.ch && !r.bot).length}/${m.roster.filter((r) => !r.bot).length}`;
     },
     onStart: (m, s) => {
       if (picking) {

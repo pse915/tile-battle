@@ -2,6 +2,7 @@
 // 탄·보석·폭발은 미리 만들어 둔 풀에서 꺼내 씀. 캐릭터는 코드로 만든 툰 저폴리 모형.
 import { THREE, toonMat, addOutline, canvasTexture } from '../../../shared/table3d.js';
 import { charById } from './data/characters.js';
+import { SAFE_HP } from './rules.js';
 
 export const TEAM_HEX = [0x3d8bfd, 0xf03e3e];
 export const TEAM_CSS = ['#3d8bfd', '#f03e3e'];
@@ -191,12 +192,16 @@ export class ArenaStage {
   buildMap(s) {
     this.world.clear();
     const { w, h, rows } = s.map;
+    // 맵 분위기마다 바닥 색 [바닥, 체크무늬, 하늘]
+    const THEME = { park: ['#9ccf6e', '#93c766', 0x9fd8ef], town: ['#d8c9a8', '#cdbd9a', 0xbfe3f2], cave: ['#8f8aa8', '#85809e', 0x4a4560], beach: ['#f2dfa7', '#ead598', 0x8fdcf5], desert: ['#e3b778', '#d9ab6a', 0xf6d9a8] };
+    const th = THEME[s.map.theme] || THEME.park;
+    this.scene.background.setHex(th[2]);
     const tex = canvasTexture(
-      'sa-ground',
+      'sa-ground-' + (s.map.theme || 'park'),
       (ctx, W, H) => {
-        ctx.fillStyle = '#9ccf6e';
+        ctx.fillStyle = th[0];
         ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = '#93c766';
+        ctx.fillStyle = th[1];
         ctx.fillRect(0, 0, W / 2, H / 2);
         ctx.fillRect(W / 2, H / 2, W / 2, H / 2);
         ctx.fillStyle = 'rgba(255,255,255,.12)';
@@ -235,7 +240,7 @@ export class ArenaStage {
       }
     this.world.add(fence);
 
-    const cells = { '#': [], x: [], '"': [], '~': [], B: [], R: [] };
+    const cells = { '#': [], x: [], '"': [], '~': [], B: [], R: [], '=': [], '^': [], v: [], '<': [], '>': [] };
     rows.forEach((row, y) => [...row].forEach((c, x) => cells[c]?.push({ x, y })));
     const inst = (geo, matl, list, yy, outline, shadow = true) => {
       const m = new THREE.InstancedMesh(geo, matl, Math.max(1, list.length));
@@ -275,11 +280,56 @@ export class ArenaStage {
       ['R', 1],
     ])
       inst(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), new THREE.MeshBasicMaterial({ color: TEAM_HEX[team], transparent: true, opacity: 0.45 }), cells[k], 0.03, false, false);
-    // 보석 광산
-    const mine = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.05, 0.25, 8), toonMat(0x7048e8));
-    mine.position.set(s.mine.x, 0.12, s.mine.y);
-    addOutline(mine, { color: INK, thickness: 0.04 });
-    this.world.add(mine);
+    // 골대 칸 (노란 줄무늬 바닥)
+    inst(new THREE.BoxGeometry(1, 0.06, 1), new THREE.MeshBasicMaterial({ color: 0xffd43b }), cells['='], 0.03, false, false);
+    // 점프대: 바닥 원판 + 가는 방향 화살표
+    const padDir = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
+    for (const k of Object.keys(padDir))
+      for (const c of cells[k]) {
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.48, 0.12, 16), toonMat(0x22b8cf));
+        pad.position.set(c.x + 0.5, 0.06, c.y + 0.5);
+        addOutline(pad, { color: INK, thickness: 0.03 });
+        const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.36, 3), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        arrow.rotation.x = -Math.PI / 2;
+        arrow.rotation.z = -Math.atan2(padDir[k][0], -padDir[k][1]);
+        arrow.position.set(c.x + 0.5, 0.14, c.y + 0.5);
+        this.world.add(pad, arrow);
+      }
+    // 모드별 물건
+    if (s.mode === 'gem') {
+      const mine = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.05, 0.25, 8), toonMat(0x7048e8));
+      mine.position.set(s.mine.x, 0.12, s.mine.y);
+      addOutline(mine, { color: INK, thickness: 0.04 });
+      this.world.add(mine);
+    }
+    this.safeModels = s.safes.map((q) => {
+      const g = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.1, 0.95), toonMat(TEAM_HEX[q.team]));
+      box.position.y = 0.55;
+      box.castShadow = true;
+      addOutline(box, { color: INK, thickness: 0.04 });
+      const door = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 12), toonMat(0xffd43b));
+      door.rotation.x = Math.PI / 2;
+      door.position.set(0, 0.6, q.team ? 0.5 : -0.5);
+      g.add(box, door);
+      g.position.set(q.x, 0, q.y);
+      this.world.add(g);
+      return g;
+    });
+    this.ball = null;
+    if (s.ball) {
+      this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), toonMat(0xffffff));
+      this.ball.castShadow = true;
+      addOutline(this.ball, { color: INK, thickness: 0.03 });
+      this.world.add(this.ball);
+    }
+    this.gasMesh = null;
+    if (s.gas) {
+      this.gasMesh = new THREE.Mesh(new THREE.RingGeometry(1, 40, 64), new THREE.MeshBasicMaterial({ color: 0x9c36b5, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
+      this.gasMesh.rotation.x = -Math.PI / 2;
+      this.gasMesh.position.set(s.mine.x, 0.9, s.mine.y);
+      this.world.add(this.gasMesh);
+    }
     this.mapSize = { w, h };
   }
 
@@ -432,7 +482,8 @@ export class ArenaStage {
       // 부드럽게 따라가기 (온라인 보간 자리)
       const k = 1 - Math.exp(-dt * 25);
       const moved = Math.hypot(p.x - m.position.x, p.y - m.position.z);
-      if (moved > 2.5) m.position.set(p.x, 0, p.y);
+      m.position.y = p.jh || 0;
+      if (moved > 2.5) m.position.set(p.x, p.jh || 0, p.y);
       else {
         m.position.x += (p.x - m.position.x) * k;
         m.position.z += (p.y - m.position.z) * k;
@@ -483,6 +534,16 @@ export class ArenaStage {
     // 보석
     i = 0;
     const tt = this.clock.elapsedTime;
+    if (this.ball && snap.ball) {
+      this.ball.position.set(snap.ball.x, 0.3, snap.ball.y);
+      this.ball.rotation.x += dt * 4;
+    }
+    if (this.gasMesh && snap.gas) this.gasMesh.scale.set(snap.gas, snap.gas, 1);
+    if (this.safeModels && snap.safes)
+      snap.safes.forEach((q, j) => {
+        const g = this.safeModels[j];
+        if (g) g.scale.y = 0.35 + 0.65 * Math.max(0, q.hp) / SAFE_HP;
+      });
     for (const g of snap.gems) {
       const m = this.gemPool[i++];
       if (!m) break;

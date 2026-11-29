@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import * as R from '../games/spark-arena/js/rules.js';
 import { CHARACTERS } from '../games/spark-arena/js/data/characters.js';
+import { MAPS } from '../games/spark-arena/js/data/maps.js';
 
 const TICK_MS = 50;
 const SUB = 3; // 한 틱에 1/60초씩 3번
@@ -100,7 +101,9 @@ class Arena {
     this.code = code;
     this.getCtx = getCtx;
     this.seed = (room.sa && room.sa.seed) || (Math.random() * 1e9) | 0;
-    this.mapId = (room.sa && room.sa.map) || undefined;
+    // 방장이 맵을 안 정했으면(random) 판마다 15개 중 하나
+    const want = room.sa && room.sa.map;
+    this.mapId = MAPS.some((m) => m.id === want) ? want : MAPS[this.seed % MAPS.length].id;
     this.roster = room.players.map((p, i) => ({ pid: p.id, name: p.name, bot: !!p.bot, difficulty: p.difficulty || 'normal', team: i % 2 }));
     // 빈자리는 봇으로 채워 늘 3대3
     const fill = ['꼬마봇', '단추봇', '모래봇', '오렌지봇', '콩알봇'];
@@ -122,7 +125,7 @@ class Arena {
   }
 
   pickState() {
-    return { t: 'pick', left: Math.max(0, this.pickUntil - Date.now()), roster: this.roster.map((r) => ({ name: r.name, team: r.team, bot: r.bot, ch: this.picks[r.pid] || null, on: this.clients.has(r.pid) })) };
+    return { t: 'pick', mapId: this.mapId, left: Math.max(0, this.pickUntil - Date.now()), roster: this.roster.map((r) => ({ name: r.name, team: r.team, bot: r.bot, ch: this.picks[r.pid] || null, on: this.clients.has(r.pid) })) };
   }
 
   broadcast(msg) {
@@ -238,7 +241,7 @@ class Arena {
     const evs = [];
     for (let k = 0; k < SUB && !s.over; k++) evs.push(...R.step(s, 1 / 60));
     const snaps = [teamSnap(s, 0), teamSnap(s, 1)];
-    const g = [R.teamGems(s, 0), R.teamGems(s, 1)];
+    const g = R.scoreOf(s);
     this.roster.forEach((r, i) => {
       const c = this.clients.get(r.pid);
       if (c) c.ws.send({ t: 's', snap: snaps[r.team], ev: evs, ack: acks[i] ?? c.seq, g });
@@ -252,7 +255,7 @@ class Arena {
       const stats = s.players.map((p) => [p.kills, p.deaths]);
       this.broadcast({ t: 'end', winner: s.winner, stats });
       const names = (team) => s.players.filter((p) => p.team === team).map((p) => p.name).join(', ');
-      this.finishRoom(s.winner, `${R.TEAM_NAMES[s.winner]} 팀 승리 (${names(s.winner)}) · 보석 ${g[0]}:${g[1]}`);
+      this.finishRoom(s.winner, `${R.TEAM_NAMES[s.winner]} 팀 승리 (${names(s.winner)}) · ${R.MODES[s.mode].name} ${g[0]}:${g[1]}`);
     }
   }
 
