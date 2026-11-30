@@ -329,6 +329,7 @@ export class Online {
   async playEvent(e) {
     const s = this.state;
     if (e.type === 'round') {
+      ui.confettiClear(); // 새 라운드엔 지난 폭죽을 지움
       ui.closeModal();
       this.stage.clearCenter();
       this.stage.setHand(this.sorted(s.hand));

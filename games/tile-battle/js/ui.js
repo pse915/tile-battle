@@ -226,46 +226,8 @@ export function rulesHtml() {
     </ul>`;
 }
 
-// ---------- 컨페티 ----------
-export function confetti(sec = 3) {
-  const c = $('#confetti');
-  const ctx = c.getContext('2d');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  c.width = innerWidth * dpr;
-  c.height = innerHeight * dpr;
-  ctx.scale(dpr, dpr);
-  const colors = ['#ffd84d', '#d9486a', '#2563eb', '#15803d', '#ffffff'];
-  const parts = Array.from({ length: 160 }, () => ({
-    x: Math.random() * innerWidth,
-    y: -20 - Math.random() * innerHeight * 0.5,
-    vx: (Math.random() - 0.5) * 2,
-    vy: 2 + Math.random() * 3,
-    r: Math.random() * Math.PI,
-    vr: (Math.random() - 0.5) * 0.3,
-    w: 6 + Math.random() * 6,
-    h: 8 + Math.random() * 8,
-    c: colors[Math.floor(Math.random() * colors.length)],
-  }));
-  const end = performance.now() + sec * 1000;
-  const frame = (now) => {
-    ctx.clearRect(0, 0, innerWidth, innerHeight);
-    for (const p of parts) {
-      p.x += p.vx + Math.sin((now / 400) + p.r) * 0.6;
-      p.y += p.vy;
-      p.r += p.vr;
-      if (p.y > innerHeight + 20 && now < end) p.y = -20;
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.r);
-      ctx.fillStyle = p.c;
-      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2)));
-      ctx.restore();
-    }
-    if (now < end + 2500) requestAnimationFrame(frame);
-    else ctx.clearRect(0, 0, innerWidth, innerHeight);
-  };
-  requestAnimationFrame(frame);
-}
+// ---------- 컨페티 ---------- (공통 코드 사용: 휴대폰에서 조각이 남던 문제 고친 판)
+export { confetti, confettiClear } from '../../../shared/ui-core.js';
 
 /** 모든 .btn 클릭에 딸깍 소리 */
 export function bindClickSounds() {

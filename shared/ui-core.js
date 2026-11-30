@@ -55,16 +55,47 @@ export function closeModal() {
   $('#modal').hidden = true;
 }
 
+// 한 번에 한 번만 돌고, 끝나면 캔버스 전체(실제 픽셀 크기)를 지움.
+// 휴대폰은 주소창이 숨거나 나타나고 화면이 돌아가면 innerWidth/innerHeight가 바뀌어서,
+// 예전처럼 CSS 크기로 지우면 캔버스 아래·옆에 조각이 남았음 → 픽셀 크기로 지우고, 시간 안전장치도 둠.
+let confettiRun = null;
+function confettiClear() {
+  const c = document.getElementById('confetti');
+  if (confettiRun) {
+    cancelAnimationFrame(confettiRun.raf);
+    clearTimeout(confettiRun.timer);
+    confettiRun = null;
+  }
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, c.width, c.height);
+}
+export { confettiClear };
+if (typeof window !== 'undefined') {
+  // 화면 회전·크기 바뀜·탭 복귀 때 남은 조각 정리 (돌고 있지 않을 때만 지움)
+  const tidy = () => !confettiRun && confettiClear();
+  addEventListener('resize', tidy);
+  addEventListener('orientationchange', tidy);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (confettiRun && performance.now() > confettiRun.stop) confettiClear();
+    else tidy();
+  });
+}
 export function confetti(sec = 3, colors = ['#ffd84d', '#d9486a', '#2563eb', '#15803d', '#ffffff']) {
-  const c = $('#confetti');
+  const c = document.getElementById('confetti');
+  if (!c) return;
+  confettiClear();
   const ctx = c.getContext('2d');
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  c.width = innerWidth * dpr;
-  c.height = innerHeight * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = innerWidth;
+  const H = innerHeight;
+  c.width = W * dpr;
+  c.height = H * dpr;
   const parts = Array.from({ length: 160 }, () => ({
-    x: Math.random() * innerWidth,
-    y: -20 - Math.random() * innerHeight * 0.5,
+    x: Math.random() * W,
+    y: -20 - Math.random() * H * 0.5,
     vx: (Math.random() - 0.5) * 2,
     vy: 2 + Math.random() * 3,
     r: Math.random() * Math.PI,
@@ -74,13 +105,22 @@ export function confetti(sec = 3, colors = ['#ffd84d', '#d9486a', '#2563eb', '#1
     c: colors[Math.floor(Math.random() * colors.length)],
   }));
   const end = performance.now() + sec * 1000;
+  const run = { stop: end + 2500, raf: 0, timer: 0 };
+  confettiRun = run;
+  // 안전장치: 프레임이 멈춰도(백그라운드·저전력) 정한 시간 뒤엔 반드시 지움
+  run.timer = setTimeout(() => confettiRun === run && confettiClear(), sec * 1000 + 3000);
   const frame = (now) => {
-    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    if (confettiRun !== run) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    let alive = false;
     for (const p of parts) {
       p.x += p.vx + Math.sin(now / 400 + p.r) * 0.6;
       p.y += p.vy;
       p.r += p.vr;
-      if (p.y > innerHeight + 20 && now < end) p.y = -20;
+      if (p.y > H + 20 && now < end) p.y = -20;
+      if (p.y < H + 20) alive = true;
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.r);
@@ -88,10 +128,10 @@ export function confetti(sec = 3, colors = ['#ffd84d', '#d9486a', '#2563eb', '#1
       ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2)));
       ctx.restore();
     }
-    if (now < end + 2500) requestAnimationFrame(frame);
-    else ctx.clearRect(0, 0, innerWidth, innerHeight);
+    if (now < run.stop && (alive || now < end)) run.raf = requestAnimationFrame(frame);
+    else confettiClear();
   };
-  requestAnimationFrame(frame);
+  run.raf = requestAnimationFrame(frame);
 }
 
 /** 모든 버튼 클릭에 소리 */

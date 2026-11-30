@@ -64,6 +64,7 @@ export class Game {
   }
 
   async startRound() {
+    ui.confettiClear(); // 다음 라운드엔 지난 폭죽을 지움
     this.round++;
     const deck = shuffle(makeDeck(this.maxN));
     const per = handSizeForPlayers(this.n);
