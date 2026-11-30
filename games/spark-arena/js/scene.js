@@ -6,6 +6,14 @@ import { SAFE_HP } from './rules.js';
 
 import { buildModel, animateModel, TEAM_HEX } from './models.js';
 import { FxSystem, TrailSet } from './fx.js';
+import { buildArena } from './arena.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// 휴대폰(짧은 변 600px 미만)은 빛 번짐 끔
+const BIG_SCREEN = Math.min(screen.width, screen.height) >= 600;
 export { TEAM_HEX };
 const MODEL_SCALE = 1.15; // 위에서 봐도 잘 보이게 살짝 크게
 export const TEAM_CSS = ['#3d8bfd', '#f03e3e'];
@@ -64,6 +72,16 @@ export class ArenaStage {
     this.container.prepend(r.domElement);
     this.renderer = r;
     this.high = high;
+    this.composer?.dispose();
+    this.composer = null;
+    if (high && BIG_SCREEN) {
+      const c = new EffectComposer(r);
+      c.addPass(new RenderPass(this.scene, this.camera));
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.35, 0.9);
+      c.addPass(this.bloom);
+      c.addPass(new OutputPass());
+      this.composer = c;
+    }
     this.resize();
     r.setAnimationLoop(() => this.loop());
   }
@@ -73,6 +91,10 @@ export class ArenaStage {
     const w = this.container.clientWidth || innerWidth;
     const h = this.container.clientHeight || innerHeight;
     this.renderer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setSize(w, h);
+      this.bloom.setSize(w * 0.5, h * 0.5); // 빛 번짐은 절반 해상도로 가볍게
+    }
     this.camera.aspect = w / h;
     this.camera.fov = w < h ? 50 : 42;
     this.camera.updateProjectionMatrix();
@@ -86,109 +108,12 @@ export class ArenaStage {
   buildMap(s) {
     this.world.clear();
     const { w, h, rows } = s.map;
-    // 맵 분위기마다 바닥 색 [바닥, 체크무늬, 하늘]
-    const THEME = { park: ['#9ccf6e', '#93c766', 0x9fd8ef], town: ['#d8c9a8', '#cdbd9a', 0xbfe3f2], cave: ['#8f8aa8', '#85809e', 0x4a4560], beach: ['#f2dfa7', '#ead598', 0x8fdcf5], desert: ['#e3b778', '#d9ab6a', 0xf6d9a8] };
-    const th = THEME[s.map.theme] || THEME.park;
-    this.scene.background.setHex(th[2]);
-    const tex = canvasTexture(
-      'sa-ground-' + (s.map.theme || 'park'),
-      (ctx, W, H) => {
-        ctx.fillStyle = th[0];
-        ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = th[1];
-        ctx.fillRect(0, 0, W / 2, H / 2);
-        ctx.fillRect(W / 2, H / 2, W / 2, H / 2);
-        ctx.fillStyle = 'rgba(255,255,255,.12)';
-        for (let i = 0; i < 6; i++) ctx.fillRect(((i * 37) % 100) * (W / 100), ((i * 59) % 100) * (H / 100), 6, 3);
-      },
-      64,
-      64,
-    );
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(w / 2, h / 2);
-    tex.magFilter = THREE.NearestFilter;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: tex }));
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(w / 2, 0, h / 2);
-    ground.receiveShadow = true;
-    this.world.add(ground);
-    // 바깥 울타리
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(w + 2, 0.6, h + 2), toonMat(0x6e8b5a));
-    rim.position.set(w / 2, -0.32, h / 2);
-    this.world.add(rim);
-    const fence = new THREE.Group();
-    const postGeo = new THREE.BoxGeometry(0.5, 0.9, 0.5);
-    const fenceMat = toonMat(0xd9a066);
-    for (let x = -0.25; x <= w + 0.25; x += 1) {
-      for (const z of [-0.25, h + 0.25]) {
-        const m = new THREE.Mesh(postGeo, fenceMat);
-        m.position.set(x, 0.45, z);
-        fence.add(m);
-      }
-    }
-    for (let z = 0.75; z <= h - 0.25; z += 1)
-      for (const x of [-0.25, w + 0.25]) {
-        const m = new THREE.Mesh(postGeo, fenceMat);
-        m.position.set(x, 0.45, z);
-        fence.add(m);
-      }
-    this.world.add(fence);
-
-    const cells = { '#': [], x: [], '"': [], '~': [], B: [], R: [], '=': [], '^': [], v: [], '<': [], '>': [] };
-    rows.forEach((row, y) => [...row].forEach((c, x) => cells[c]?.push({ x, y })));
-    const inst = (geo, matl, list, yy, outline, shadow = true) => {
-      const m = new THREE.InstancedMesh(geo, matl, Math.max(1, list.length));
-      list.forEach((c, i) => {
-        _m.makeTranslation(c.x + 0.5, yy, c.y + 0.5);
-        m.setMatrixAt(i, _m);
-      });
-      m.count = list.length;
-      m.castShadow = shadow;
-      m.receiveShadow = true;
-      this.world.add(m);
-      if (outline) {
-        const o = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }), Math.max(1, list.length));
-        list.forEach((c, i) => {
-          _m.compose(_v.set(c.x + 0.5, yy, c.y + 0.5), _q.identity(), _s.set(1.06, 1.04, 1.06));
-          o.setMatrixAt(i, _m);
-        });
-        o.count = list.length;
-        this.world.add(o);
-        m.userData.outline = o;
-      }
-      return m;
-    };
-    inst(new THREE.BoxGeometry(1, 1.1, 1), toonMat(0xb08968), cells['#'], 0.55, true);
-    const wallTop = inst(new THREE.BoxGeometry(1.02, 0.18, 1.02), toonMat(0x7fb069), cells['#'], 1.15, false);
-    wallTop.castShadow = false;
-    this.boxCells = cells.x.map((c) => ({ ...c }));
-    this.boxes = inst(new THREE.BoxGeometry(0.86, 0.8, 0.86), toonMat(0xe0a458), cells.x, 0.4, true);
-    const bushMat = toonMat(0x2f9e44);
-    bushMat.transparent = true;
-    this.bushMat = bushMat;
-    this.bushes = inst(new THREE.DodecahedronGeometry(0.62, 0), bushMat, cells['"'], 0.45, false, false);
-    const water = inst(new THREE.BoxGeometry(1, 0.1, 1), new THREE.MeshLambertMaterial({ color: 0x4dabf7 }), cells['~'], 0.02, false, false);
-    water.receiveShadow = false;
-    for (const [k, team] of [
-      ['B', 0],
-      ['R', 1],
-    ])
-      inst(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), new THREE.MeshBasicMaterial({ color: TEAM_HEX[team], transparent: true, opacity: 0.45 }), cells[k], 0.03, false, false);
-    // 골대 칸 (노란 줄무늬 바닥)
-    inst(new THREE.BoxGeometry(1, 0.06, 1), new THREE.MeshBasicMaterial({ color: 0xffd43b }), cells['='], 0.03, false, false);
-    // 점프대: 바닥 원판 + 가는 방향 화살표
-    const padDir = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
-    for (const k of Object.keys(padDir))
-      for (const c of cells[k]) {
-        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.48, 0.12, 16), toonMat(0x22b8cf));
-        pad.position.set(c.x + 0.5, 0.06, c.y + 0.5);
-        addOutline(pad, { color: INK, thickness: 0.03 });
-        const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.36, 3), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-        arrow.rotation.x = -Math.PI / 2;
-        arrow.rotation.z = -Math.atan2(padDir[k][0], -padDir[k][1]);
-        arrow.position.set(c.x + 0.5, 0.14, c.y + 0.5);
-        this.world.add(pad, arrow);
-      }
+    const A = buildArena(this.world, this.scene, s.map);
+    this.arena = A;
+    this.boxes = A.boxes;
+    this.boxCells = A.boxCells;
+    this.bushes = A.bushes;
+    this.bushMat = A.bushMat;
     // 모드별 물건
     if (s.mode === 'gem') {
       const mine = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.05, 0.25, 8), toonMat(0x7048e8));
@@ -231,10 +156,10 @@ export class ArenaStage {
     const i = this.boxCells.findIndex((c) => c.x === tx && c.y === ty);
     if (i < 0) return;
     _m.makeScale(0, 0, 0);
-    this.boxes.setMatrixAt(i, _m);
-    this.boxes.userData.outline.setMatrixAt(i, _m);
-    this.boxes.instanceMatrix.needsUpdate = true;
-    this.boxes.userData.outline.instanceMatrix.needsUpdate = true;
+    for (const p of this.boxes.userData.parts) {
+      p.setMatrixAt(i, _m);
+      p.instanceMatrix.needsUpdate = true;
+    }
     this.burst(tx + 0.5, ty + 0.5, 0xe0a458, 10);
   }
 
@@ -561,6 +486,7 @@ export class ArenaStage {
       this.preview.position.set(this.portrait ? 0 : 2.2, 0, 0);
     }
     this.fxs.update(dt);
+    this.arena?.tick(this.clock.elapsedTime);
     // 흔들림 (trauma²)
     this.trauma = Math.max(0, this.trauma - dt * 1.8);
     const sh = this.trauma * this.trauma * 0.35;
@@ -572,6 +498,7 @@ export class ArenaStage {
       this.sun.position.set(this.camLook.x + 5, 14, this.camLook.z + 4);
       this.sun.target.position.copy(this.camLook);
     }
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
   }
 }
