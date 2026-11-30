@@ -308,7 +308,6 @@ export const backUrl = () => canvasUrl('back', drawBack, 160, 229);
 let geometry = null;
 let bodyMat = null;
 let backMat = null;
-const faceMats = new Map();
 
 function makeTexture(draw) {
   const c = document.createElement('canvas');
@@ -328,20 +327,92 @@ function shared() {
   backMat = toonMat(0xffffff, { map: makeTexture(drawBack) });
 }
 
-/** 앞면 타일: 면 순서 +x, -x, +y, -y, +z(앞), -z(뒤) — 앞면이 +z */
-export function tileMesh(kind) {
-  shared();
-  if (!faceMats.has(kind)) faceMats.set(kind, toonMat(0xffffff, { map: makeTexture((ctx) => drawFace(ctx, kind)) }));
-  const m = new THREE.Mesh(geometry, [bodyMat, bodyMat, bodyMat, bodyMat, faceMats.get(kind), backMat]);
-  m.castShadow = true;
-  m.receiveShadow = true;
-  return m;
-}
-
 /** 양쪽 모두 뒷면인 타일 (남의 받침대, 뽑을 더미) */
 export function backMesh() {
   shared();
   const m = new THREE.Mesh(geometry, [bodyMat, bodyMat, bodyMat, bodyMat, backMat, backMat]);
   m.castShadow = true;
+  return m;
+}
+
+// ---------- 앞면 타일: 아틀라스 텍스처 한 장 + 종류별 공유 지오메트리 (타일 하나 = 그리기 1번) ----------
+// 칸 크기: 고해상도 앞면(256×366) + 위아래 여백. 8칸 × 7줄 = 앞면 53종 + 뒷면 1
+const CELL_W = 256;
+const CELL_H = 384;
+const COLS = 8;
+const ROWS = 7;
+const BACK_CELL = 53;
+let atlasMat = null;
+const kindGeos = new Map();
+
+function atlas() {
+  if (atlasMat) return atlasMat;
+  const c = document.createElement('canvas');
+  c.width = CELL_W * COLS;
+  c.height = CELL_H * ROWS;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#c9ccd6';
+  ctx.fillRect(0, 0, c.width, c.height);
+  for (let k = 0; k <= BACK_CELL; k++) {
+    const x = (k % COLS) * CELL_W;
+    const y = Math.floor(k / COLS) * CELL_H + (CELL_H - FACE_H) / 2;
+    ctx.save();
+    ctx.translate(x, y);
+    if (k === BACK_CELL) drawBack(ctx);
+    else drawFace(ctx, k);
+    ctx.restore();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  atlasMat = toonMat(0xffffff, { map: t });
+  return atlasMat;
+}
+
+/** 칸 k의 앞면 영역 uv (아틀라스는 위가 v=1) */
+function cellUv(k) {
+  const W = CELL_W * COLS;
+  const H = CELL_H * ROWS;
+  const x0 = ((k % COLS) * CELL_W) / W;
+  const x1 = ((k % COLS) * CELL_W + FACE_W) / W;
+  const top = Math.floor(k / COLS) * CELL_H + (CELL_H - FACE_H) / 2;
+  return { x0, x1, v1: 1 - top / H, v0: 1 - (top + FACE_H) / H };
+}
+
+/** 종류별 지오메트리: 앞(+z)은 그 종류 칸, 뒤(-z)는 뒷면 칸, 옆은 회색 한 점 → 재질 하나로 합침 */
+function kindGeo(kind) {
+  if (kindGeos.has(kind)) return kindGeos.get(kind);
+  shared();
+  const g = geometry.clone();
+  const uv = g.attributes.uv;
+  const front = cellUv(kind);
+  const back = cellUv(BACK_CELL);
+  const side = { u: 2 / (CELL_W * COLS), v: 1 - 2 / (CELL_H * ROWS) };
+  const done = new Set();
+  for (const grp of g.groups) {
+    for (let i = grp.start; i < grp.start + grp.count; i++) {
+      const vi = g.index ? g.index.getX(i) : i;
+      if (done.has(vi)) continue;
+      done.add(vi);
+      const u = uv.getX(vi);
+      const v = uv.getY(vi);
+      if (grp.materialIndex === 4) uv.setXY(vi, front.x0 + u * (front.x1 - front.x0), front.v0 + v * (front.v1 - front.v0));
+      else if (grp.materialIndex === 5) uv.setXY(vi, back.x0 + u * (back.x1 - back.x0), back.v0 + v * (back.v1 - back.v0));
+      else uv.setXY(vi, side.u, side.v);
+    }
+  }
+  uv.needsUpdate = true;
+  g.clearGroups();
+  kindGeos.set(kind, g);
+  return g;
+}
+
+/** 앞면 타일 (앞면이 +z). 같은 종류끼리 지오메트리, 모든 타일이 재질 하나를 같이 씀 */
+export function tileMesh(kind) {
+  const m = new THREE.Mesh(kindGeo(kind), atlas());
+  m.castShadow = true;
+  m.receiveShadow = true;
   return m;
 }
