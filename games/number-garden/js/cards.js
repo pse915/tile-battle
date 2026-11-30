@@ -144,61 +144,108 @@ export function drawSprout(ctx, cx, cy, size) {
   ctx.restore();
 }
 
-/** 타일 앞면 (상아색 바탕 + 숫자 + 꽃 무늬) */
+/** 새싹 친구(조커): 동그란 얼굴 + 머리 위 떡잎 두 장 — 우리 게임 오리지널 */
+function drawBuddy(ctx, cx, cy, r) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  // 떡잎
+  ctx.strokeStyle = '#2f7a2b';
+  ctx.lineWidth = r * 0.12;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 0.95);
+  ctx.lineTo(0, -r * 1.25);
+  ctx.stroke();
+  for (const d of [1, -1]) {
+    ctx.save();
+    ctx.translate(0, -r * 1.22);
+    ctx.scale(d, 1);
+    ctx.fillStyle = d > 0 ? '#5cc24f' : '#43a63a';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(r * 0.15, -r * 0.5, r * 0.7, -r * 0.55, r * 0.78, -r * 0.3);
+    ctx.bezierCurveTo(r * 0.65, 0, r * 0.25, r * 0.08, 0, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+  // 얼굴
+  ctx.fillStyle = '#ffd84d';
+  ctx.strokeStyle = '#1f2430';
+  ctx.lineWidth = r * 0.12;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#1f2430';
+  for (const d of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(d * r * 0.36, -r * 0.15, r * 0.11, r * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,120,120,.6)';
+  for (const d of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(d * r * 0.6, r * 0.2, r * 0.15, r * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#1f2430';
+  ctx.lineWidth = r * 0.1;
+  ctx.beginPath();
+  ctx.arc(0, r * 0.12, r * 0.36, Math.PI * 0.15, Math.PI * 0.85);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 타일 앞면: 흰 둥근 사각 + 크고 굵은 숫자 + 아래 작은 원 안의 꽃 모양(색맹 배려) */
 export function drawFace(ctx, kind, w = FACE_W, h = FACE_H) {
   ctx.save();
   ctx.scale(w / FACE_W, h / FACE_H);
-  // 카툰: 단색 크림 바탕 + 두꺼운 남색 테두리
-  ctx.fillStyle = '#2e2a52';
+  // 옆면 그림자 띠 → 흰 앞면
+  ctx.fillStyle = '#c9ccd6';
   ctx.fillRect(0, 0, FACE_W, FACE_H);
-  ctx.fillStyle = '#fffaf0';
-  roundRect(ctx, 12, 12, FACE_W - 24, FACE_H - 24, 30);
+  ctx.fillStyle = '#e9ebf1';
+  roundRect(ctx, 6, 6, FACE_W - 12, FACE_H - 12, 34);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  roundRect(ctx, 10, 8, FACE_W - 20, FACE_H - 26, 30);
   ctx.fill();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   if (kind >= JOKER_KIND) {
-    ctx.fillStyle = '#dcf5cf';
-    roundRect(ctx, 26, 26, FACE_W - 52, FACE_H - 52, 24);
-    ctx.fill();
-    ctx.strokeStyle = '#2e7d32';
-    ctx.lineWidth = 7;
-    ctx.setLineDash([18, 10]);
-    roundRect(ctx, 26, 26, FACE_W - 52, FACE_H - 52, 24);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    drawSprout(ctx, FACE_W / 2, 150, 200);
-    ctx.font = `60px ${FONT}`;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 10;
-    ctx.strokeText('새싹', FACE_W / 2, 292);
-    ctx.fillStyle = '#2e7d32';
-    ctx.fillText('새싹', FACE_W / 2, 292);
+    drawBuddy(ctx, FACE_W / 2, 214, 78);
   } else {
     const c = kindColor(kind);
     const n = kindNum(kind);
-    const col = COLORS[c];
-    // 아래쪽 꽃밭 띠 (꽃색 옅은 바탕 + 꽃색 테두리)
-    ctx.fillStyle = col.light;
-    roundRect(ctx, 28, 214, FACE_W - 56, 122, 26);
-    ctx.fill();
-    ctx.strokeStyle = col.color;
-    ctx.lineWidth = 6;
-    ctx.stroke();
-    // 큰 숫자: 흰 테두리로 또렷하게
-    ctx.font = `${n >= 10 ? 142 : 172}px ${FONT}`;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 12;
-    ctx.strokeText(String(n), FACE_W / 2, 116);
-    ctx.fillStyle = col.color;
-    ctx.fillText(String(n), FACE_W / 2, 116);
+    const col = COLORS[c].color;
+    // 크고 굵은 숫자 (같은 색 테두리로 획을 두껍게)
+    ctx.font = `bold ${n >= 10 ? 156 : 184}px ${FONT}`;
+    if (n >= 10) {
+      ctx.save();
+      ctx.translate(FACE_W / 2, 0);
+      ctx.scale(0.86, 1);
+      ctx.translate(-FACE_W / 2, 0);
+    }
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 9;
+    ctx.strokeText(String(n), FACE_W / 2, 140);
+    ctx.fillStyle = col;
+    ctx.fillText(String(n), FACE_W / 2, 140);
+    if (n >= 10) ctx.restore();
     // 6과 9 헷갈리지 않게 밑줄
     if (n === 6 || n === 9) {
-      roundRect(ctx, FACE_W / 2 - 34, 186, 68, 10, 5);
+      roundRect(ctx, FACE_W / 2 - 36, 222, 72, 11, 5);
       ctx.fill();
     }
-    // 꽃 기호: 남색 그림자 테두리 위에 꽃 (모양으로 구분 — 색맹 배려)
-    drawFlower(ctx, c, FACE_W / 2, 275, 108, '#2e2a52');
+    // 아래쪽 작은 원 + 꽃 모양 (모양으로도 색 구분)
+    ctx.fillStyle = COLORS[c].light;
+    ctx.beginPath();
+    ctx.arc(FACE_W / 2, 284, 40, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    drawFlower(ctx, c, FACE_W / 2, 284, 56);
   }
   ctx.restore();
 }
@@ -277,7 +324,7 @@ function makeTexture(draw) {
 function shared() {
   if (geometry) return;
   geometry = new RoundedBoxGeometry(TILE_W, TILE_H, TILE_D, 3, 0.07);
-  bodyMat = toonMat(0xfff6df);
+  bodyMat = toonMat(0xeef0f5);
   backMat = toonMat(0xffffff, { map: makeTexture(drawBack) });
 }
 
