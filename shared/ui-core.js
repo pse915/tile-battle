@@ -140,3 +140,13 @@ export function bindClickSounds(play) {
     if (e.target.closest('.btn, .icon-btn, .seg label')) play();
   });
 }
+
+/**
+ * 지금 차례 표시(공용): el에 .is-turn을 붙이거나 뗌. mine이면 노란빛(.is-mine), 아니면 흰빛.
+ * 깜빡임·움직임 줄이기 처리는 shared/turn.css가 맡음.
+ */
+export function markTurn(el, on, mine = false) {
+  if (!el) return;
+  el.classList.toggle('is-turn', !!on);
+  el.classList.toggle('is-mine', !!on && !!mine);
+}
