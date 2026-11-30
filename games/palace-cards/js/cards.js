@@ -746,7 +746,50 @@ function nameplate(ctx, text, w, h, color) {
   ctx.restore();
 }
 
+// ---------- 그림 카드 시트 (img/cards.webp: 4×3칸, 도깨비·1~11) ----------
+// 칸 위치는 시트 픽셀로 잰 값. 12 나무꾼은 시트에 없어서 코드 그림을 그대로 씀
+const SHEET_COLS = [[3, 220], [227, 446], [451, 671], [676, 892]];
+const SHEET_ROWS = [[6, 396], [404, 797], [804, 1195]];
+const SHEET_ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; // 칸 순서(왼→오, 위→아래)의 단계
+let sheet = null;
+/** 시트 이미지를 미리 불러옴 (못 불러오면 코드 그림으로) */
+export async function loadSheet(src = new URL('../img/cards.webp', import.meta.url).href) {
+  try {
+    const im = new Image();
+    im.src = src;
+    await im.decode();
+    sheet = im;
+  } catch {
+    sheet = null;
+  }
+}
+function sheetRect(r) {
+  const i = SHEET_ORDER.indexOf(r);
+  if (!sheet || i < 0) return null;
+  const [x0, x1] = SHEET_COLS[i % 4];
+  const [y0, y1] = SHEET_ROWS[Math.floor(i / 4)];
+  const ins = 2;
+  return [x0 + ins, y0 + ins, x1 - x0 - ins * 2, y1 - y0 - ins * 2];
+}
+/** 시트 그림으로 앞면: 카드 칸(2:3)에 높이를 맞추고 양옆은 한지 바탕 */
+function drawFromSheet(ctx, r, w, h) {
+  const rc = sheetRect(r);
+  if (!rc) return false;
+  ctx.fillStyle = '#efe6d2';
+  ctx.fillRect(0, 0, w, h);
+  const s = h / rc[3];
+  const dw = rc[2] * s;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.save();
+  rr(ctx, (w - dw) / 2, 0, dw, h, 26);
+  ctx.clip();
+  ctx.drawImage(sheet, rc[0], rc[1], rc[2], rc[3], (w - dw) / 2, 0, dw, h);
+  ctx.restore();
+  return true;
+}
+
 export function drawFace(ctx, r, w = CW, h = CH) {
+  if (drawFromSheet(ctx, r, w, h)) return;
   hanji(ctx, w, h, 11 + r * 7);
   border(ctx, r, 10, 10, w - 20, h - 20);
   if (r === JOKER) return drawGoblin(ctx, w, h);

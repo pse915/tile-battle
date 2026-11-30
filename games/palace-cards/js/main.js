@@ -9,7 +9,7 @@ import { PCGame } from './game.js';
 import { audio } from './audio.js';
 import { startTutorial } from './tutorial.js';
 import { runSelfTests, RANKS, RANK_NAME, COUNTS, ROUNDS, SWAP_COUNT, titlesFor } from './rules.js';
-import { cardImg, BORDER_NAME } from './cards.js';
+import { cardImg, BORDER_NAME, loadSheet } from './cards.js';
 
 const img = (r, w = 56) => `<img class="pc-mini" src="${cardImg(r, 110)}" width="${w}" alt="${RANK_NAME[r]}">`;
 
@@ -108,7 +108,7 @@ async function boot() {
     const r = runSelfTests();
     setTimeout(() => ui.toast(`자가 테스트 ${r.passed}/${r.total} 통과`, 4000), 1500);
   }
-  await ensureFonts();
+  await Promise.all([ensureFonts(), loadSheet()]);
   document.body.classList.add('pc-page');
   ui.$('#pc-rules').outerHTML = rulesHtml();
   view = new PCStage(document.getElementById('stage'));
