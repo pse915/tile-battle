@@ -33,6 +33,7 @@ registerGame('palace-cards', {
     if (req.action === 'play') pcApply(room, () => PCRules.play(g, seat, req.cards));
     else if (req.action === 'pass') pcApply(room, () => PCRules.pass(g, seat));
     else if (req.action === 'swapBack') pcApply(room, () => PCRules.swapBack(g, seat, req.cards));
+    else if (req.action === 'revolt') pcApply(room, () => PCRules.declareRevolt(g, seat, !!req.yes));
     else fail('알 수 없는 요청이에요.');
   },
 
@@ -44,7 +45,7 @@ registerGame('palace-cards', {
   botDelay(room) {
     const g = room.pc;
     if (!g) return 900;
-    if (g.phase === 'swap') return 3200; // 판 끝 연출 + 카드 바꾸기 연출
+    if (g.phase === 'swap' || g.phase === 'revolt') return 3200; // 판 끝 연출 + 카드 바꾸기·혁명 고르기
     if (!g.top) return 1300; // 묶음이 끝나 새로 시작: 더미 치우는 연출
     return 850;
   },
