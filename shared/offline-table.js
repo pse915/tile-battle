@@ -1,7 +1,7 @@
 // 공용 오프라인 테이블 모드 화면 (패만 공유, 판정은 말로)
 // 서버 엔진(server/offline-table.js)이 보내는 state.ot를 그리고, 범용 동작을 보냄.
 // 3D 테이블은 뒤에서 분위기만 내고, 카드 조작은 휴대폰에서도 편한 HTML로 함.
-import { $, esc, toast, modal, banner, confetti } from './ui-core.js';
+import { $, esc, toast, modal, banner, confetti, markTurn } from './ui-core.js';
 
 // 스타일은 이 모듈을 불러오는 순간 한 번 붙임 (게임마다 CSS 구성이 달라도 똑같이 보이게)
 if (typeof document !== 'undefined' && !document.getElementById('ot-css')) {
@@ -112,6 +112,7 @@ export class OfflineTable {
     this.renderZones(s);
     this.renderLog(s);
     $('#ot-me').hidden = spectator;
+    markTurn($('#ot-me'), !spectator && ot.turn === this.me && s.status !== 'finished', true);
     if (!spectator) this.renderHand(s);
     // 새 기록 → 소리
     const evs = (s.events || []).filter((e) => e.type === 'ot' && e.seq > this.seenSeq);
@@ -146,7 +147,8 @@ export class OfflineTable {
               })
               .join('')}</div>`
           : '';
-        return `<li class="${i === ot.turn ? 'turn' : ''}${i === this.me ? ' me' : ''}">
+        const turn = i === ot.turn && s.status !== 'finished';
+        return `<li class="${turn ? 'turn is-turn' : ''}${turn && i === this.me ? ' is-mine' : ''}${i === this.me ? ' me' : ''}">
           <span class="who">${p.emoji} ${esc(p.name)}${p.away ? ' 💤' : ''}</span>
           <span class="cnt">🂠 ${hand.length}</span>${cards}</li>`;
       })
