@@ -1,0 +1,578 @@
+// 궁궐 카드 게임 — 규칙 엔진 (브라우저·서버·시뮬레이션 공용, DOM 없음)
+// 손패 털기: 같은 단계 카드 몇 장을 내고, 다음 사람은 같은 장수로 더 높은 단계를 내거나 넘김.
+// 카드는 단계 숫자 하나로 나타냄: 1 임금(가장 높음) ~ 10 문지기, 0 = 도깨비(어떤 단계로든 씀)
+// 덱 구성·직책 이름·혁명 규칙은 이 게임을 위해 새로 짠 것
+
+export const JOKER = 0;
+export const RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+export const RANK_NAME = { 0: '도깨비', 1: '임금', 2: '정승', 3: '판서', 4: '장군', 5: '선비', 6: '화원', 7: '상궁', 8: '숙수', 9: '포졸', 10: '문지기' };
+export const HANJA = { 1: '一', 2: '二', 3: '三', 4: '四', 5: '五', 6: '六', 7: '七', 8: '八', 9: '九', 10: '十' };
+/** 단계별 장수 (높은 단계일수록 적음) + 도깨비 2장 = 61장 */
+export const COUNTS = { 0: 2, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 7, 8: 8, 9: 8, 10: 9 };
+export const DECK_SIZE = Object.values(COUNTS).reduce((a, b) => a + b, 0);
+export const MIN_PLAYERS = 4;
+export const MAX_PLAYERS = 6;
+/** 판 수 (시뮬레이션으로 정함: 6명 보통 봇 한 판 ≈ 45수 → 4판이면 10분 안팎) */
+export const ROUNDS = 4;
+/** 몇 장 이상 한꺼번에 내면 혁명 */
+export const REVO_COUNT = 4;
+/** 머슴 ↔ 영의정 카드 바꾸기 장수 */
+export const SWAP_COUNT = 2;
+
+/** 자리 이름 (등수 순서) */
+export function titlesFor(n) {
+  const mid = ['좌의정', '우의정', '참판', '백성'];
+  const t = ['영의정'];
+  for (let i = 1; i < n - 1; i++) t.push(i === n - 2 && n >= 5 ? '백성' : mid[i - 1]);
+  t.push('머슴');
+  return t;
+}
+/** 등수 → 점수 (1등 n점 … 꼴찌 0점, 2등부터는 한 칸씩) */
+export function pointsFor(n, place) {
+  return place === 0 ? n : n - 1 - place;
+}
+
+// ---------- 높낮이 ----------
+/** 카드 힘 (클수록 셈). 도깨비 혼자 = 11 */
+export function power(r, revo) {
+  if (r === JOKER) return 11;
+  return revo ? r : 11 - r;
+}
+/** a가 b를 이기나 (단계 숫자, 0은 도깨비만 낸 묶음 → 언제나 가장 셈) */
+export function beats(a, b, revo) {
+  if (b === JOKER) return false;
+  if (a === JOKER) return true;
+  return revo ? a > b : a < b;
+}
+
+/** 낸 카드 묶음의 단계 (도깨비 섞이면 나머지 단계, 도깨비만이면 0). 잘못된 묶음이면 -1 */
+export function setRank(cards) {
+  if (!cards || !cards.length) return -1;
+  const real = cards.filter((c) => c !== JOKER);
+  if (!real.length) return JOKER;
+  return real.every((c) => c === real[0]) ? real[0] : -1;
+}
+
+function makeRng(seed) {
+  if (typeof seed === 'function') return seed;
+  if (seed == null) return Math.random;
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function makeDeck() {
+  const d = [];
+  for (const r in COUNTS) for (let i = 0; i < COUNTS[r]; i++) d.push(Number(r));
+  return d;
+}
+
+const sortHand = (h) => h.sort((a, b) => (a === JOKER ? -1 : b === JOKER ? 1 : a - b));
+
+/** 손패에 cards가 다 들어 있나 (같은 숫자 여러 장 고려) */
+function hasAll(hand, cards) {
+  const left = hand.slice();
+  for (const c of cards) {
+    const i = left.indexOf(c);
+    if (i < 0) return false;
+    left.splice(i, 1);
+  }
+  return true;
+}
+function removeAll(hand, cards) {
+  for (const c of cards) hand.splice(hand.indexOf(c), 1);
+}
+
+/**
+ * 새 게임
+ * @param {number} n 4~6명
+ * @param {{seed?:number|Function, rounds?:number}} [o]
+ */
+export function newGame(n, o = {}) {
+  if (!(n >= MIN_PLAYERS && n <= MAX_PLAYERS)) throw new Error(`${MIN_PLAYERS}~${MAX_PLAYERS}명만 할 수 있어요.`);
+  const g = {
+    n,
+    rounds: o.rounds || ROUNDS,
+    round: 0,
+    scores: Array(n).fill(0),
+    order: null, // 지난 판 등수 순서 (자리 번호)
+    places: Array(n).fill(-1), // 지난 판 등수 (자리별)
+    phase: 'play',
+    hands: [],
+    turn: 0,
+    top: null, // { seat, cards, rank }
+    trick: [], // 이번 묶음에 나온 것들 (더미 그리기용)
+    passed: Array(n).fill(false),
+    out: [], // 이번 판 털어 낸 순서
+    revo: false,
+    seen: Array(11).fill(0), // 이번 판 나온 카드 수 (공개 정보)
+    swap: null,
+    moves: 0,
+    winners: [],
+    ranking: [],
+  };
+  Object.defineProperty(g, 'rng', { value: makeRng(o.seed), enumerable: false, writable: true });
+  const evs = [];
+  startRound(g, evs);
+  g.startEvents = evs;
+  return g;
+}
+
+function startRound(g, evs) {
+  const n = g.n;
+  g.round++;
+  const rng = g.rng || Math.random; // 저장했다 불러온 방(JSON)에는 rng가 없음
+  const deck = makeDeck();
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  // 나눠 주기: 첫 판은 아무 자리부터, 다음 판은 영의정부터 (남는 카드는 영의정 쪽이 받아 바꾸기 이점을 조금 덜어 줌)
+  const first = g.order ? g.order[0] : Math.floor(rng() * n);
+  g.hands = Array.from({ length: n }, () => []);
+  deck.forEach((c, i) => g.hands[(first + i) % n].push(c));
+  g.hands.forEach(sortHand);
+  g.top = null;
+  g.trick = [];
+  g.passed = Array(n).fill(false);
+  g.out = [];
+  g.revo = false;
+  g.seen = Array(11).fill(0);
+  g.swap = null;
+  evs.push({ type: 'deal', round: g.round });
+  if (g.order) {
+    const slave = g.order[n - 1];
+    const king = g.order[0];
+    const give = bestCards(g.hands[slave], SWAP_COUNT);
+    removeAll(g.hands[slave], give);
+    g.hands[king].push(...give);
+    sortHand(g.hands[king]);
+    g.swap = { from: slave, to: king, give, back: null };
+    g.phase = 'swap';
+    g.turn = king;
+    evs.push({ type: 'tribute', from: slave, to: king, count: give.length });
+  } else {
+    g.phase = 'play';
+    g.turn = first;
+    evs.push({ type: 'lead', seat: first });
+  }
+}
+
+/** 손패에서 가장 좋은 k장 (도깨비 먼저, 그다음 높은 단계) */
+export function bestCards(hand, k) {
+  return hand
+    .slice()
+    .sort((a, b) => power(b, false) - power(a, false))
+    .slice(0, k);
+}
+
+/** 영의정이 머슴에게 k장 돌려주기 */
+export function swapBack(g, seat, cards) {
+  if (g.phase !== 'swap' || !g.swap) throw new Error('지금은 카드를 바꿀 때가 아니에요.');
+  if (seat !== g.swap.to) throw new Error('영의정만 돌려줄 수 있어요.');
+  if (!Array.isArray(cards) || cards.length !== SWAP_COUNT) throw new Error(`카드 ${SWAP_COUNT}장을 골라 주세요.`);
+  cards = cards.map(Number);
+  if (!hasAll(g.hands[seat], cards)) throw new Error('손에 없는 카드예요.');
+  removeAll(g.hands[seat], cards);
+  const slave = g.swap.from;
+  g.hands[slave].push(...cards);
+  sortHand(g.hands[slave]);
+  g.swap.back = cards;
+  g.phase = 'play';
+  g.turn = slave; // 머슴이 먼저 냄
+  g.moves++;
+  return [
+    { type: 'swapBack', from: seat, to: slave, count: cards.length },
+    { type: 'lead', seat: slave },
+  ];
+}
+
+/** 이 카드로 낼 수 있나? 안 되면 이유 문자열, 되면 '' */
+export function whyNot(g, seat, cards) {
+  if (g.phase !== 'play') return '지금은 낼 수 없어요.';
+  if (seat !== g.turn) return '내 차례가 아니에요.';
+  if (!Array.isArray(cards) || !cards.length) return '카드를 골라 주세요.';
+  if (!hasAll(g.hands[seat], cards)) return '손에 없는 카드예요.';
+  const r = setRank(cards);
+  if (r < 0) return '같은 단계 카드만 함께 낼 수 있어요.';
+  if (g.top) {
+    if (cards.length !== g.top.cards.length) return `${g.top.cards.length}장을 같이 내야 해요.`;
+    if (!beats(r, g.top.rank, g.revo)) return g.revo ? '혁명 중이라 더 낮은 단계(큰 숫자)를 내야 해요.' : '더 높은 단계(작은 숫자)를 내야 해요.';
+  }
+  return '';
+}
+
+/** 다음에 낼 사람 찾기: after 다음 자리부터, 손패가 있고 넘기지 않은 사람 */
+function nextActive(g, after, skipPassed) {
+  for (let k = 1; k <= g.n; k++) {
+    const s = (after + k) % g.n;
+    if (g.hands[s].length && !(skipPassed && g.passed[s])) return s;
+  }
+  return -1;
+}
+
+function clearTrick(g, lead, evs) {
+  g.top = null;
+  g.trick = [];
+  g.passed = Array(g.n).fill(false);
+  g.turn = lead;
+  evs.push({ type: 'clear', lead });
+}
+
+/** 다음 차례로: 남은 사람이 모두 넘겼으면 묶음 끝 → 마지막에 낸 사람(털었으면 그다음 사람)이 새로 시작 */
+function advance(g, from, evs) {
+  const nx = nextActive(g, from, true);
+  const last = g.top.seat;
+  if (nx < 0 || nx === last) {
+    clearTrick(g, g.hands[last].length ? last : nextActive(g, last, false), evs);
+  } else g.turn = nx;
+}
+
+export function play(g, seat, cards) {
+  cards = (cards || []).map(Number);
+  const why = whyNot(g, seat, cards);
+  if (why) throw new Error(why);
+  const evs = [];
+  const rank = setRank(cards);
+  removeAll(g.hands[seat], cards);
+  cards.forEach((c) => g.seen[c]++);
+  g.top = { seat, cards: cards.slice().sort((a, b) => b - a), rank };
+  g.trick.push(g.top);
+  if (g.trick.length > 12) g.trick.shift();
+  g.moves++;
+  const revo = cards.length >= REVO_COUNT;
+  if (revo) g.revo = !g.revo;
+  evs.push({ type: 'play', seat, cards: g.top.cards, rank, revo, now: g.revo, left: g.hands[seat].length });
+  if (!g.hands[seat].length) {
+    g.out.push(seat);
+    evs.push({ type: 'out', seat, place: g.out.length - 1 });
+    const alive = g.hands.map((h, i) => i).filter((i) => g.hands[i].length);
+    if (alive.length <= 1) {
+      finishRound(g, alive[0], evs);
+      return evs;
+    }
+  }
+  advance(g, seat, evs);
+  return evs;
+}
+
+export function pass(g, seat) {
+  if (g.phase !== 'play') throw new Error('지금은 넘길 수 없어요.');
+  if (seat !== g.turn) throw new Error('내 차례가 아니에요.');
+  if (!g.top) throw new Error('새로 시작할 때는 꼭 내야 해요.');
+  g.passed[seat] = true;
+  g.moves++;
+  const evs = [{ type: 'pass', seat }];
+  advance(g, seat, evs);
+  return evs;
+}
+
+function finishRound(g, lastSeat, evs) {
+  const n = g.n;
+  const order = g.out.slice();
+  if (lastSeat != null && !order.includes(lastSeat)) order.push(lastSeat);
+  const pts = Array(n).fill(0);
+  order.forEach((s, place) => {
+    pts[s] = pointsFor(n, place);
+    g.scores[s] += pts[s];
+    g.places[s] = place;
+  });
+  g.order = order;
+  g.top = null;
+  g.trick = [];
+  evs.push({ type: 'roundEnd', round: g.round, order, points: pts, scores: g.scores.slice() });
+  if (g.round >= g.rounds) {
+    g.phase = 'over';
+    g.turn = -1;
+    // 점수 → 같으면 마지막 판 등수
+    g.ranking = g.scores.map((_, i) => i).sort((a, b) => g.scores[b] - g.scores[a] || g.places[a] - g.places[b]);
+    g.winners = [g.ranking[0]];
+    evs.push({ type: 'over', winners: g.winners, ranking: g.ranking });
+    return;
+  }
+  startRound(g, evs);
+}
+
+/** 지금 둘 사람 (-1이면 없음) */
+export function actorOf(g) {
+  return g.phase === 'play' || g.phase === 'swap' ? g.turn : -1;
+}
+
+/** 내 자리 기준으로 숨김 정보 걸러 내기 */
+export function publicView(g, me) {
+  const v = {
+    n: g.n,
+    round: g.round,
+    rounds: g.rounds,
+    phase: g.phase,
+    turn: g.turn,
+    top: g.top,
+    trick: g.trick,
+    passed: g.passed.slice(),
+    out: g.out.slice(),
+    revo: g.revo,
+    seen: g.seen.slice(),
+    scores: g.scores.slice(),
+    places: g.places.slice(),
+    order: g.order ? g.order.slice() : null,
+    counts: g.hands.map((h) => h.length),
+    hand: me >= 0 && me < g.n ? g.hands[me].slice() : null,
+    winners: g.winners.slice(),
+    ranking: g.ranking.slice(),
+    swap: null,
+  };
+  if (g.swap) {
+    const s = g.swap;
+    const mine = me === s.from || me === s.to;
+    v.swap = { from: s.from, to: s.to, done: !!s.back, give: mine ? s.give.slice() : null, back: mine && s.back ? s.back.slice() : null };
+  }
+  return v;
+}
+
+// ---------- 봇 ----------
+function countRanks(hand) {
+  const c = Array(11).fill(0);
+  hand.forEach((x) => c[x]++);
+  return c;
+}
+
+/** 낼 수 있는 모든 묶음 (같은 단계 r, 장수 k, 도깨비 j장) */
+export function legalPlays(g, seat) {
+  const hand = g.hands[seat];
+  const c = countRanks(hand);
+  const J = c[JOKER];
+  const out = [];
+  const add = (r, k, j) => out.push({ rank: r, cards: [...Array(k - j).fill(r), ...Array(j).fill(JOKER)], jokers: j, k });
+  const want = g.top ? [g.top.cards.length] : null;
+  for (const r of RANKS) {
+    if (!c[r]) continue;
+    if (g.top && !beats(r, g.top.rank, g.revo)) continue;
+    const ks = want || Array.from({ length: c[r] + J }, (_, i) => i + 1);
+    for (const k of ks) {
+      const j = Math.max(0, k - c[r]);
+      if (j <= J && k >= 1) add(r, k, j);
+    }
+  }
+  if (J) for (const k of want || Array.from({ length: J }, (_, i) => i + 1)) if (k <= J && (!g.top || beats(JOKER, g.top.rank, g.revo))) add(JOKER, k, k);
+  return out;
+}
+
+/** 아직 안 보인(남의 손에 있을 수 있는) 카드 수 */
+function unseen(g, seat) {
+  const own = countRanks(g.hands[seat]);
+  return Object.keys(COUNTS).map((r) => COUNTS[r] - g.seen[r] - own[r]);
+}
+/** 남이 이 묶음을 이길 수 있을까 (나온 카드 기억) */
+function canBeBeaten(g, seat, rank, k, revo) {
+  const u = unseen(g, seat);
+  for (const r of RANKS) if (beats(r, rank, revo) && u[r] + u[JOKER] >= k && u[r] > 0) return true;
+  if (u[JOKER] >= k && rank !== JOKER) return true;
+  return false;
+}
+
+/** 손패 묶음 계획: 단계별 묶음 (도깨비는 따로) */
+function groups(hand) {
+  const c = countRanks(hand);
+  return RANKS.filter((r) => c[r]).map((r) => ({ rank: r, k: c[r] }));
+}
+
+function handPower(hand, revo, skip = -1) {
+  return hand.filter((x) => x !== skip).reduce((s, x) => s + power(x, revo), 0);
+}
+
+function chooseEasy(g, seat, opts) {
+  if (!opts.length) return null;
+  // 가장 약한 단계, 도깨비 적게
+  const best = opts.slice().sort((a, b) => power(a.rank, g.revo) - power(b.rank, g.revo) || a.jokers - b.jokers || b.k - a.k)[0];
+  if (!g.top) {
+    // 새로 시작: 가장 약한 단계를 가진 만큼 다 (도깨비 없이)
+    const c = countRanks(g.hands[seat]);
+    if (best.rank !== JOKER) return { cards: Array(c[best.rank]).fill(best.rank) };
+  }
+  return best;
+}
+
+function chooseNormal(g, seat, opts, hard) {
+  const hand = g.hands[seat];
+  const c = countRanks(hand);
+  const revo = g.revo;
+  if (!opts.length) return null;
+  const gs = groups(hand);
+  const size = hand.length;
+  // 손을 한 번에 털 수 있으면 그것부터
+  const finisher = opts.find((o) => o.k === size);
+  if (finisher) return finisher;
+
+  if (hard) {
+    // 혁명 계획: 4장 이상 묶음을 낼 수 있고, 뒤집으면 남은 손패가 더 세지면 냄
+    const rv = opts.filter((o) => o.k >= REVO_COUNT && o.rank !== JOKER);
+    for (const o of rv) {
+      const rest = hand.slice();
+      removeAll(rest, o.cards);
+      if (handPower(rest, !revo) > handPower(rest, revo) + 4) return o;
+    }
+  }
+
+  if (!g.top) {
+    // 새로 시작
+    const plain = gs.filter((x) => !(hard && x.k >= REVO_COUNT && keepRevo(hand, revo, x.rank)));
+    const pool = plain.length ? plain : gs;
+    if (hard && pool.length === 2) {
+      // 두 묶음 남음: 아무도 못 이길 묶음을 먼저 내고 마지막을 털기
+      const boss = pool.find((x) => !canBeBeaten(g, seat, x.rank, x.k, revo));
+      if (boss) return { cards: Array(boss.k).fill(boss.rank) };
+    }
+    if (!pool.length) return opts[0]; // 도깨비만 남음
+    const weak = pool.slice().sort((a, b) => power(a.rank, revo) - power(b.rank, revo) || b.k - a.k)[0];
+    return { cards: Array(weak.k).fill(weak.rank) };
+  }
+
+  // 따라 내기: 묶음을 깨지 않는(정확히 같은 장수) 것 먼저, 도깨비 아끼기
+  const K = g.top.cards.length;
+  const score = (o) => {
+    let s = power(o.rank, revo) * 2;
+    if (o.jokers) s += 12 * o.jokers;
+    if (o.rank !== JOKER && c[o.rank] > K) s += 5; // 묶음 깨기
+    if (hard && o.rank !== JOKER && c[o.rank] >= REVO_COUNT && keepRevo(hand, revo, o.rank)) s += 30;
+    return s;
+  };
+  const ranked = opts.slice().sort((a, b) => score(a) - score(b));
+  const pick = ranked[0];
+  const late = size <= K + 3;
+  const strong = power(pick.rank, revo) >= 8 || pick.jokers > 0;
+  if (hard) {
+    // 이 묶음이 아무도 못 이기는 것이고 남은 손을 이끌 수 있으면 잡기
+    const boss = !canBeBeaten(g, seat, pick.rank, K, revo);
+    if (boss && (size - K <= 6 || !strong)) return pick;
+    // 남이 곧 털 것 같으면(3장 이하) 막기
+    const danger = g.hands.some((h, i) => i !== seat && h.length && h.length <= 3);
+    if (pick.jokers && !late && !danger && size > 4) return null;
+    if (power(pick.rank, revo) >= 9 && size > 7 && !danger) return null;
+    return pick;
+  }
+  if (pick.jokers && !late && size > 5) return null;
+  if (power(pick.rank, revo) >= 9 && size > 8) return null;
+  return pick;
+}
+
+/** 혁명용 묶음을 아껴 둘까 (지금 높낮이에서 손패가 이미 세면 아껴 둠) */
+function keepRevo(hand, revo, r) {
+  const rest = hand.filter((x) => x !== r);
+  return handPower(rest, !revo) > handPower(rest, revo);
+}
+
+/** 영의정 봇이 돌려줄 카드: 가장 약한 것 (묶음 덜 깨지게 외톨이부터) */
+export function chooseSwapBack(hand) {
+  const c = countRanks(hand);
+  return hand
+    .slice()
+    .sort((a, b) => (c[a] === 1 ? 0 : 1) - (c[b] === 1 ? 0 : 1) || power(a, false) - power(b, false))
+    .slice(0, SWAP_COUNT);
+}
+
+/** 봇(또는 자리 비운 사람 대신) 한 수 */
+export function botStep(g, seat, diff = 'normal') {
+  if (g.phase === 'swap') return swapBack(g, seat, diff === 'easy' ? g.hands[seat].slice(-SWAP_COUNT) : chooseSwapBack(g.hands[seat]));
+  if (g.phase !== 'play' || g.turn !== seat) return [];
+  const opts = legalPlays(g, seat);
+  const pick = diff === 'easy' ? chooseEasy(g, seat, opts) : chooseNormal(g, seat, opts, diff === 'hard');
+  if (!pick) {
+    if (!g.top) return play(g, seat, opts[0].cards); // 새로 시작은 꼭 냄
+    return pass(g, seat);
+  }
+  return play(g, seat, pick.cards);
+}
+
+// ---------- 자가 테스트 ----------
+export function runSelfTests(log = true) {
+  const results = [];
+  const ok = (name, pass) => results.push({ name, pass: !!pass });
+  const throws = (fn) => {
+    try {
+      fn();
+    } catch {
+      return true;
+    }
+    return false;
+  };
+  ok('덱 61장 (단계 10개 + 도깨비 2)', DECK_SIZE === 61 && makeDeck().length === 61);
+  ok('높은 단계일수록 장수가 적음', RANKS.every((r, i) => i === 0 || COUNTS[r] >= COUNTS[RANKS[i - 1]]));
+  ok('4~6명만', throws(() => newGame(3)) && throws(() => newGame(7)) && !throws(() => newGame(6)));
+  ok('묶음 단계: 도깨비 섞기', setRank([3, 0, 3]) === 3 && setRank([0, 0]) === 0 && setRank([3, 4]) === -1);
+  ok('높낮이: 평소엔 작은 숫자가 셈', beats(2, 5, false) && !beats(5, 2, false));
+  ok('혁명 중엔 큰 숫자가 셈', beats(5, 2, true) && !beats(2, 5, true));
+  ok('도깨비만 낸 묶음은 언제나 셈', beats(0, 1, false) && beats(0, 10, true) && !beats(1, 0, false));
+
+  const g = newGame(4, { seed: 7 });
+  ok('모두 합쳐 61장, 15~16장씩', g.hands.flat().length === 61 && g.hands.every((h) => h.length >= 15 && h.length <= 16));
+  // 직접 손패를 정해 흐름 시험
+  g.hands = [[3, 3, 7, 9], [2, 2, 8], [10, 10, 10, 10, 6], [1, 0, 5]];
+  g.turn = 0;
+  g.phase = 'play';
+  ok('다른 단계 섞으면 안 됨', whyNot(g, 0, [3, 7]) !== '');
+  play(g, 0, [3, 3]);
+  ok('다음 사람은 같은 장수만', whyNot(g, 1, [2]) !== '' && whyNot(g, 1, [2, 2]) === '');
+  ok('더 낮은 단계는 못 냄', whyNot(g, 2, [10, 10]) !== '');
+  play(g, 1, [2, 2]);
+  pass(g, 2);
+  ok('도깨비 섞어 2장', whyNot(g, 3, [1, 0]) === '');
+  play(g, 3, [1, 0]);
+  pass(g, 0);
+  pass(g, 1);
+  ok('모두 넘기면 마지막 낸 사람이 새로 시작', g.top === null && g.turn === 3);
+  ok('새로 시작할 땐 넘길 수 없음', throws(() => pass(g, 3)));
+  play(g, 3, [5]);
+  ok('3번 털어 냄 → 1등', g.out[0] === 3);
+  ok('털어 낸 다음 사람이 이어 냄', g.turn === 0);
+  g.turn = 2;
+  g.top = null;
+  const evR = play(g, 2, [10, 10, 10, 10]);
+  ok('4장 내면 혁명', g.revo && evR.some((e) => e.revo));
+  g.top = { seat: 2, cards: [6], rank: 6 };
+  g.turn = 0;
+  ok('혁명 중엔 더 큰 숫자만', whyNot(g, 0, [9]) === '' && whyNot(g, 0, [3]) !== '');
+
+  // 판 끝 + 카드 바꾸기
+  const h = newGame(4, { seed: 3, rounds: 2 });
+  h.hands = [[4], [5, 5], [6], [7]];
+  h.turn = 0;
+  h.phase = 'play';
+  play(h, 0, [4]);
+  pass(h, 1);
+  pass(h, 2);
+  pass(h, 3);
+  play(h, 1, [5, 5]);
+  pass(h, 2);
+  pass(h, 3);
+  play(h, 2, [6]);
+  ok('판 끝: 점수 4·2·1·0', h.round === 2 && h.scores.join() === '4,2,1,0');
+  ok('다음 판: 머슴이 좋은 카드 2장을 영의정에게', h.phase === 'swap' && h.swap.from === 3 && h.swap.to === 0 && h.swap.give.length === 2 && h.turn === 0);
+  ok('바뀐 뒤 장수', h.hands[0].length === 18 && h.hands[3].length === 13);
+  const best = bestCards([10, 0, 4, 1, 4], 2);
+  ok('가장 좋은 카드 = 도깨비, 임금', best.join() === '0,1');
+  ok('영의정이 아닌 사람은 돌려줄 수 없음', throws(() => swapBack(h, 1, h.hands[1].slice(0, 2))));
+  swapBack(h, 0, h.hands[0].slice(-2));
+  ok('돌려주면 머슴이 먼저', h.phase === 'play' && h.turn === 3 && h.hands[0].length === 16 && h.hands[3].length === 15);
+  const v1 = publicView(h, 1);
+  const v0 = publicView(h, 0);
+  ok('남의 손패와 바꾼 카드는 안 보임', v1.hand.length === h.hands[1].length && !('hands' in v1) && v1.swap.give === null && v0.swap.give.length === 2);
+
+  // 봇끼리 끝까지
+  let ended = 0;
+  for (let t = 0; t < 20; t++) {
+    const b = newGame(4 + (t % 3), { seed: 100 + t });
+    let guard = 0;
+    while (b.phase !== 'over' && guard++ < 3000) botStep(b, actorOf(b), ['easy', 'normal', 'hard'][t % 3]);
+    if (b.phase === 'over') ended++;
+  }
+  ok('봇끼리 20판 모두 끝남', ended === 20);
+
+  const passed = results.filter((r) => r.pass).length;
+  if (log) console.table(results);
+  return { passed, total: results.length, results };
+}
