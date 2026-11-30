@@ -87,8 +87,8 @@ export class TurnGlow {
    * @param {THREE.Object3D|THREE.Object3D[]|(()=>THREE.Object3D[])|null} targets  차례인 사람의 패(그룹·메시 목록·목록을 돌려주는 함수). 없으면 숨김.
    *   판은 첫 패의 부모 방향에 맞춰 돌아감 (자리마다 돌아간 패에 딱 맞게)
    * @param {{mine?: boolean, face?: 'up'|'front', yaw?: number}} [o]  mine: 내 차례면 노란빛 · face: 'up'이면 패 아래 바닥에, 'front'면 (카메라에 붙은 세운 패처럼) 패 뒤에 세워서 · yaw: 패 줄이 돌아간 각도(자리 그룹이 없을 때)
+   */
   set(targets, { mine = false, face = 'up', yaw = null } = {}) {
-  set(targets, { mine = false } = {}) {
     this.src = targets || null;
     this.targets = [];
     this.mine = mine;
