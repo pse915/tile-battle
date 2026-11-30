@@ -17,7 +17,7 @@ const s = srv.must('start', { code: a.code, pid: a.me });
 assert.equal(s.status, 'playing');
 const v = s.pc;
 assert.equal(v.round, 1);
-assert.equal(v.counts.reduce((x, y) => x + y, 0), 76);
+assert.equal(v.counts.reduce((x, y) => x + y, 0), 80);
 assert.equal(v.hand.length, v.counts[s.mySeat]);
 assert.ok(!('hands' in v), '남의 손패는 안 내려옴');
 const raw = srv.raw(a.code).pc;

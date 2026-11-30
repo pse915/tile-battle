@@ -15,8 +15,8 @@ const img = (r, w = 56) => `<img class="pc-mini" src="${cardImg(r, 110)}" width=
 
 const rulesHtml = () => `
   <h3>목표</h3><p>손에 든 카드를 <b>먼저 다 털어 내면</b> 이겨요. 턴 순서대로 다음 판 자리가 정해지고, <b>${ROUNDS}판 점수 합계</b>로 우승을 가려요.</p>
-  <h3>카드 (76장)</h3>
-  <p>궁궐 직책 12단계. <b>숫자가 작을수록 높은 단계</b>예요. 높은 단계일수록 장수가 적어요.</p>
+  <h3>카드 (80장)</h3>
+  <p>궁궐 직책 12단계. <b>숫자가 작을수록 높은 단계</b>예요. 카드마다 <b>숫자만큼</b> 들어 있어요 (1 임금 1장 … 12 나무꾼 12장).</p>
   <div class="pc-rank-list">${RANKS.map((r) => `<figure>${img(r)}<figcaption>${r} ${RANK_NAME[r]} · ${COUNTS[r]}장<br><small>테두리: ${BORDER_NAME[r]}</small></figcaption></figure>`).join('')}
   <figure>${img(0)}<figcaption>도깨비 · 2장<br><small>섞으면 어떤 단계로든 · 혼자면 가장 낮음</small></figcaption></figure></div>
   <p>색을 구분하기 어려워도 <b>큰 숫자</b>와 <b>테두리 무늬</b>로 알아볼 수 있어요.</p>

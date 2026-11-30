@@ -9,8 +9,8 @@ export const RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 export const LOW = RANKS.length;
 export const RANK_NAME = { 0: '도깨비', 1: '임금', 2: '정승', 3: '판서', 4: '장군', 5: '선비', 6: '화원', 7: '상궁', 8: '숙수', 9: '포졸', 10: '문지기', 11: '뱃사공', 12: '나무꾼' };
 export const HANJA = { 1: '一', 2: '二', 3: '三', 4: '四', 5: '五', 6: '六', 7: '七', 8: '八', 9: '九', 10: '十', 11: '十一', 12: '十二' };
-/** 단계별 장수 (높은 단계일수록 적음) + 도깨비 2장 = 76장 */
-export const COUNTS = { 0: 2, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 6, 7: 7, 8: 7, 9: 8, 10: 8, 11: 9, 12: 9 };
+/** 단계별 장수 = 단계 숫자만큼 (1 임금 1장 … 12 나무꾼 12장) + 도깨비 2장 = 80장 */
+export const COUNTS = { 0: 2, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11, 12: 12 };
 export const DECK_SIZE = Object.values(COUNTS).reduce((a, b) => a + b, 0);
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 6;
@@ -462,7 +462,7 @@ function chooseNormal(g, seat, opts, hard) {
     return pick;
   }
   if (pick.jokers && !late && size > 5) return null;
-  if (power(pick.rank, revo) >= LOW - 1 && size > 8) return null;
+  if (power(pick.rank, revo) >= LOW && size > 10) return null;
   return pick;
 }
 
@@ -506,7 +506,7 @@ export function runSelfTests(log = true) {
     }
     return false;
   };
-  ok('덱 76장 (단계 12개 + 도깨비 2)', DECK_SIZE === 76 && makeDeck().length === 76);
+  ok('덱 80장 (단계마다 숫자만큼 + 도깨비 2)', DECK_SIZE === 80 && makeDeck().length === 80 && RANKS.every((r) => COUNTS[r] === r));
   ok('높은 단계일수록 장수가 적음', RANKS.every((r, i) => i === 0 || COUNTS[r] >= COUNTS[RANKS[i - 1]]));
   ok('4~6명만', throws(() => newGame(3)) && throws(() => newGame(7)) && !throws(() => newGame(6)));
   ok('묶음 단계: 도깨비 섞기', setRank([3, 0, 3]) === 3 && setRank([0, 0]) === 0 && setRank([3, 4]) === -1);
@@ -515,7 +515,7 @@ export function runSelfTests(log = true) {
   ok('도깨비만 낸 묶음은 가장 낮은 단계 (혁명 때는 가장 셈)', !beats(0, 12, false) && beats(12, 0, false) && beats(11, 12, false) && beats(0, 1, true) && !beats(1, 0, true) && beats(1, 0, false));
 
   const g = newGame(4, { seed: 7 });
-  ok('모두 합쳐 76장, 19장씩', g.hands.flat().length === 76 && g.hands.every((h) => h.length === 19));
+  ok('모두 합쳐 80장, 20장씩', g.hands.flat().length === 80 && g.hands.every((h) => h.length === 20));
   // 직접 손패를 정해 흐름 시험
   g.hands = [[3, 3, 7, 9], [2, 2, 8], [10, 10, 10, 10, 6], [1, 0, 5]];
   g.turn = 0;
@@ -558,12 +558,12 @@ export function runSelfTests(log = true) {
   play(h, 2, [6]);
   ok('판 끝: 점수 4·2·1·0', h.round === 2 && h.scores.join() === '4,2,1,0');
   ok('다음 판: 머슴이 좋은 카드 2장을 영의정에게', h.phase === 'swap' && h.swap.from === 3 && h.swap.to === 0 && h.swap.give.length === 2 && h.turn === 0);
-  ok('바뀐 뒤 장수', h.hands[0].length === 21 && h.hands[3].length === 17);
+  ok('바뀐 뒤 장수', h.hands[0].length === 22 && h.hands[3].length === 18);
   const best = bestCards([10, 0, 4, 1, 4], 2);
   ok('가장 좋은 카드 = 도깨비, 임금', best.join() === '0,1');
   ok('영의정이 아닌 사람은 돌려줄 수 없음', throws(() => swapBack(h, 1, h.hands[1].slice(0, 2))));
   swapBack(h, 0, h.hands[0].slice(-2));
-  ok('돌려주면 머슴이 먼저', h.phase === 'play' && h.turn === 3 && h.hands[0].length === 19 && h.hands[3].length === 19);
+  ok('돌려주면 머슴이 먼저', h.phase === 'play' && h.turn === 3 && h.hands[0].length === 20 && h.hands[3].length === 20);
   const v1 = publicView(h, 1);
   const v0 = publicView(h, 0);
   ok('남의 손패와 바꾼 카드는 안 보임', v1.hand.length === h.hands[1].length && !('hands' in v1) && v1.swap.give === null && v0.swap.give.length === 2);
