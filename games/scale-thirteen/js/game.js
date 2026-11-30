@@ -1,45 +1,13 @@
-// 열셋 저울 — 서버 상태(봇 연습·온라인)를 받아 저울·자리·내 카드를 그리고, 공개 연출을 보여 줌
+// 열셋 저울 — 서버 상태(봇 연습·온라인)를 받아 받침대·자리·내 카드와 칩을 그리고, 공개·바위 놓기 연출을 보여 줌
 import { $, esc, banner, toast, modal, confetti, markTurn } from '../../../shared/ui-core.js';
-import { LIMIT, CARDS } from './rules.js';
+import { LIMIT, NUMBERS, COLORS, RAINBOW, COLOR_NAME } from './rules.js';
 
-const PLACE = ['🥇', '🥈', '🥉', '4등', '5등'];
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const wait = (ms) => new Promise((r) => setTimeout(r, reduceMotion() ? Math.min(ms, 250) : ms));
-
-/** 숫자 카드 앞면 (작은 수는 초록, 가운데는 주황, 큰 수는 빨강 계열 — 숫자도 크게 써서 색에 기대지 않음) */
-export function cardFace(n, cls = '') {
-  const tone = n <= 4 ? 'lo' : n <= 8 ? 'mid' : 'hi';
-  return `<span class="sc-card face t-${tone} ${cls}"><b>${n}</b></span>`;
-}
-const cardBack = (cls = '') => `<span class="sc-card back ${cls}"><i>⚖️</i></span>`;
-
-/** 가운데 저울 그림. --tilt(도)로 막대가 기울고, 접시는 반대로 돌려 늘 아래로 매달림 */
-const SCALE_SVG = `
-<svg class="sc-svg" viewBox="0 0 320 200" aria-hidden="true">
-  <ellipse cx="160" cy="188" rx="86" ry="9" fill="rgba(120,70,30,.18)"/>
-  <path d="M112 186 Q160 160 208 186 Z" fill="#c98a4b" stroke="#5a3418" stroke-width="4" stroke-linejoin="round"/>
-  <rect x="152" y="52" width="16" height="122" rx="8" fill="#e8a956" stroke="#5a3418" stroke-width="4"/>
-  <g class="sc-beam">
-    <rect x="30" y="44" width="260" height="14" rx="7" fill="#ffc35a" stroke="#5a3418" stroke-width="4"/>
-    <g class="sc-pan left">
-      <line x1="44" y1="51" x2="20" y2="118" stroke="#5a3418" stroke-width="3"/>
-      <line x1="44" y1="51" x2="68" y2="118" stroke="#5a3418" stroke-width="3"/>
-      <path d="M8 116 H80 Q76 140 44 140 Q12 140 8 116 Z" fill="#9ad7ff" stroke="#5a3418" stroke-width="4" stroke-linejoin="round"/>
-      <text x="44" y="111" text-anchor="middle" class="sc-pan-txt">${LIMIT}</text>
-    </g>
-    <g class="sc-pan right">
-      <line x1="276" y1="51" x2="252" y2="118" stroke="#5a3418" stroke-width="3"/>
-      <line x1="276" y1="51" x2="300" y2="118" stroke="#5a3418" stroke-width="3"/>
-      <path d="M240 116 H312 Q308 140 276 140 Q244 140 240 116 Z" fill="#ffb3c7" stroke="#5a3418" stroke-width="4" stroke-linejoin="round"/>
-      <text x="276" y="111" text-anchor="middle" class="sc-pan-txt" id="sc-pan-sum">?</text>
-    </g>
-  </g>
-  <circle cx="160" cy="51" r="9" fill="#fff3d6" stroke="#5a3418" stroke-width="4"/>
-  <g class="sc-face">
-    <circle cx="156" cy="88" r="2.6" fill="#5a3418"/><circle cx="164" cy="88" r="2.6" fill="#5a3418"/>
-    <path class="mouth" d="M154 96 Q160 101 166 96" stroke="#5a3418" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-  </g>
-</svg>`;
+const wait = (ms) => new Promise((r) => setTimeout(r, reduceMotion() ? Math.min(ms, 200) : ms));
+const CHIP_ORDER = ['R', 'G', 'B', 'W'];
+const chipHtml = (c, cls = '') => `<span class="sc-chip c-${c} ${cls}" aria-label="${COLOR_NAME[c]} 칩"></span>`;
+const rockHtml = (n, cls = '') => `<span class="sc-rock ${cls}"><b>${n}</b></span>`;
+const sumOf = (a) => a.reduce((s, x) => s + x, 0);
 
 export class SCGame {
   constructor(lobby, shell, audio) {
@@ -50,78 +18,126 @@ export class SCGame {
     this.queue = [];
     this.busy = false;
     this.seq = 0;
-    this.pick = null;
+    this.pickCard = null;
+    this.pickChip = null;
     this.logs = [];
     this.endShown = -1;
-    this.revealing = null;
+    this.anim = false;
+    this.sending = false;
   }
 
   enter() {
     this.shell.enterHud();
     this.logs = [];
     this.seq = 0;
-    this.pick = null;
+    this.pickCard = null;
+    this.pickChip = null;
     this.endShown = -1;
     this.state = null;
-    this.revealing = null;
+    this.anim = false;
     document.body.classList.add('sc-on');
     $('#hud-body').innerHTML = `
       <div class="sc-board" id="sc-board">
-        <section class="sc-seats" id="sc-seats" aria-label="다른 사람"></section>
-        <section class="sc-center" aria-label="저울">
-          <div class="sc-scale" id="sc-scale">
-            <div class="sc-weight" id="sc-weight" aria-live="polite"><small>저울 무게</small><b id="sc-weight-n">?</b></div>
-            ${SCALE_SVG}
-            <div class="sc-verdict" id="sc-verdict" aria-live="polite"></div>
-          </div>
-          <div class="sc-weights" id="sc-weights" aria-label="남은 무게 카드"></div>
+        <section class="sc-strip" id="sc-strip" aria-label="자리 (왼쪽부터 순서)"></section>
+        <section class="sc-stands" id="sc-stands" aria-label="받침대">
+          ${COLORS.map(
+            (c) => `<button type="button" class="sc-stand s-${c}" data-color="${c}" aria-label="${COLOR_NAME[c]} 받침대">
+              <div class="sc-pile" id="sc-pile-${c}"></div>
+              <div class="sc-altar"><span class="sc-sum" id="sc-sum-${c}">0 / ${LIMIT}</span><small id="sc-cnt-${c}">바위 0개</small></div>
+            </button>`,
+          ).join('')}
         </section>
-        <section class="sc-me" id="sc-me" aria-label="내 카드">
-          <div class="sc-me-row">
-            <div class="sc-mychip" id="sc-mychip"></div>
-            <div class="sc-slot mine" id="sc-myslot"></div>
-            <button type="button" class="btn primary sc-go" id="sc-go" disabled>내기</button>
+        <section class="sc-me" id="sc-me" aria-label="내 카드와 칩">
+          <div class="sc-pickrow">
+            <div class="sc-cards turn-hand" id="sc-cards"></div>
+            <div class="sc-chips" id="sc-chips"></div>
           </div>
-          <div class="sc-hand turn-hand" id="sc-hand"></div>
+          <div class="sc-actions">
+            <button type="button" class="btn sc-pass" id="sc-pass" hidden>패스 (1번)</button>
+            <button type="button" class="btn primary sc-go" id="sc-go" disabled>제출하기</button>
+          </div>
         </section>
       </div>
       <div class="k-log" id="sc-log"><button type="button" id="sc-log-btn">📜 기록</button><ol id="sc-log-list"></ol></div>`;
     $('#sc-log-btn').addEventListener('click', () => $('#sc-log').classList.toggle('open'));
-    $('#sc-hand').addEventListener('click', (e) => {
+    $('#sc-cards').addEventListener('click', (e) => {
       const b = e.target.closest('[data-card]');
-      if (b) this.choose(Number(b.dataset.card));
+      if (b && this.canSubmit) {
+        this.pickCard = Number(b.dataset.card);
+        this.audio.pick();
+        this.renderMe();
+      }
     });
-    $('#sc-go').addEventListener('click', () => this.submit());
+    $('#sc-chips').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-chip]');
+      if (b && this.canSubmit) {
+        this.pickChip = b.dataset.chip;
+        this.audio.pick();
+        this.renderMe();
+      }
+    });
+    $('#sc-stands').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-color]');
+      if (b && this.choosingColor) this.place(b.dataset.color);
+    });
+    $('#sc-go').addEventListener('click', () => (this.myPlaceTurn ? this.place(null) : this.submit()));
+    $('#sc-pass').addEventListener('click', () => this.pass());
   }
 
   exit() {
     document.body.classList.remove('sc-on');
     this.state = null;
     this.queue = [];
-    this.pick = null;
-    this.revealing = null;
   }
 
-  get canPlay() {
-    const s = this.state;
-    return !!(s && s.st && s.status === 'playing' && s.mySeat >= 0 && s.st.phase === 'play' && s.st.myPlay == null && !this.revealing);
+  get v() {
+    return this.state?.st;
   }
-
-  choose(n) {
-    if (!this.canPlay) return;
-    if (this.pick === n) return this.submit(); // 한 번 더 누르면 바로 내기
-    this.pick = n;
-    this.audio.pick();
-    this.renderHand();
+  get me() {
+    return this.state?.mySeat ?? -1;
+  }
+  get live() {
+    return !!(this.state && this.v && this.state.status === 'playing' && this.me >= 0 && !this.anim && !this.sending);
+  }
+  get canSubmit() {
+    return this.live && this.v.phase === 'submit' && !this.v.players[this.me].submitted;
+  }
+  get myPlaceTurn() {
+    return this.live && this.v.phase === 'place' && this.v.turn === this.me;
+  }
+  get choosingColor() {
+    return this.myPlaceTurn && this.v.players[this.me].sub?.chip === RAINBOW;
   }
 
   async submit() {
-    if (!this.canPlay || this.pick == null) return;
-    const card = this.pick;
-    this.pick = null;
-    $('#sc-go').disabled = true;
+    if (!this.canSubmit || this.pickCard == null || !this.pickChip) return;
+    const card = this.pickCard;
+    const chip = this.pickChip;
+    this.pickCard = null;
+    this.pickChip = null;
     this.audio.place();
-    await this.lobby.send('play', { card });
+    await this.send('submit', { card, chip });
+  }
+  async place(color) {
+    if (!this.myPlaceTurn) return;
+    if (this.choosingColor && !color) return toast('레인보우: 놓을 받침대를 눌러 색을 골라요.');
+    await this.send('place', color ? { color } : {});
+  }
+  async pass() {
+    if (!this.myPlaceTurn || !this.v.canPass) return;
+    await this.send('pass');
+  }
+  async send(action, payload) {
+    this.sending = true;
+    this.renderMe();
+    try {
+      await this.lobby.send(action, payload);
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      this.sending = false;
+      this.renderMe();
+    }
   }
 
   // ---------- 상태 받기 ----------
@@ -137,7 +153,7 @@ export class SCGame {
     try {
       while (this.queue.length) {
         const s = this.queue.shift();
-        if (!this.state && !$('#sc-board')) continue;
+        if (!$('#sc-board')) continue;
         if (s.status === 'lobby' || !s.st) {
           this.state = s;
           $('#hud-table').textContent = s.status === 'lobby' ? '📺 방장이 시작하길 기다리는 중…' : '';
@@ -145,21 +161,15 @@ export class SCGame {
         }
         const evs = (s.events || []).filter((e) => e.seq > this.seq);
         const lastSeq = Math.max(this.seq, ...(s.events || []).map((e) => e.seq || 0));
-        const couldPlay = this.canPlay;
-        if (evs.some((e) => e.type === 'start')) {
-          this.endShown = -1;
-          this.logs = [];
-          this.addLog(`⚖️ 시작! 합이 ${LIMIT} 이하면 버팀, 넘으면 기울어짐.`);
-        }
         this.seq = lastSeq;
-        for (const e of evs) {
-          if (e.type === 'played' && e.seat !== s.mySeat && this.state?.st) this.popSeat(e.seat);
-          if (e.type === 'reveal') await this.reveal(e, s);
-        }
+        if (!this.state?.st) this.state = s; // 처음 그릴 바탕
+        this.anim = true;
+        for (const e of evs) await this.play(e, s);
+        this.anim = false;
+        const myTurnBefore = this.myPlaceTurn || this.canSubmit;
         this.state = s;
-        if (this.pick != null && !(s.st.players[s.mySeat]?.hand || []).includes(this.pick)) this.pick = null;
         this.render();
-        if (!couldPlay && this.canPlay && evs.some((e) => e.type === 'reveal' || e.type === 'start')) this.audio.myTurn();
+        if (!myTurnBefore && (this.myPlaceTurn || this.canSubmit)) this.audio.myTurn();
         if (s.status === 'finished' && this.endShown !== lastSeq) {
           this.endShown = lastSeq;
           await this.showEnd(s);
@@ -167,6 +177,7 @@ export class SCGame {
       }
     } finally {
       this.busy = false;
+      this.anim = false;
     }
   }
 
@@ -174,212 +185,236 @@ export class SCGame {
     const p = this.state?.players?.[i];
     return p ? `${p.emoji} ${p.name}` : '';
   }
-
   addLog(t) {
     this.logs.push(t);
-    if (this.logs.length > 60) this.logs.shift();
+    if (this.logs.length > 80) this.logs.shift();
     const ol = $('#sc-log-list');
     if (ol) {
       ol.innerHTML = this.logs.map((x) => `<li>${esc(x)}</li>`).join('');
       ol.scrollTop = ol.scrollHeight;
     }
   }
-
   seatEl(i) {
-    return i === this.state?.mySeat ? $('#sc-me') : document.querySelector(`.sc-seat[data-seat="${i}"]`);
-  }
-  slotEl(i) {
-    return i === this.state?.mySeat ? $('#sc-myslot') : document.querySelector(`.sc-seat[data-seat="${i}"] .sc-slot`);
+    return document.querySelector(`.sc-p[data-seat="${i}"]`);
   }
 
-  /** 누군가 카드를 냈을 때: 뒷면이 톡 놓이는 작은 연출 */
-  popSeat(i) {
-    const slot = this.slotEl(i);
-    if (!slot || this.revealing) return;
-    slot.innerHTML = cardBack('pop');
-    markTurn(this.seatEl(i), false);
-    this.audio.flip(1);
+  /** 이벤트 하나 연출 */
+  async play(e, s) {
+    const v = this.v;
+    switch (e.type) {
+      case 'start':
+        this.logs = [];
+        this.addLog(`⚖️ 시작! ${e.rounds}라운드 · 첫 선 ${this.pname(e.lead)}`);
+        break;
+      case 'submitted':
+        if (e.seat !== s.mySeat) this.seatEl(e.seat)?.querySelector('.sc-p-sub')?.classList.add('ready');
+        this.audio.flip(1);
+        break;
+      case 'chips':
+        // 칩 먼저 공개
+        e.chips.forEach((c, i) => {
+          const el = this.seatEl(i)?.querySelector('.sc-p-sub');
+          if (el) el.innerHTML = chipHtml(c, 'pop') + '<span class="sc-mini back">?</span>';
+        });
+        $('#hud-table').textContent = '칩 공개!';
+        this.audio.flip(e.chips.length);
+        await wait(900);
+        break;
+      case 'numbers':
+        e.cards.forEach((n, i) => {
+          const el = this.seatEl(i)?.querySelector('.sc-mini');
+          if (el) {
+            el.classList.remove('back');
+            el.classList.add('pop');
+            el.textContent = n;
+          }
+        });
+        $('#hud-table').textContent = '숫자 공개!';
+        this.audio.flip(e.cards.length);
+        await wait(900);
+        break;
+      case 'order':
+        this.addLog(`R${e.round} 놓는 순서: ${e.order.map((i) => this.pname(i)).join(' → ')}`);
+        $('#hud-table').textContent = `놓는 순서: ${e.order.map((i) => this.state.players[i].name).join(' → ')}`;
+        await wait(700);
+        break;
+      case 'pass':
+        this.audio.pass?.();
+        this.seatEl(e.seat)?.classList.add('passed');
+        $('#hud-table').textContent = `${this.pname(e.seat)} 패스! 나중에 놓아요`;
+        this.addLog(`${this.pname(e.seat)} 패스`);
+        await wait(600);
+        break;
+      case 'passback':
+        $('#hud-table').textContent = `패스한 ${this.pname(e.seat)} 차례 (역순, 다시 패스 못 함)`;
+        break;
+      case 'place':
+        await this.animPlace(e);
+        break;
+      case 'roundEnd':
+        this.addLog(`R${e.round} 끝 · 다음 선 ${this.pname(e.lead)}`);
+        document.querySelectorAll('.sc-p.passed').forEach((x) => x.classList.remove('passed'));
+        await wait(500);
+        break;
+      case 'refill':
+        banner('🎴 7라운드 끝! 카드와 칩을 다시 받아요');
+        this.addLog('카드·칩 다시 받음 (받침대·벌점·선은 그대로)');
+        await wait(1200);
+        break;
+      default:
+        break;
+    }
+    void v;
   }
 
-  // ---------- 공개 연출 ----------
-  async reveal(rec, s) {
-    const prev = this.state;
-    this.revealing = rec;
-    this.pick = null;
-    // 공개 직전 상태로 그리기 (점수는 아직 예전 것)
-    this.state = Object.assign({}, prev || s, { players: (prev || s).players, st: Object.assign({}, (prev || s).st, { weight: rec.weight, round: rec.round }) });
-    this.render();
-    rec.plays.forEach((c, i) => {
-      const slot = this.slotEl(i);
-      if (slot) slot.innerHTML = `<span class="sc-flip"><span class="in">${cardBack()}${cardFace(c)}</span></span>`;
-    });
-    $('#sc-pan-sum').textContent = '?';
-    $('#hud-table').textContent = '하나, 둘, 셋… 공개!';
-    await wait(350);
-    document.querySelectorAll('.sc-flip').forEach((f) => f.classList.add('on'));
-    this.audio.flip(rec.plays.length);
-    await wait(750);
-    const gone = rec.alive.map((a, i) => (!a ? i : -1)).filter((i) => i >= 0);
-    if (gone.length) {
-      gone.forEach((i) => this.slotEl(i)?.classList.add('gone'));
-      this.audio.cancel();
-      $('#hud-table').textContent = `같은 수 ${[...new Set(gone.map((i) => rec.plays[i]))].join(', ')} → 서로 지워져요!`;
-      await wait(800);
-    }
-    // 합 세기
-    const sumEl = $('#sc-pan-sum');
-    const steps = Math.min(rec.sum, 12);
-    for (let k = 1; k <= steps; k++) {
-      sumEl.textContent = Math.round((rec.sum * k) / steps);
-      await wait(35);
-    }
-    sumEl.textContent = rec.sum;
-    await wait(250);
-    // 저울 반응
-    const scale = $('#sc-scale');
-    const verdict = $('#sc-verdict');
-    scale.classList.remove('held', 'tipped');
-    void scale.offsetWidth;
-    const who = rec.top >= 0 ? this.pname(rec.top) : '';
-    let line;
-    if (rec.top < 0) {
-      scale.classList.add('held');
-      verdict.className = 'sc-verdict show none';
-      verdict.innerHTML = '모두 지워졌어요!<small>아무도 점수 없음</small>';
-      line = `R${rec.round} 무게 ${rec.weight}: ${rec.plays.join('·')} → 모두 지워짐`;
-      this.audio.cancel();
-    } else if (rec.held) {
-      scale.classList.add('held');
-      verdict.className = 'sc-verdict show good';
-      verdict.innerHTML = `버팀! 😊<small>${esc(who)} +${rec.weight}</small>`;
-      line = `R${rec.round} 무게 ${rec.weight}: ${rec.plays.join('·')} 합 ${rec.sum} 버팀 → ${who} +${rec.weight}`;
-      this.audio.held();
-    } else {
-      scale.classList.add('tipped');
-      verdict.className = 'sc-verdict show bad';
-      verdict.innerHTML = `기울어짐! 😵<small>${esc(who)} −${rec.weight}</small>`;
-      line = `R${rec.round} 무게 ${rec.weight}: ${rec.plays.join('·')} 합 ${rec.sum} 기울어짐 → ${who} −${rec.weight}`;
+  /** 바위 놓기 연출: 떨어져 쌓이거나, 13 이상이면 원래 바위가 튕겨 나가고 새 바위만 */
+  async animPlace(e) {
+    const pile = $(`#sc-pile-${e.color}`);
+    const stand = document.querySelector(`.sc-stand.s-${e.color}`);
+    const who = this.pname(e.seat);
+    const via = e.chip === RAINBOW ? ' (레인보우)' : '';
+    if (e.burst) {
+      pile.insertAdjacentHTML('beforeend', rockHtml(e.card, 'drop new'));
+      this.audio.place();
+      await wait(350);
+      stand.classList.add('boom');
+      pile.querySelectorAll('.sc-rock:not(.new)').forEach((r, k) => {
+        r.style.setProperty('--fx', `${(k % 2 ? 1 : -1) * (60 + k * 25)}px`);
+        r.classList.add('fly');
+      });
       this.audio.tipped();
+      stand.insertAdjacentHTML('beforeend', `<span class="sc-float minus">벌점 +${e.penalty}</span>`);
+      $('#hud-table').textContent = `💥 ${who}${via}: ${COLOR_NAME[e.color]} 합 ${e.sum} → 벌점 ${e.penalty}`;
+      this.addLog(`💥 ${who}${via} ${e.card} → ${COLOR_NAME[e.color]} 합 ${e.sum} · 벌점 +${e.penalty}`);
+      const pen = this.seatEl(e.seat)?.querySelector('.sc-p-pen b');
+      if (pen) pen.textContent = Number(pen.textContent) + e.penalty;
+      await wait(1100);
+      stand.classList.remove('boom');
+      stand.querySelectorAll('.sc-float').forEach((x) => x.remove());
+    } else {
+      pile.insertAdjacentHTML('beforeend', rockHtml(e.card, 'drop'));
+      this.audio.place();
+      $('#hud-table').textContent = `${who}${via}: ${e.card} → ${COLOR_NAME[e.color]} (합 ${e.sum})`;
+      this.addLog(`${who}${via} ${e.card} → ${COLOR_NAME[e.color]} 합 ${e.sum}`);
+      await wait(650);
     }
-    this.addLog(line);
-    if (rec.top >= 0) {
-      this.slotEl(rec.top)?.classList.add('top');
-      const seat = this.seatEl(rec.top);
-      if (seat) seat.insertAdjacentHTML('beforeend', `<span class="sc-float ${rec.held ? 'plus' : 'minus'}">${rec.held ? '+' : '−'}${rec.weight}</span>`);
-      // 점수 바로 고쳐 보이기
-      const sc = seat?.querySelector('.sc-score b');
-      if (sc && s.players[rec.top]) sc.textContent = s.st.players[rec.top].score;
-    }
-    $('#hud-table').textContent = rec.top < 0 ? '같은 수끼리 모두 지워졌어요' : rec.held ? `합 ${rec.sum} ≤ ${LIMIT} — 가장 큰 수가 얻어요` : `합 ${rec.sum} > ${LIMIT} — 가장 큰 수가 잃어요`;
-    await wait(1700);
-    verdict.className = 'sc-verdict';
-    scale.classList.remove('held', 'tipped');
-    document.querySelectorAll('.sc-slot').forEach((el) => el.classList.remove('gone', 'top'));
-    document.querySelectorAll('.sc-float').forEach((el) => el.remove());
-    this.revealing = null;
+    this.renderStand(e.color, e.after);
   }
 
   // ---------- 그리기 ----------
+  renderStand(c, rocks) {
+    const sum = sumOf(rocks);
+    $(`#sc-pile-${c}`).innerHTML = rocks.map((n) => rockHtml(n)).join('');
+    $(`#sc-sum-${c}`).textContent = `${sum} / ${LIMIT}`;
+    $(`#sc-cnt-${c}`).textContent = `바위 ${rocks.length}개`;
+    const st = document.querySelector(`.sc-stand.s-${c}`);
+    st.classList.toggle('warn', sum >= 10);
+    st.classList.toggle('hot', sum >= 12);
+  }
+
   render() {
     const s = this.state;
-    if (!s || !s.st || !$('#sc-board')) return;
-    const g = s.st;
+    const g = s?.st;
+    if (!g || !$('#sc-board')) return;
     const over = g.phase === 'over';
-    $('#hud-round').textContent = over ? '끝!' : `라운드 ${g.round} / 13`;
-    $('#sc-weight-n').textContent = over ? '–' : g.weight;
-    $('#sc-weight').className = `sc-weight w-${g.weight >= 10 ? 'big' : g.weight >= 5 ? 'mid' : 'small'}`;
-    const used = new Set(g.history.map((h) => h.weight));
-    $('#sc-weights').innerHTML =
-      '<small>남은 무게</small>' + CARDS.map((w) => `<i class="${used.has(w) ? 'used' : ''}${w === g.weight && !over ? ' now' : ''}">${w}</i>`).join('');
-    if (!this.revealing) $('#sc-pan-sum').textContent = '?';
-
-    // 다른 사람 자리
-    const seats = s.players.map((p, i) => i).filter((i) => i !== s.mySeat);
-    $('#sc-seats').dataset.n = seats.length;
-    $('#sc-seats').innerHTML = seats
-      .map((i) => {
-        const p = s.players[i];
+    $('#hud-round').textContent = over ? '끝!' : `라운드 ${g.round} / ${g.rounds}`;
+    COLORS.forEach((c) => this.renderStand(c, g.stands[c]));
+    // 위쪽 자리 줄 (자리 순서 그대로, 왼쪽 → 오른쪽)
+    $('#sc-strip').dataset.n = g.n;
+    $('#sc-strip').innerHTML = s.players
+      .map((p, i) => {
         const gp = g.players[i];
-        const pips = CARDS.map((c) => `<i class="${gp.hand.includes(c) ? '' : 'used'}">${c}</i>`).join('');
-        return `<div class="sc-seat" data-seat="${i}">
-          <div class="sc-who"><span class="em">${esc(p.emoji)}</span><span class="nm">${esc(p.name)}${p.away ? ' 💤' : ''}</span></div>
-          <div class="sc-score"><b>${gp.score}</b>점</div>
-          <div class="sc-slot">${gp.played ? cardBack() : '<span class="sc-card empty">?</span>'}</div>
-          <div class="sc-pips" aria-label="남은 카드">${pips}</div>
+        const sub = gp.sub;
+        const subHtml = sub ? chipHtml(sub.chip) + `<span class="sc-mini">${sub.card}</span>` : gp.submitted ? '<span class="sc-mini back">?</span>' : '<span class="sc-mini empty">…</span>';
+        const waitingPass = g.phase === 'place' && g.passStack.includes(i);
+        const rank = over ? `<span class="sc-rank">${g.ranks[i]}위${g.out[i] ? ' 탈락' : ''}${g.stars[i] ? ' ⭐' + g.stars[i] : ''}</span>` : '';
+        return `<div class="sc-p${i === s.mySeat ? ' me' : ''}${waitingPass ? ' passed' : ''}${over && g.out[i] ? ' out' : ''}" data-seat="${i}">
+          ${g.lead === i && !over ? '<span class="sc-lead">선</span>' : ''}
+          <div class="sc-p-who"><span class="em">${esc(p.emoji)}</span><span class="nm">${esc(p.name)}${p.away ? ' 💤' : ''}</span></div>
+          <div class="sc-p-pen">벌점 <b>${gp.penalty}</b></div>
+          <div class="sc-p-sub ${gp.submitted ? 'ready' : ''}">${subHtml}</div>
+          ${waitingPass ? '<span class="sc-passtag">패스 대기</span>' : ''}${rank}
         </div>`;
       })
       .join('');
-
-    // 나
-    const me = s.mySeat >= 0 ? g.players[s.mySeat] : null;
-    $('#sc-me').hidden = !me;
-    if (me) {
-      const p = s.players[s.mySeat];
-      $('#sc-mychip').innerHTML = `<span class="em">${esc(p.emoji)}</span><span class="nm">${esc(p.name)}</span><span class="sc-score"><b>${me.score}</b>점</span>`;
-      $('#sc-myslot').innerHTML = g.myPlay != null ? cardFace(g.myPlay) : this.pick != null ? cardFace(this.pick, 'ghost') : '<span class="sc-card empty">?</span>';
-      this.renderHand();
-    }
-
-    // 지금 차례 = 아직 카드를 안 낸 사람 (공용 깜빡임)
-    const live = s.status === 'playing' && !over && !this.revealing;
-    seats.forEach((i) => markTurn(this.seatEl(i), live && !g.players[i].played));
-    if (me) markTurn($('#sc-hand'), live && g.myPlay == null, true);
-
-    if (!this.revealing) {
-      const waiting = s.players.filter((_, i) => !g.players[i].played).length;
-      $('#hud-table').textContent = over
-        ? '게임 끝!'
-        : !me
-          ? `📺 ${waiting}명이 고르는 중…`
-          : g.myPlay == null
-            ? '카드 한 장을 몰래 골라 내요'
-            : waiting
-              ? `다른 사람 기다리는 중… (${waiting}명)`
-              : '공개!';
-    }
+    // 차례 빛: 내기 단계는 아직 안 낸 사람, 놓기 단계는 놓을 사람
+    s.players.forEach((_, i) => {
+      const on = s.status === 'playing' && !over && (g.phase === 'submit' ? !g.players[i].submitted : g.turn === i);
+      markTurn(this.seatEl(i), on, i === s.mySeat);
+    });
+    this.renderMe();
+    // 안내
+    let msg = '';
+    if (over) msg = '게임 끝!';
+    else if (s.mySeat < 0) msg = g.phase === 'submit' ? '모두 몰래 고르는 중…' : `${this.pname(g.turn)} 놓는 중`;
+    else if (g.phase === 'submit') msg = g.players[s.mySeat].submitted ? '다른 사람 기다리는 중…' : '숫자 카드 1장 + 칩 1개를 골라 제출해요';
+    else if (g.turn === s.mySeat) msg = this.choosingColor ? '🌈 레인보우! 놓을 받침대를 눌러요' : g.stage === 'passback' ? '이제 꼭 놓아야 해요 (패스 불가)' : '바위를 놓거나, 한 번 패스할 수 있어요';
+    else msg = `${this.pname(g.turn)} 차례`;
+    $('#hud-table').textContent = msg;
   }
 
-  renderHand() {
+  renderMe() {
     const s = this.state;
-    if (!s?.st || s.mySeat < 0) return;
-    const g = s.st;
-    const hand = g.players[s.mySeat].hand;
-    const can = this.canPlay;
-    $('#sc-hand').innerHTML = CARDS.map((c) => {
-      const has = hand.includes(c);
-      const cls = [!has ? 'used' : '', this.pick === c ? 'sel' : '', g.myPlay === c ? 'played' : ''].join(' ');
-      return `<button type="button" class="sc-hcard t-${c <= 4 ? 'lo' : c <= 8 ? 'mid' : 'hi'} ${cls}" data-card="${c}" ${has && can ? '' : 'disabled'} aria-label="${c}${has ? '' : ' (썼음)'}"><b>${c}</b></button>`;
+    const g = s?.st;
+    if (!g || s.mySeat < 0) {
+      if ($('#sc-me')) $('#sc-me').hidden = true;
+      return;
+    }
+    $('#sc-me').hidden = false;
+    const gp = g.players[s.mySeat];
+    const submitMode = g.phase === 'submit';
+    const can = this.canSubmit;
+    const sub = gp.sub;
+    $('#sc-cards').innerHTML = NUMBERS.map((n) => {
+      const has = gp.cards.includes(n);
+      const cls = [!has ? 'used' : '', this.pickCard === n && can ? 'sel' : '', sub && sub.card === n ? 'played' : ''].join(' ');
+      return `<button type="button" class="sc-ncard ${cls}" data-card="${n}" ${has && can ? '' : 'disabled'} aria-label="숫자 ${n}${has ? '' : ' (썼음)'}"><b>${n}</b></button>`;
     }).join('');
-    $('#sc-go').disabled = !(can && this.pick != null);
-    $('#sc-go').textContent = this.pick != null && can ? `${this.pick} 내기` : g.myPlay != null ? '냈어요 ✓' : '내기';
-    if (can) $('#sc-myslot').innerHTML = this.pick != null ? cardFace(this.pick, 'ghost') : '<span class="sc-card empty">?</span>';
+    $('#sc-chips').innerHTML = CHIP_ORDER.map((c) => {
+      const left = gp.chips[c] || 0;
+      const cls = [left ? '' : 'used', this.pickChip === c && can ? 'sel' : ''].join(' ');
+      return `<button type="button" class="sc-chipbtn ${cls}" data-chip="${c}" ${left && can ? '' : 'disabled'} aria-label="${COLOR_NAME[c]} 칩 ${left}개">${chipHtml(c)}<small>×${left}</small></button>`;
+    }).join('');
+    markTurn($('#sc-cards'), can, true);
+    const go = $('#sc-go');
+    const pass = $('#sc-pass');
+    document.querySelectorAll('.sc-stand').forEach((b) => b.classList.toggle('pickable', this.choosingColor));
+    if (submitMode) {
+      pass.hidden = true;
+      go.textContent = gp.submitted ? '제출했어요 ✓' : this.pickCard != null && this.pickChip ? `${this.pickCard} + ${COLOR_NAME[this.pickChip]} 제출` : '제출하기';
+      go.disabled = !(can && this.pickCard != null && this.pickChip);
+    } else {
+      const mine = this.myPlaceTurn;
+      pass.hidden = !(mine && g.canPass);
+      pass.disabled = !mine;
+      go.textContent = mine ? (this.choosingColor ? '🌈 받침대를 눌러요' : '바위 놓기') : g.phase === 'over' ? '끝' : '기다리는 중…';
+      go.disabled = !mine || this.choosingColor;
+    }
   }
 
   // ---------- 끝 ----------
   async showEnd(s) {
     const g = s.st;
-    const meWin = g.winners.includes(s.mySeat);
-    const names = g.winners.map((i) => this.pname(i)).join(', ');
-    banner(meWin ? (g.winners.length > 1 ? '🏆 함께 우승!' : '🏆 내가 1등!') : `🏆 ${names} 1등!`);
-    if (meWin || s.mySeat < 0) {
+    const meFirst = g.ranks[s.mySeat] === 1;
+    const firsts = g.ranking.filter((i) => g.ranks[i] === 1);
+    banner(meFirst ? (firsts.length > 1 ? '🏆 공동 1위!' : '🏆 내가 1위!') : `🏆 ${firsts.map((i) => this.pname(i)).join(', ')} 1위!`);
+    if (meFirst || s.mySeat < 0) {
       this.audio.win();
-      confetti(3, ['#ffc35a', '#9ad7ff', '#ffb3c7', '#7bd88f', '#ffffff']);
+      confetti(3, ['#ff6b6b', '#51cf66', '#4dabf7', '#ffd43b', '#ffffff']);
     } else this.audio.lose();
     await new Promise((r) => setTimeout(r, 1300));
     if (this.state !== s) return;
     const host = s.hostId === s.me;
-    let place = 0;
     const rows = g.ranking
-      .map((i, k) => {
-        if (k > 0 && g.players[i].score !== g.players[g.ranking[k - 1]].score) place = k;
+      .map((i) => {
         const p = s.players[i];
         const gp = g.players[i];
-        return `<li class="${g.winners.includes(i) ? 'win' : ''}"><span>${PLACE[place]} ${esc(p.emoji)} ${esc(p.name)}${i === s.mySeat ? ' (나)' : ''}</span><b>${gp.score}점 · 버팀 ${gp.wins}번</b></li>`;
+        return `<li class="${g.ranks[i] === 1 ? 'win' : ''}${g.out[i] ? ' out' : ''}"><span>${g.ranks[i]}위 ${esc(p.emoji)} ${esc(p.name)}${i === s.mySeat ? ' (나)' : ''}</span><b>벌점 ${gp.penalty}${g.stars[i] ? ` · ⭐ ${g.stars[i]}` : ''}${g.out[i] ? ' · 탈락' : ''}</b></li>`;
       })
       .join('');
     const v = await modal({
-      title: `${g.winners.length > 1 ? '🤝 함께 우승' : '🏆 ' + esc(this.pname(g.winners[0]))}!`,
-      html: `<ul class="sc-result">${rows}</ul><p class="note">점수가 같으면 버팀으로 점수를 얻은 횟수가 많은 사람이 이겨요.</p>`,
+      title: firsts.length > 1 ? '🤝 공동 1위' : `🏆 ${esc(this.pname(firsts[0]))} 1위!`,
+      html: `<ul class="sc-result">${rows}</ul><p class="note">벌점이 같으면 더 최근에 벌점을 받은 사람이 아래예요. 완전히 같으면 공동 순위. 1위는 별 ${4}개 (공동이면 나눠요), 6·7위는 탈락.</p>`,
       buttons:
         s.mySeat < 0
           ? [{ label: '확인', value: null, primary: true }]
