@@ -21,7 +21,7 @@ void main() {
   float r = min(0.18, min(uInner.x, uInner.y) * 0.5);
   float d = sdBox(p, uInner * 0.5, r);
   float line = 1.0 - smoothstep(0.0, uLine, abs(d));
-  float halo = exp(-max(d, 0.0) * 9.0) * step(0.0, d) * 0.55;
+  float halo = exp(-max(d, 0.0) * 14.0) * step(0.0, d) * 0.45;
   float fill = (1.0 - step(0.0, d)) * 0.10;
   float a = max(line, max(halo, fill)) * uAlpha;
   if (a < 0.004) discard;
