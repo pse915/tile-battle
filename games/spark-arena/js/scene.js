@@ -63,7 +63,10 @@ export class ArenaStage {
       this.renderer.domElement.remove();
     }
     const r = new THREE.WebGLRenderer({ antialias: high, powerPreference: high ? 'high-performance' : 'low-power' });
-    r.setPixelRatio(Math.min(devicePixelRatio || 1, high ? 2 : 1.25));
+    this.maxRatio = Math.min(devicePixelRatio || 1, high ? 2 : 1.25);
+    r.setPixelRatio(this.maxRatio);
+    this.perf = { acc: 0, n: 0, step: 0, warm: 3 };
+    this.fxs.lite = !high;
     r.shadowMap.enabled = high;
     r.shadowMap.type = THREE.PCFShadowMap;
     this.sun.castShadow = high;
@@ -102,6 +105,33 @@ export class ArenaStage {
 
   get portrait() {
     return this.camera.aspect < 1;
+  }
+
+  /**
+   * 화질 자동 낮춤: 3초 평균이 목표(높음 50fps / 낮음 28fps)보다 느리면 한 단계씩 내림.
+   * 순서: 빛 번짐 끔 → 픽셀 비율 낮춤 → 그림자 끔 → 입자 절반 → 픽셀 비율 1 (그 아래는 글자·선이 흐려져서 안 내림)
+   */
+  autoTune(raw) {
+    const P = this.perf;
+    if (!P || document.hidden || raw > 2) return;
+    if (P.warm > 0) return void (P.warm -= raw);
+    P.acc += raw;
+    P.n++;
+    if (P.acc < 3) return;
+    const fps = P.n / P.acc;
+    this.fps = fps;
+    P.acc = 0;
+    P.n = 0;
+    if (fps >= (this.high ? 50 : 28)) return;
+    const r = this.renderer;
+    const steps = [
+      () => this.composer && ((this.composer = null), true),
+      () => r.getPixelRatio() > 1.25 && (r.setPixelRatio(1.25), this.resize(), true),
+      () => r.shadowMap.enabled && ((r.shadowMap.enabled = false), (this.sun.castShadow = false), this.scene.traverse((o) => o.material && (o.material.needsUpdate = true)), true),
+      () => !this.fxs.lite && ((this.fxs.lite = true), true),
+      () => r.getPixelRatio() > 1 && (r.setPixelRatio(1), this.resize(), true),
+    ];
+    for (const f of steps) if (f()) return void (this.qualityDrops = (this.qualityDrops || 0) + 1, P.warm = 1.5);
   }
 
   // ---------- 맵 ----------
@@ -457,7 +487,9 @@ export class ArenaStage {
   }
 
   loop() {
-    const dt = Math.min(0.05, this.clock.getDelta());
+    const raw = this.clock.getDelta();
+    const dt = Math.min(0.05, raw);
+    this.autoTune(raw);
     this.onFrame?.(dt);
     // 효과
     for (let i = this.fx.length - 1; i >= 0; i--) {
