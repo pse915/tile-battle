@@ -1,6 +1,6 @@
 // 급식 다섯! — 서버 상태(한 기기 파티·봇 연습·온라인·📺 테이블 화면·🪑 오프라인)를 받아 그리고, 뒤집기/종을 보냄
 // 한 기기 파티: 화면 가장자리마다 큰 종 + 뒤집기 버튼, pointerdown이라 여러 손가락이 동시에 눌러도 따로 감
-import { $, esc, banner, toast, modal, confetti } from '../../../shared/ui-core.js';
+import { $, esc, banner, toast, modal, confetti, markTurn } from '../../../shared/ui-core.js';
 import { OfflineTable } from '../../../shared/offline-table.js';
 import { MENU_NAME } from './rules.js';
 import { EDGES } from './scene.js';
@@ -244,10 +244,14 @@ export class LunchGame {
     const tp = s.players[lf.turn];
     $('#hud-round').textContent = `🍱 ${lf.flips}/${lf.maxFlips}장 뒤집음`;
     $('#hud-table').textContent = lf.over ? '🏁 끝!' : tp ? `🃏 ${tp.emoji} ${tp.name} 차례` : '';
+    // 공용 차례 빛: 차례인 사람의 더미(3D)와 이름표. 한 화면 모드는 사람 차례면 모두 '내 차례'(노란빛)
+    const turnMine = !lf.over && !!tp && (this.mode === 'hotseat' ? !tp.bot : lf.turn === s.mySeat);
+    this.view.setTurn(lf.over ? -1 : lf.turn, turnMine);
     s.players.forEach((p, i) => {
       const el = this.labels[i];
       if (!el) return;
       el.classList.toggle('turn', !lf.over && lf.turn === i);
+      markTurn(el, !lf.over && lf.turn === i, turnMine);
       el.classList.toggle('lf-out', !!lf.out[i]);
       const m = $(`#lf-lm${i}`);
       if (m) m.textContent = lf.out[i] ? '탈락' : `🂠 ${lf.piles[i]}장`;
@@ -259,6 +263,7 @@ export class LunchGame {
         ? '😢 탈락했어요. 끝까지 구경해요!'
         : `내 더미 <b>${lf.piles[i]}</b>장 · ${myTurn ? '<b class="lf-go">내 차례! 뒤집으세요</b>' : `${tp ? esc(tp.name) : ''} 차례`}`;
       document.querySelector('#lf-me .lf-flip').classList.toggle('on', myTurn);
+      markTurn($('#lf-me'), myTurn, true);
       document.querySelectorAll('#lf-me .lf-btn').forEach((b) => b.classList.toggle('off', !!lf.out[i] || lf.over));
     }
     if (this.mode === 'hotseat') {
@@ -266,6 +271,7 @@ export class LunchGame {
         const pad = $(`#lf-pad${i}`);
         if (!pad) return;
         pad.classList.toggle('turn', !lf.over && lf.turn === i);
+        markTurn(pad.querySelector('.lf-pad-in'), !lf.over && lf.turn === i, true);
         pad.classList.toggle('out', !!lf.out[i]);
         $(`#lf-pc${i}`).textContent = lf.out[i] ? '탈락' : `${lf.piles[i]}장`;
       });

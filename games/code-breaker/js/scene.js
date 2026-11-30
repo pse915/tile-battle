@@ -313,6 +313,12 @@ export class CodeStage {
   }
 
   /** 내려앉을 때 살짝 통통 */
+  /** 지금 차례 빛(공용): 그 사람 줄의 타일을 감쌈. 내 차례면 노란빛 (-1이면 끔) */
+  setTurn(seat, mine = false) {
+    if (seat < 0) return this.s.turnGlow.set(null);
+    this.s.turnGlow.set(() => (this.cb?.rows[seat] || []).map((t) => this.tiles.get(t.id)?.g), { mine });
+  }
+
   boing(t, amount = 1) {
     const o = t.box;
     return tween({

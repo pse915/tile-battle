@@ -1,5 +1,5 @@
 // 원카드 — 서버 상태(온라인·봇 연습·한 기기·튜토리얼)를 받아 3D 테이블과 손패를 그리고, 동작을 보냄
-import { $, esc, banner, toast, modal, closeModal, confetti } from '../../../shared/ui-core.js';
+import { $, esc, banner, toast, modal, closeModal, confetti, markTurn } from '../../../shared/ui-core.js';
 import { OfflineTable } from '../../../shared/offline-table.js';
 import { cardImg, backImg, suitImg, CARD_RATIO } from './cards.js';
 import { SUITS, SUIT_SYM, SUIT_NAME, cardName, compareCodes, isJoker, power } from './rules.js';
@@ -397,6 +397,7 @@ export class OCGame {
     const spectator = s.mySeat < 0;
     $('#oc-bottom').hidden = spectator || this.covered;
     const mine = this.myTurn();
+    markTurn($('#oc-hand'), mine, true);
     this.view.setDrawHint(mine && oc.phase === 'play' && !oc.playable.length);
     if (!spectator) {
       const hand = oc.hand.slice().sort(compareCodes);
@@ -463,6 +464,7 @@ export class OCGame {
       const el = this.labels[i];
       el.hidden = i === s.mySeat;
       el.classList.toggle('turn', oc.phase !== 'over' && oc.turn === i);
+      markTurn(el, oc.phase !== 'over' && oc.turn === i);
       el.classList.toggle('danger', oc.counts[i] === 1 && oc.status[i] === 'in');
       el.classList.toggle('out', oc.status[i] !== 'in');
       el.querySelector('.avatar').textContent = p.emoji;

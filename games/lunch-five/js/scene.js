@@ -302,6 +302,12 @@ export class LunchStage {
     }
   }
 
+  /** 지금 차례 빛(공용): 그 사람 뒷면 더미를 감쌈. 내 차례면 노란빛 (-1이면 끔) */
+  setTurn(i, mine = false) {
+    const st = this.seats[i];
+    this.s.turnGlow.set(st ? () => (st.pile.visible ? [st.pile] : null) : null, { mine });
+  }
+
   setPile(i, count) {
     const st = this.seats[i];
     if (!st) return;

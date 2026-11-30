@@ -187,7 +187,6 @@ export class OCStage {
     this.s.frame.add((dt) => {
       t += dt;
       this.ringGroup.rotation.y -= dt * 0.35 * this.dir;
-      this.turnMark.material.opacity = 0.45 + Math.sin(t * 4) * 0.25;
       this.drawGlow.material.opacity = this.drawHint ? 0.3 + Math.sin(t * 5) * 0.2 : 0;
       if (this.attack > 0) {
         this.colorGlow.material.color.setRGB(1, 0.25 + Math.sin(t * 8) * 0.1, 0.2);
@@ -276,8 +275,10 @@ export class OCStage {
   }
   placeTurnMark() {
     const s = this.turn;
-    this.turnMark.visible = s >= 0 && s !== this.me && !!this.fans[s];
-    if (this.turnMark.visible) this.turnMark.position.copy(this.seatTablePos(s)).setY(0.005);
+    // 예전 바닥 링 대신 공용 차례 빛: 그 사람 뒷면 패를 감쌈 (내 패는 화면 아래 손패 칸이 빛남)
+    this.turnMark.visible = false;
+    const f = s >= 0 && s !== this.me ? this.fans[s] : null;
+    this.s.turnGlow.set(f ? () => f.cards : null, { mine: false });
   }
 
   setDrawHint(on) {

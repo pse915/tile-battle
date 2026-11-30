@@ -1,5 +1,5 @@
 // 흑백 뒤집기 대전 — 서버 상태(온라인·봇 연습·한 기기 2인)를 받아 그리고, 둘 곳을 보냄
-import { $, esc, banner, toast, modal, confetti } from '../../../shared/ui-core.js';
+import { $, esc, banner, toast, modal, confetti, markTurn } from '../../../shared/ui-core.js';
 import { COLOR_NAME, count } from './rules.js';
 
 export class FlipGame {
@@ -110,6 +110,9 @@ export class FlipGame {
     $('#fd-p1').classList.toggle('turn', !fd.over && fd.turn === 1);
     $('#fd-p2').classList.toggle('turn', !fd.over && fd.turn === 2);
     const mine = this.canMoveSeat();
+    // 공용 차례 빛: 둘 수 있는 사람(내 차례)은 노란빛, 상대 차례는 흰빛
+    markTurn($('#fd-p1'), !fd.over && fd.turn === 1, mine === 0);
+    markTurn($('#fd-p2'), !fd.over && fd.turn === 2, mine === 1);
     this.view.showHints(mine >= 0 ? fd.legal : []);
     const flag = $('#fd-flag');
     const turnP = s.players[fd.turn - 1];

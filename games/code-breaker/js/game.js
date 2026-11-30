@@ -1,5 +1,5 @@
 // 비밀번호 해독반 — 서버 상태(봇 연습·온라인·📺 테이블 화면·오프라인 테이블)를 받아 그리고, 동작을 보냄
-import { $, esc, banner, toast, modal, confetti } from '../../../shared/ui-core.js';
+import { $, esc, banner, toast, modal, confetti, markTurn } from '../../../shared/ui-core.js';
 import { OfflineTable } from '../../../shared/offline-table.js';
 import { tileImg, backImg, codeImg, TILE_RATIO } from './cards.js';
 import { COLOR_NAME, JOKER, numName, candidates } from './rules.js';
@@ -252,6 +252,9 @@ export class CodeGame {
     $('#hud-round').textContent = `남은 더미 ⬛${cb.pile.b} · ⬜${cb.pile.w}`;
     const tp = s.players[cb.turn];
     $('#hud-table').textContent = s.status !== 'playing' ? '게임 끝' : phase === 'setup' ? '🔑 조커 자리 고르기' : `${tp.emoji} ${tp.name} 차례`;
+    const turnOn = s.status === 'playing' && phase !== 'setup';
+    this.stage.setTurn(turnOn ? cb.turn : -1, turnOn && cb.turn === s.mySeat);
+    markTurn($('#cb-hand'), turnOn && cb.turn === s.mySeat, true);
     // 이름표
     this.labels.forEach((el, i) => {
       const p = s.players[i];
@@ -259,6 +262,7 @@ export class CodeGame {
       const hid = row.filter((t) => !t.up).length + (Array.isArray(cb.hold[i]) ? cb.hold[i].length : cb.hold[i] || 0);
       el.querySelector('.meta').textContent = cb.out[i] ? '🔓 모두 풀림 · 탈락' : `🔒 숨김 ${hid} · 공개 ${row.length - row.filter((t) => !t.up).length}${p.away ? ' · 💤' : ''}`;
       el.classList.toggle('turn', s.status === 'playing' && (phase === 'setup' ? Array.isArray(cb.hold[i]) ? cb.hold[i].length > 0 : cb.hold[i] > 0 : cb.turn === i));
+      markTurn(el, s.status === 'playing' && phase !== 'setup' && cb.turn === i);
       el.classList.toggle('cb-out', !!cb.out[i]);
       el.classList.toggle('cb-target', !!this.target && this.target.seat === i);
     });

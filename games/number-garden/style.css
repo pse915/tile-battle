@@ -39,9 +39,8 @@
 .ng-chip .nm { max-width: 100%; padding: 0 6px; border-radius: 999px; background: rgba(5,14,40,.7); font-family: var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ng-chip .ct { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px; border-radius: 999px; background: #0b1a3d; font-family: var(--display); font-size: 0.9rem; }
 .ti { display: inline-block; width: 9px; height: 12px; border-radius: 2px; background: #fff; box-shadow: 1px 1px 0 #9aa3b8; }
-.ng-chip.turn .av { border-color: var(--hl); box-shadow: 0 0 0 4px rgba(255,216,77,.55), 0 3px 8px rgba(0,0,0,.45); animation: ngturn 1.2s ease-in-out infinite; }
+.ng-chip.turn .av { border-color: var(--hl); box-shadow: 0 0 0 4px rgba(255,216,77,.55), 0 3px 8px rgba(0,0,0,.45); }
 .ng-chip.turn .nm { background: var(--hl); color: var(--ink); }
-@keyframes ngturn { 50% { transform: scale(1.06); } }
 
 /* 오른쪽: 정렬 789 / 777 + 큰 뽑기 버튼 */
 .ng-rail {

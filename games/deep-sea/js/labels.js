@@ -1,5 +1,5 @@
 // 좌석 이름표 (HTML) — 3D 좌석 위치에 맞춰 매 프레임 옮김
-import { $, esc } from '../../../shared/ui-core.js';
+import { $, esc, markTurn } from '../../../shared/ui-core.js';
 
 let els = [];
 
@@ -20,7 +20,7 @@ export function clearLabels() {
   els = [];
 }
 
-export function updateLabel(i, { count, key, claim, away, role, target }) {
+export function updateLabel(i, { count, key, claim, away, role, target, mine = false }) {
   const el = els[i];
   if (!el) return;
   el.querySelector('.meta').textContent = `🂠 ${count}장${key ? ' · 🔑' : ''}${away ? ' · 💤' : ''}`;
@@ -29,6 +29,7 @@ export function updateLabel(i, { count, key, claim, away, role, target }) {
   if (claim?.monster != null) parts.push(claim.monster ? '문어 있대!' : '문어 없대');
   el.querySelector('.claim').textContent = parts.length ? `💬 ${parts.join(' · ')}` : '';
   el.classList.toggle('is-key', !!key);
+  markTurn(el, !!key, mine); // 열쇠 가진 사람 = 지금 차례
   el.classList.toggle('is-target', !!target);
   el.classList.toggle('role-crew', role === 'crew');
   el.classList.toggle('role-pirate', role === 'pirate');

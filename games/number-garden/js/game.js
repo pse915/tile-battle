@@ -316,6 +316,7 @@ export class GardenGame {
     this.renderHand();
     this.syncStage();
     this.renderLabels();
+    this.stage.setTurn(s.ng.over ? -1 : s.ng.turn);
   }
 
   renderPlayers() {
@@ -324,7 +325,7 @@ export class GardenGame {
     $('#ng-players').innerHTML = s.players
       .map(
         (p, i) => `<li class="ng-chip${i === ng.turn && !ng.over ? ' turn' : ''}${i === this.me ? ' me' : ''}">
-          <span class="av av${i % 4}" aria-hidden="true">${p.emoji}<i class="op" title="${ng.opened[i] ? '첫 등록 함' : '아직 첫 등록 전'}">${ng.opened[i] ? '🌸' : '🌱'}</i></span>
+          <span class="av av${i % 4}${i === ng.turn && !ng.over ? ` is-turn${i === this.me ? ' is-mine' : ''}` : ''}" aria-hidden="true">${p.emoji}<i class="op" title="${ng.opened[i] ? '첫 등록 함' : '아직 첫 등록 전'}">${ng.opened[i] ? '🌸' : '🌱'}</i></span>
           <span class="nm">${esc(p.name)}${i === this.me ? ' (나)' : ''}${p.away ? ' 💤' : ''}</span>
           <span class="ct" title="남은 타일" aria-label="남은 타일 ${ng.counts[i]}개"><b class="ti" aria-hidden="true"></b>${ng.counts[i]}</span></li>`,
       )
@@ -469,7 +470,7 @@ export class GardenGame {
       .map((p, i) =>
         i === this.me
           ? ''
-          : `<div class="seat-label${i === ng.turn && !ng.over ? ' turn' : ''}" data-seat="${i}"><span class="avatar">${p.emoji}</span><span><span class="name">${esc(p.name)}</span><span class="meta">🀫 ${ng.counts[i]} · ${ng.opened[i] ? '🌸 등록' : '🌱 등록 전'}</span></span></div>`,
+          : `<div class="seat-label${i === ng.turn && !ng.over ? ' turn is-turn' : ''}" data-seat="${i}"><span class="avatar">${p.emoji}</span><span><span class="name">${esc(p.name)}</span><span class="meta">🀫 ${ng.counts[i]} · ${ng.opened[i] ? '🌸 등록' : '🌱 등록 전'}</span></span></div>`,
       )
       .join('');
     this.placeLabels();

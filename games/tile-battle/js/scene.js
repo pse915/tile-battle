@@ -1,7 +1,7 @@
 // Three.js 무대: 원목 테이블, 펠트, 조명, 카메라, 손패 배치, 타일 비행 연출
 import * as THREE from 'three';
 import { applyGfx } from '../../../shared/gfx.js';
-import { toonMat, addOutline } from '../../../shared/table3d.js';
+import { toonMat, addOutline, TurnGlow } from '../../../shared/table3d.js';
 import { createTileMesh, createBackMesh, setAnisotropy, setTileOutlines, TILE_W, TILE_H, TILE_D } from './tiles.js';
 import { tween, updateTweens, ease, lerp } from '../../../shared/anim.js';
 import { makeTile, shuffle } from './rules.js';
@@ -152,6 +152,8 @@ export class Stage {
     this.turnRing.rotation.x = -Math.PI / 2;
     this.turnRing.visible = false;
     s.add(this.turnRing);
+    // 공용 차례 빛: 차례인 사람의 패(내 손패는 세워서, 상대는 뒷면 줄 아래)
+    this.turnGlow = new TurnGlow(s, { pad: 0.12 });
 
     this.coinGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.06, 24);
     this.coinMat = toonMat(0xffcf3f);
@@ -271,14 +273,11 @@ export class Stage {
   }
 
   setTurn(i) {
-    if (i == null) {
-      this.turnRing.visible = false;
-      return;
-    }
-    this.turnRing.visible = true;
-    const p = this.seatPos(i, i === this.viewSeat ? SEAT_R - 0.2 : SEAT_R + 0.3);
-    this.turnRing.position.set(p.x, 0.03, p.z);
-    this.turnRing.scale.setScalar(i === this.viewSeat ? 1.6 : 1.3);
+    // 예전 바닥 링 대신 공용 차례 빛(패를 감싸는 테두리)으로 — 둘이 겹치지 않게 링은 끔
+    this.turnRing.visible = false;
+    if (i == null) return this.turnGlow.set(null);
+    if (i === this.viewSeat) this.turnGlow.set(() => this.handMeshes, { mine: true, face: 'front' });
+    else this.turnGlow.set(() => this.oppRows[i]?.children, { mine: false });
   }
 
   // ---------- 내 손패 ----------
@@ -654,7 +653,6 @@ export class Stage {
       L.m.scale.setScalar(lerp(L.m.scale.x, L.s, k));
     }
 
-    if (this.turnRing.visible) this.turnRing.material.opacity = 0.55 + Math.sin(time * 4) * 0.35;
 
     if (this.titleMode) {
       this.titleAngle += dt * 0.12;
@@ -680,6 +678,7 @@ export class Stage {
     }
 
     for (const fn of this.frameCallbacks) fn(dt);
+    this.turnGlow.update(dt);
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }
