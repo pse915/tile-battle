@@ -1,7 +1,7 @@
 // 밤바다 위 범선 갑판: 물결, 안개, 랜턴, 둥근 해도 테이블, 카드 줄, 열쇠, 연출
 import * as THREE from 'three';
 import { applyGfx } from '../../../shared/gfx.js';
-import { toonMat, addOutline } from '../../../shared/table3d.js';
+import { toonMat, addOutline, TurnGlow } from '../../../shared/table3d.js';
 import { tween, updateTweens, ease, lerp } from '../../../shared/anim.js';
 import { createCardMesh, setCardFace, setAnisotropy, setCardOutlines, CARD_W, CARD_H, CARD_T } from './cards.js';
 
@@ -21,6 +21,8 @@ export class SeaStage {
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     this.frameCallbacks = new Set();
+    // 공용 차례 빛: 열쇠를 가진(차례인) 사람의 카드 줄을 감쌈
+    this.turnGlow = new TurnGlow(this.scene, { pad: 0.14 });
     this.rows = []; // 자리별 카드 메시 배열
     this.revealedMeshes = [];
     this.showcaseMeshes = [];
@@ -357,6 +359,12 @@ export class SeaStage {
     this.revealedMeshes = [];
   }
 
+  /** 지금 차례 빛(공용): 그 자리 카드 줄. 내 차례면 노란빛 (null/-1이면 끔) */
+  setTurn(i, mine = false) {
+    if (i == null || i < 0) return this.turnGlow.set(null);
+    this.turnGlow.set(() => this.rows[i], { mine, yaw: this.seatAngle(i) });
+  }
+
   // ---------- 열쇠 ----------
   keyPos(i) {
     const p = this.seatPos(i, i === this.viewSeat ? SEAT_R - 1.1 : SEAT_R - 1.2, 0.9);
@@ -588,6 +596,7 @@ export class SeaStage {
     }
 
     for (const fn of this.frameCallbacks) fn(dt);
+    this.turnGlow.update(dt);
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }

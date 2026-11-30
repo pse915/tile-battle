@@ -208,6 +208,14 @@ export class GardenStage {
     });
   }
 
+  /** 지금 차례 빛(공용): 내 차례면 내 받침대를 노란빛, 남의 차례면 그 사람 받침대·뒷면 타일을 흰빛 (-1이면 끔) */
+  setTurn(seat) {
+    const r = this.racks[seat];
+    if (seat < 0 || !r) return this.s.turnGlow.set(null);
+    if (r.mine) this.s.turnGlow.set(() => (this.myRack && this.myRack.visible ? this.myRack.children : null), { mine: true });
+    else this.s.turnGlow.set(() => r.group.children, { mine: false });
+  }
+
   /** 받침대 앞쪽 (이름표·날아가는 타일 출발점) */
   seatAnchor(seat, up = 1.1) {
     const r = this.racks[seat];

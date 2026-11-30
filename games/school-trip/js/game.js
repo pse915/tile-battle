@@ -272,12 +272,15 @@ export class SchoolGame {
   renderChips(st) {
     const s = this.state;
     if (!st) return;
+    // 공용 차례 빛: 내가 둘 차례(한 화면 모드는 사람 차례)면 노란빛
+    const mineSeat = (k) => (this.mode === 'hotseat' ? !s.players[k].bot : k === s.mySeat);
     $('#st-chips').innerHTML = st.players
       .map((p, k) => {
         const P = s.players[k];
         const me = this.mode !== 'hotseat' && k === s.mySeat;
         const tags = [p.jail > 0 ? '🛏️' : '', p.elev ? '🛗' : '', p.pass ? '🎫' : ''].join('');
-        return `<div class="st-chip${st.turn === k && st.phase !== 'over' ? ' turn' : ''}${p.out ? ' out' : ''}">
+        const turn = st.turn === k && st.phase !== 'over';
+        return `<div class="st-chip${turn ? ` turn is-turn${mineSeat(k) ? ' is-mine' : ''}` : ''}${p.out ? ' out' : ''}">
           <span class="dot" style="background:${PAWN_CSS[k]}"></span>
           <span class="nm">${P.emoji} ${esc(P.name)}${me ? ' (나)' : ''}${tags ? ' ' + tags : ''}</span>
           <b>${p.out ? '파산' : won(p.cash)}</b></div>`;

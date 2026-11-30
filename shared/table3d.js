@@ -7,6 +7,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { TurnGlow } from './turn-glow3d.js';
+export { TurnGlow };
 
 export { THREE };
 
@@ -139,6 +141,8 @@ export class TableStage {
     this.onHover = null;
     this.hovered = null;
     this.buildWorld();
+    // 지금 차례 빛 판(공용): 게임은 차례 바뀔 때 this.turnGlow.set(패들, { mine }) 만 부르면 됨
+    this.turnGlow = new TurnGlow(this.scene);
     this.bindPointer();
     window.addEventListener('resize', () => this.resize());
   }
@@ -333,6 +337,7 @@ export class TableStage {
     const dt = Math.min(this.clock.getDelta(), 0.1);
     updateTweens(dt);
     for (const f of this.frame) f(dt);
+    this.turnGlow.update(dt);
     const cam = this.camera;
     if (this.titleMode) {
       this.titleT += dt * 0.12;

@@ -254,7 +254,7 @@ export class DeepSeaGame {
     const ds = s.ds;
     s.players.forEach((p, i) => {
       if (this.stage.rows[i] && this.stage.rows[i].length !== p.count) this.stage.setRowCount(i, p.count);
-      updateLabel(i, { count: p.count, key: ds.keyHolder === i && s.status === 'playing', claim: ds.claims[i], away: p.away, role: p.role, target: this.susTarget === i });
+      updateLabel(i, { count: p.count, key: ds.keyHolder === i && s.status === 'playing', mine: i === this.mySeat, claim: ds.claims[i], away: p.away, role: p.role, target: this.susTarget === i });
     });
     $('#hud-round').textContent = `라운드 ${ds.round} / ${ds.maxRounds} · 보물 ${ds.found}/${ds.totalTreasure} · 이번 라운드 ${ds.flipsThisRound}/${ds.flipsPerRound}장`;
     if (!$('#hud-table').innerHTML) $('#hud-table').innerHTML = `🔑 <b>${this.name(ds.keyHolder)}</b>님이 열쇠를 가졌어요`;
@@ -270,6 +270,7 @@ export class DeepSeaGame {
     $('#btn-flip').hidden = !(myTurn && this.stage.selected);
     if (!myTurn && this.stage.selected) this.stage.select(null);
     this.stage.setKey(s.status === 'playing' ? ds.keyHolder : null, !this.keyPlaced);
+    this.stage.setTurn(s.status === 'playing' ? ds.keyHolder : -1, ds.keyHolder === this.mySeat);
     this.keyPlaced = true;
   }
 

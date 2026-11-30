@@ -1,0 +1,33 @@
+/* 지금 차례 표시 — 모든 턴제 게임 공용 (ui-core.js의 markTurn()이 붙임)
+   .is-turn          남의 차례: 은은한 흰빛
+   .is-turn.is-mine  내 차례: 분명한 노란빛
+   크기는 바꾸지 않고 테두리 빛과 밝기만 1.2초 주기로 숨쉬듯 바뀜.
+   움직임 줄이기 설정이면 깜빡이지 않고 고정 테두리만. */
+.is-turn.is-turn {
+  --turn-glow: rgba(255, 255, 255, 0.85);
+  --turn-soft: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 0 3px var(--turn-glow), 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.is-turn.is-mine {
+  --turn-glow: rgba(255, 216, 77, 0.95);
+  --turn-soft: rgba(255, 216, 77, 0.45);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .is-turn { animation: turn-pulse 1.2s ease-in-out infinite; }
+}
+@keyframes turn-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px var(--turn-soft), 0 0 6px 0 var(--turn-soft), 0 4px 12px rgba(0, 0, 0, 0.35);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 0 0 3px var(--turn-glow), 0 0 18px 4px var(--turn-glow), 0 4px 12px rgba(0, 0, 0, 0.35);
+    filter: brightness(1.12);
+  }
+}
+/* 움직임 줄이기: 게임마다 있던 예전 차례 그림자 대신 같은 고정 테두리로 통일 */
+@media (prefers-reduced-motion: reduce) {
+  .is-turn.is-turn { box-shadow: 0 0 0 3px var(--turn-glow), 0 4px 12px rgba(0, 0, 0, 0.35) !important; filter: none !important; }
+}
+/* 손패 줄(가로로 긴 칸)에 붙을 때: 모서리를 둥글게, 안쪽도 아주 옅게 물들여 패가 빛나 보이게 */
+.k-hand.is-turn, .is-turn.turn-hand { border-radius: 16px; background-color: rgba(255, 216, 77, 0.08); }

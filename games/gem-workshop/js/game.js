@@ -1,5 +1,5 @@
 // 보석 공방 — 서버 상태(온라인·봇 연습·한 기기)를 받아 3D 보석 더미와 카드 시장·내 공방을 그리고, 동작을 보냄
-import { $, esc, banner, toast, modal, confetti } from '../../../shared/ui-core.js';
+import { $, esc, banner, toast, modal, confetti, markTurn } from '../../../shared/ui-core.js';
 import { COLORS, ALL, GEM_NAME, GOAL, HAND_MAX, RESERVE_MAX, cardOf, patronOf, PATRON_NAME, PATRON_EMOJI, payment, sumGems } from './rules.js';
 import { GEM_CSS } from './scene.js';
 
@@ -345,7 +345,7 @@ export class GWGame {
       return `<span class="gw-cell g-${c}">${b == null ? '<i class="gw-cell-card none"></i>' : `<i class="gw-cell-card${b ? '' : ' empty'}">${b || ''}</i>`}<i class="gw-cell-gem${n ? '' : ' empty'}">${n || ''}</i></span>`;
     }).join('');
     const turn = g.turn === i && g.phase !== 'over';
-    return `<div class="gw-seat${turn ? ' turn' : ''}${big ? ' big' : ''}" data-seat="${i}" role="button" tabindex="0" aria-label="${esc(p.name)} ${gp.pts}점 자세히 보기">
+    return `<div class="gw-seat${turn ? ` turn is-turn${i === this.state.mySeat ? ' is-mine' : ''}` : ''}${big ? ' big' : ''}" data-seat="${i}" role="button" tabindex="0" aria-label="${esc(p.name)} ${gp.pts}점 자세히 보기">
       <div class="gw-seat-name"><span>${p.emoji} ${esc(p.name)}${p.away ? ' 💤' : ''}</span><b class="gw-star">${gp.pts}</b></div>
       <div class="gw-cells">${cells}</div>
       <div class="gw-seat-sub">🔖${gp.reserved.length}${gp.patrons.length ? ' · ' + gp.patrons.map((x) => PATRON_EMOJI[x]).join('') : ''}</div>
@@ -412,6 +412,7 @@ export class GWGame {
     this.returns.forEach((c) => left[c]--);
     const p = s.players[s.mySeat];
     box.classList.toggle('turn', g.turn === s.mySeat && g.phase !== 'over');
+    markTurn(box, g.turn === s.mySeat && g.phase !== 'over' && !this.covered, true);
     $('#gw-me-head').innerHTML = `<span>${p.emoji} ${esc(p.name)}</span><b class="gw-star">${gp.pts}</b>${gp.patrons.length ? `<span class="pat">${gp.patrons.map((x) => PATRON_EMOJI[x]).join('')}</span>` : ''}`;
     $('#gw-me-gems').innerHTML = ALL.map((c) => {
       const b = COLORS.includes(c) ? gp.bonus[c] || 0 : 0;

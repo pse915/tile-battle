@@ -1,4 +1,5 @@
 /* 학교 게임 모음 공용 스타일 — OMR 답안지 + 칠판 (games/tile-battle/style.css에서 공용 부분을 뽑음) */
+@import url("./turn.css");
 :root {
   --ink: #1d2b4f;          /* 남색 사인펜 */
   --ink-soft: #4a5679;
