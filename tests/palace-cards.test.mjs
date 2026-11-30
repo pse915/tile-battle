@@ -17,7 +17,7 @@ const s = srv.must('start', { code: a.code, pid: a.me });
 assert.equal(s.status, 'playing');
 const v = s.pc;
 assert.equal(v.round, 1);
-assert.equal(v.counts.reduce((x, y) => x + y, 0), 61);
+assert.equal(v.counts.reduce((x, y) => x + y, 0), 80);
 assert.equal(v.hand.length, v.counts[s.mySeat]);
 assert.ok(!('hands' in v), '남의 손패는 안 내려옴');
 const raw = srv.raw(a.code).pc;
@@ -36,17 +36,18 @@ let st = srv.must('poll', { code: a.code, pid: a.me, since: -1 });
 let swapChecked = false;
 for (let i = 0; i < 3000 && st.status !== 'finished'; i++) {
   const r = srv.raw(a.code).pc;
-  const who = r.phase === 'play' || r.phase === 'swap' ? r.turn : -1;
+  const who = r.phase === 'play' || r.phase === 'swap' || r.phase === 'revolt' ? r.turn : -1;
   if (r.phase === 'swap' && !swapChecked) {
     // 바꾼 카드는 주고받은 두 사람만 봄
     const others = [0, 1, 2, 3].filter((x) => x !== r.swap.from && x !== r.swap.to);
     for (const o of others.filter((x) => x < 2)) assert.equal(srv.must('poll', { code: a.code, pid: pids[o], since: -1 }).pc.swap.give, null);
-    for (const o of [r.swap.from, r.swap.to].filter((x) => x < 2)) assert.equal(srv.must('poll', { code: a.code, pid: pids[o], since: -1 }).pc.swap.give.length, 2);
+    for (const o of [r.swap.from, r.swap.to].filter((x) => x < 2)) assert.equal(srv.must('poll', { code: a.code, pid: pids[o], since: -1 }).pc.swap.give.length, r.swap.count);
     swapChecked = true;
   }
   if (who === 0 || who === 1) {
     const pid = pids[who];
-    if (r.phase === 'swap') srv.must('swapBack', { code: a.code, pid, cards: r.hands[who].slice(-2) });
+    if (r.phase === 'revolt') srv.must('revolt', { code: a.code, pid, yes: false });
+    else if (r.phase === 'swap') srv.must('swapBack', { code: a.code, pid, cards: r.hands[who].slice(-r.swap.count) });
     else if (r.top) srv.must('pass', { code: a.code, pid });
     else srv.must('play', { code: a.code, pid, cards: [r.hands[who][r.hands[who].length - 1]] });
   } else srv.advance(4000);

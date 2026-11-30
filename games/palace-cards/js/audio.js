@@ -1,4 +1,4 @@
-// 궁궐 카드 게임 소리: 카드 '탁', 넘김 '스윽', 혁명 징, 판 끝 범종, 바꾸기 '휘익'
+// 궁궐 카드 게임 소리: 카드 '탁', 넘김 '스윽', 반정 징, 판 끝 범종, 바꾸기 '휘익'
 // 배경음: 가야금 뜯는 느낌의 5음계 가락 (직접 만든 가락)
 import { AudioCore } from '../../../shared/audio-core.js';
 
@@ -31,7 +31,7 @@ class PCAudio extends AudioCore {
     [1, 2.0, 2.76, 4.07, 5.4].forEach((k, i) => this.tone({ freq: base * k, dur: 2.6 - i * 0.35, gain: 0.12 / (i + 1), type: 'sine', attack: 0.004 }));
     this.noiseHit({ dur: 0.08, gain: 0.15, freq: 600, q: 1 });
   }
-  /** 혁명: 징 (낮게 떨리며 커짐) */
+  /** 반정: 징 (낮게 떨리며 커짐) */
   revo() {
     this.tone({ freq: 98, to: 92, dur: 1.8, gain: 0.22, type: 'sine', attack: 0.06 });
     this.tone({ freq: 196, to: 186, dur: 1.4, gain: 0.08, type: 'triangle', attack: 0.08 });

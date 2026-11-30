@@ -5,7 +5,7 @@
 import { TableStage, THREE, canvasTexture } from '../../../shared/table3d.js';
 import { tween, ease, wait, lerp } from '../../../shared/anim.js';
 import { buildAtlas, cellUV, BACK, TINT } from './cards.js';
-import { JOKER, power, titlesFor } from './rules.js';
+import { JOKER, LOW, power, titlesFor } from './rules.js';
 
 const CARD_W = 1;
 const CARD_H = 1.5;
@@ -105,7 +105,7 @@ function drawMaru(ctx, w, h) {
     ctx.fillRect(seam, i * ph, 3, ph);
   }
 }
-/** 먹물 번짐 텍스처 (판 끝·혁명) */
+/** 먹물 번짐 텍스처 (판 끝·반정) */
 function drawInk(ctx, w, h) {
   ctx.clearRect(0, 0, w, h);
   const cx = w / 2;
@@ -238,7 +238,7 @@ export class PCStage {
       tassel.position.set(sx * 5.75, -0.1, sz * 4.25);
       scene.add(tassel);
     });
-    // 더미 받침 빛 (혁명이면 붉게)
+    // 더미 받침 빛 (반정 때 잠깐 붉게)
     this.pileGlow = new THREE.Mesh(new THREE.CircleGeometry(1.6, 48), new THREE.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0.12, depthWrite: false }));
     this.pileGlow.rotation.x = -Math.PI / 2;
     this.pileGlow.position.y = 0.004;
@@ -520,7 +520,7 @@ export class PCStage {
     await tween({ duration: 0.3, update: (t) => (sp.position.y = y0 - Math.sin(t * Math.PI) * 0.15) });
   }
 
-  /** 먹물 번짐 (혁명·판 끝) */
+  /** 먹물 번짐 (반정·판 끝) */
   async animInk(size = 9, hold = 0.6) {
     const m = this.ink;
     m.visible = true;
@@ -543,6 +543,14 @@ export class PCStage {
     this.pileGlow.material.color.set(on ? 0xff4a3a : 0xffe6a0);
     this.s.shake = 0.6;
     await this.animInk(6, 0.3);
+  }
+
+  /** 반정: 먹물이 크게 번지고 판이 흔들리며 더미 받침이 잠깐 붉게 */
+  async animBanjeong() {
+    this.pileGlow.material.color.set(0xff4a3a);
+    this.s.shake = 0.8;
+    await this.animInk(9, 0.45);
+    this.pileGlow.material.color.set(0xffe6a0);
   }
 
   /** 카드 바꾸기: 뒷면 카드가 from → to 로 날아감 */
@@ -577,7 +585,7 @@ export class PCStage {
     const rev = this.revo;
     const cnt = {};
     hand.forEach((c) => (cnt[c] = (cnt[c] || 0) + 1));
-    const key = (c) => (this.sortMode === 'group' ? -(c === JOKER ? 9 : cnt[c]) * 100 : 0) + (11 - power(c, rev)) * 2 + (c === JOKER ? -1 : 0);
+    const key = (c) => (this.sortMode === 'group' ? -(c === JOKER ? 9 : cnt[c]) * 100 : 0) + (LOW + 1 - power(c, rev)) * 2 + (c === JOKER ? -1 : 0);
     return hand.slice().sort((a, b) => key(a) - key(b) || a - b);
   }
   /** 손패를 새 목록으로 (같은 카드는 메시를 다시 씀) */
