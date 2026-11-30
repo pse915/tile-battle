@@ -25,6 +25,7 @@ const LIBS = [
   { file: 'games/school-trip/js/rules.js', ns: 'STRules' },
   { file: 'games/one-card/js/rules.js', ns: 'OCRules' },
   { file: 'games/gem-workshop/js/rules.js', ns: 'GWRules' },
+  { file: 'games/scale-thirteen/js/rules.js', ns: 'SCRules' },
 ];
 const MODULES = [
   'server/games/tile-battle.js',
@@ -37,6 +38,7 @@ const MODULES = [
   'server/games/school-trip.js',
   'server/games/one-card.js',
   'server/games/gem-workshop.js',
+  'server/games/scale-thirteen.js',
   'server/games/spark-arena.js',
 ];
 
