@@ -66,7 +66,8 @@ body.pc-on .hud-table { color: var(--pc-ink); background: rgba(246, 236, 214, 0.
   .pc-actions .btn { flex: 1; min-height: 50px; }
   .pc-actions .pc-sort { flex: 0.8; }
   .pc-actions .pc-play { flex: 1.4; }
-  .pc-scores { font-size: 0.74rem; min-width: 104px; }
+  .pc-scores { font-size: 0.72rem; min-width: 100px; top: calc(60px + var(--safe-t)); }
+  body.pc-on .hud-table { font-size: 0.78rem; max-width: calc(100vw - 150px); }
 }
 @media (max-height: 420px) {
   .pc-actions { width: 118px; gap: 6px; }

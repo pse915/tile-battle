@@ -174,9 +174,9 @@ export class PCStage {
       tableW: 11,
       tableD: 8,
       drawFelt: drawSilk,
-      fitWidth: 9.2,
+      fitWidth: 7.8,
       // 위에서 약 61° (tan⁻¹(10.8/6.0))
-      camera: { land: [0, 10.8, 6.0], target: [0, 0, 0.55], port: [0, 10.4, 5.8], portTarget: [0, 0, 0.2] },
+      camera: { land: [0, 10.8, 6.0], target: [0, 0, 0.55], port: [0, 9.4, 5.2], portTarget: [0, 0, 1.5] },
     });
     this.s = this.stage;
     this.s.scene.fog = new THREE.Fog(0x2a1c12, 22, 48);
@@ -297,8 +297,9 @@ export class PCStage {
     const m = this.n - 1;
     const ang = Math.PI + 0.3 - ((k - 1) / Math.max(1, m - 1)) * (Math.PI + 0.6);
     const port = this.s.portrait;
-    const rx = port ? 3.2 : 4.4;
-    const rz = port ? 3.0 : 2.9;
+    const rx = port ? 2.55 : 4.4;
+    const wide = this.s.camera.aspect > 1.8; // 납작한 가로 폰: 위쪽 자리를 HUD 아래로
+    const rz = port ? 2.7 : wide ? 2.45 : 2.9;
     return new THREE.Vector3(Math.cos(m === 1 ? Math.PI / 2 : ang) * rx, 0, -Math.sin(m === 1 ? Math.PI / 2 : ang) * rz - 0.2 + (port ? -0.4 : 0));
   }
   get mySeatPos() {
@@ -338,7 +339,16 @@ export class PCStage {
       s.group.position.copy(p);
       s.group.rotation.y = Math.atan2(-p.x, -p.z) + Math.PI; // 부채가 가운데를 보게
       s.plate.sprite.position.set(0, 0.9, -0.35);
-      s.plate.sprite.scale.set(this.s.portrait ? 2.5 : 2.3, this.s.portrait ? 0.73 : 0.67, 1);
+      // 좁은 세로 화면: 위쪽 자리 이름패가 겹치지 않게 앞뒤로 엇갈림
+      if (this.s.portrait && Math.abs(p.x) < 2 && this.n >= 5) {
+        const k = (i - this.me + this.n) % this.n;
+        const wpos = new THREE.Vector3(p.x, 0.9, p.z + (k % 2 ? -0.55 : 0.5));
+        s.group.updateMatrixWorld(true);
+        s.plate.sprite.position.copy(s.group.worldToLocal(wpos));
+      }
+      const k = (this.s.container.clientHeight || innerHeight) < 500 ? 1.35 : 1; // 낮은 화면은 이름패를 크게
+      const pk = this.s.portrait ? 1.3 : k;
+      s.plate.sprite.scale.set(2.3 * pk, 0.67 * pk, 1);
     }
     this.myPlate.sprite.visible = false; // 내 점수는 HUD 점수판에
     this.layoutHand(false);
@@ -626,14 +636,15 @@ export class PCStage {
     const port = this.s.portrait;
     const rows = port && n > 8 ? 2 : 1;
     const per = Math.ceil(n / rows);
-    const cw = Math.min(w * (port ? 0.21 : 0.085), h * (port ? 0.13 : 0.15));
+    const cw = Math.min(w * (port ? 0.18 : 0.085), h * (port ? 0.12 : 0.15));
     const ch = cw * 1.5;
     // 가로 화면: 오른쪽 버튼 자리를 비움
     const reserve = port ? 0 : Math.min(0.2, 150 / this.s.container.clientWidth) * w;
     const usable = w * 0.94 - reserve - cw;
     const cx = -reserve / 2;
     const step = per > 1 ? Math.min(cw * 0.78, usable / (per - 1)) : 0;
-    this.anchorNdcY = port ? -0.74 + (rows === 2 ? 0.02 : 0) : -0.7;
+    // 세로: 아래 버튼 줄(약 8%) 위로 두 줄 손패
+    this.anchorNdcY = port ? (rows === 2 ? -0.6 : -0.7) : -0.7;
     return this.hand.map((_, i) => {
       const row = rows === 2 ? (i < per ? 0 : 1) : 0;
       const col = row ? i - per : i;
