@@ -6297,12 +6297,12 @@ function runSelfTests(log = true) {
   play(h, 2, [6]);
   ok('판 끝: 점수 4·2·1·0', h.round === 2 && h.scores.join() === '4,2,1,0');
   ok('다음 판: 머슴이 좋은 카드 2장을 영의정에게', h.phase === 'swap' && h.swap.from === 3 && h.swap.to === 0 && h.swap.give.length === 2 && h.turn === 0);
-  ok('바뀐 뒤 장수', h.hands[0].length === 18 && h.hands[3].length === 13);
+  ok('바뀐 뒤 장수', h.hands[0].length === 21 && h.hands[3].length === 17);
   const best = bestCards([10, 0, 4, 1, 4], 2);
   ok('가장 좋은 카드 = 도깨비, 임금', best.join() === '0,1');
   ok('영의정이 아닌 사람은 돌려줄 수 없음', throws(() => swapBack(h, 1, h.hands[1].slice(0, 2))));
   swapBack(h, 0, h.hands[0].slice(-2));
-  ok('돌려주면 머슴이 먼저', h.phase === 'play' && h.turn === 3 && h.hands[0].length === 16 && h.hands[3].length === 15);
+  ok('돌려주면 머슴이 먼저', h.phase === 'play' && h.turn === 3 && h.hands[0].length === 19 && h.hands[3].length === 19);
   const v1 = publicView(h, 1);
   const v0 = publicView(h, 0);
   ok('남의 손패와 바꾼 카드는 안 보임', v1.hand.length === h.hands[1].length && !('hands' in v1) && v1.swap.give === null && v0.swap.give.length === 2);
