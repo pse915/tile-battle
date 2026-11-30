@@ -1,6 +1,6 @@
 // 궁궐 카드 게임 — 서버 상태(봇 연습·온라인)를 받아 3D 장면을 움직이고, 화면 가장자리 버튼(내기·넘기기·정렬)과 점수만 HTML로
 import { $, esc, banner, toast, modal, confetti } from '../../../shared/ui-core.js';
-import { whyNot, titlesFor, RANK_NAME, SWAP_COUNT, JOKER } from './rules.js';
+import { whyNot, titlesFor, RANK_NAME, JOKER } from './rules.js';
 
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sleep = (ms) => new Promise((r) => setTimeout(r, reduceMotion() ? Math.min(ms, 200) : ms));
@@ -74,11 +74,11 @@ export class PCGame {
   }
   get myTurn() {
     const v = this.v;
-    return !!(v && this.state.status === 'playing' && this.me >= 0 && v.turn === this.me && (v.phase === 'play' || v.phase === 'swap') && !this.busy && !this.pending);
+    return !!(v && this.state.status === 'playing' && this.me >= 0 && v.turn === this.me && (v.phase === 'play' || v.phase === 'swap' || v.phase === 'revolt') && !this.busy && !this.pending);
   }
   turnIsMe(s) {
     const v = s?.pc;
-    return !!(v && s.status === 'playing' && s.mySeat >= 0 && v.turn === s.mySeat && (v.phase === 'play' || v.phase === 'swap'));
+    return !!(v && s.status === 'playing' && s.mySeat >= 0 && v.turn === s.mySeat && (v.phase === 'play' || v.phase === 'swap' || v.phase === 'revolt'));
   }
   get swapping() {
     const v = this.v;
@@ -95,7 +95,7 @@ export class PCGame {
     this.audio.pick();
     if (this.swapping) {
       if (view.selected.has(i)) return view.toggle(i);
-      if (view.selected.size >= SWAP_COUNT) view.selected.delete(view.selectedIdx()[0]);
+      if (view.selected.size >= this.v.swap.count) view.selected.delete(view.selectedIdx()[0]);
       return view.toggle(i);
     }
     if (view.selected.has(i) && !forDrag) return view.toggle(i);
@@ -121,9 +121,11 @@ export class PCGame {
   async submit() {
     const v = this.v;
     if (!this.myTurn) return;
+    if (this.revolting) return this.revolt(true);
     const cards = this.view.selectedRanks();
     if (this.swapping) {
-      if (cards.length !== SWAP_COUNT) return this.reject(`돌려줄 카드 ${SWAP_COUNT}장을 골라 주세요.`);
+      const need = this.v.swap.count;
+      if (cards.length !== need) return this.reject(`돌려줄 카드 ${need}장을 골라 주세요.`);
       this.pending = { swap: true };
       this.renderButtons();
       this.audio.place();
@@ -138,7 +140,19 @@ export class PCGame {
     await this.send('play', { cards });
     void v;
   }
+  get revolting() {
+    const v = this.v;
+    return !!(v && v.phase === 'revolt' && v.revolt && v.revolt.seat === this.me);
+  }
+  /** 혁명 선언(yes) / 그냥 하기(no) */
+  async revolt(yes) {
+    if (!this.myTurn || !this.revolting) return;
+    this.pending = { revolt: true };
+    this.renderButtons();
+    await this.send('revolt', { yes });
+  }
   async passTurn() {
+    if (this.revolting) return this.revolt(false);
     if (!this.myTurn || !this.v.top || this.swapping) return;
     this.pending = { pass: true };
     this.view.setSelection([]);
@@ -232,6 +246,17 @@ export class PCGame {
         break;
       case 'lead':
         break;
+      case 'revoltAsk':
+        if (e.seat === me) toast('👹👹 도깨비 2장을 가졌어요! 혁명을 선언하면 이번 판 카드 바치기가 없어요.', 3600);
+        else $('#hud-table').textContent = `${this.pname(e.seat)}이(가) 혁명을 고르는 중…`;
+        break;
+      case 'revolt':
+        if (e.yes) {
+          this.audio.revo();
+          banner(`👹👹 혁명! ${e.seat === me ? '내가' : this.pname(e.seat) + '이(가)'} 도깨비 2장으로 카드 바치기를 없앴어요`);
+          await view.animBanjeong();
+        } else $('#hud-table').textContent = `${this.pname(e.seat)}이(가) 혁명 없이 진행해요`;
+        break;
       case 'banjeong': {
         // 반정: 머슴이 도깨비 2장 → 모든 신분이 뒤집힘, 이번 판 카드 바꾸기 없음
         const titles = titlesFor(s.pc.n);
@@ -244,18 +269,21 @@ export class PCGame {
       }
       case 'tribute': {
         const titles = titlesFor(s.pc.n);
-        $('#hud-table').textContent = `카드 바꾸기: ${titles[s.pc.n - 1]} ${this.pname(e.from)} → ${titles[0]} ${this.pname(e.to)} 좋은 카드 ${e.count}장`;
+        $('#hud-table').textContent = `카드 바치기: ${titles[s.pc.places[e.from]] || ''} ${this.pname(e.from)} → ${titles[s.pc.places[e.to]] || ''} ${this.pname(e.to)} 좋은 카드 ${e.count}장`;
         this.audio.swap();
         await view.animSwap(e.from, e.to, e.count);
         const sw = s.pc.swap;
-        if (me === e.to && sw?.give) toast(`머슴에게서 ${sw.give.map((c) => RANK_NAME[c]).join('·')} 받았어요. 돌려줄 카드 ${SWAP_COUNT}장을 골라요.`, 3200);
-        if (me === e.from && sw?.give) toast(`영의정에게 ${sw.give.map((c) => RANK_NAME[c]).join('·')}을(를) 바쳤어요.`, 2600);
+        const mine = (s.pc.swaps || []).find((x) => x.from === e.from);
+        if (me === e.to) toast(`${titles[s.pc.places[e.from]] || ''}에게서 좋은 카드 ${e.count}장을 받았어요. 같은 장수를 골라 돌려줘요.`, 3200);
+        if (me === e.from) toast(`${titles[s.pc.places[e.to]] || ''}에게 가장 좋은 카드 ${e.count}장을 바쳤어요.`, 2600);
+        void sw;
+        void mine;
         break;
       }
       case 'swapBack':
         this.audio.swap();
         await view.animSwap(e.from, e.to, e.count);
-        if (me === e.to && s.pc.swap?.back) toast(`영의정이 ${s.pc.swap.back.map((c) => RANK_NAME[c]).join('·')}을(를) 돌려줬어요.`, 2400);
+        if (me === e.to) toast(`${this.pname(e.from)}이(가) 카드 ${e.count}장을 돌려줬어요.`, 2400);
         break;
       case 'play': {
         this.trickLen++;
@@ -334,7 +362,8 @@ export class PCGame {
     // 안내
     let msg = '';
     if (v.phase === 'over') msg = '게임 끝!';
-    else if (v.phase === 'swap') msg = v.swap.to === me ? `머슴에게 돌려줄 카드 ${SWAP_COUNT}장을 골라 '돌려주기'` : `영의정 ${this.pname(v.swap.to)}이(가) 돌려줄 카드를 고르는 중…`;
+    else if (v.phase === 'revolt') msg = v.revolt.seat === me ? "도깨비 2장! '혁명 선언'하면 이번 판 바치기 없음, '그냥 하기'면 바치기 진행" : `${this.pname(v.revolt.seat)}이(가) 혁명을 고르는 중…`;
+    else if (v.phase === 'swap') msg = v.swap.to === me ? `${this.pname(v.swap.from)}에게 돌려줄 카드 ${v.swap.count}장을 골라 '돌려주기'` : `${this.pname(v.swap.to)}이(가) 돌려줄 카드를 고르는 중…`;
     else if (v.turn === me) msg = v.top ? `${v.top.cards.length}장, ${v.revo ? '더 큰 숫자' : '더 작은 숫자(높은 단계)'}로 내거나 넘겨요` : '새로 시작! 같은 단계 카드를 원하는 만큼 내요';
     else msg = `${this.pname(v.turn)} 차례`;
     $('#hud-table').textContent = msg;
@@ -348,12 +377,26 @@ export class PCGame {
     if (!play || !v) return;
     const can = this.myTurn;
     const swap = this.swapping;
+    const pass = $('#pc-pass');
+    if (this.revolting) {
+      // 혁명 고르기: 내기 = 혁명 선언, 넘기기 = 그냥 하기
+      this.view.handEnabled = false;
+      play.textContent = '👹 혁명 선언';
+      play.disabled = !can;
+      play.classList.toggle('ready', can);
+      pass.textContent = '그냥 하기';
+      pass.disabled = !can;
+      $('#pc-actions').hidden = this.me < 0;
+      return;
+    }
+    pass.textContent = '넘기기';
     this.view.handEnabled = can;
     const sel = this.view.selectedRanks();
-    play.textContent = swap ? `돌려주기 (${sel.length}/${SWAP_COUNT})` : sel.length ? `내기 ${sel.length}장` : '내기';
+    const need = swap ? v.swap.count : 0;
+    play.textContent = swap ? `돌려주기 (${sel.length}/${need})` : sel.length ? `내기 ${sel.length}장` : '내기';
     play.disabled = !can || !sel.length;
-    play.classList.toggle('ready', can && sel.length > 0 && (swap ? sel.length === SWAP_COUNT : !whyNot(this.fakeG(), this.me, sel)));
-    $('#pc-pass').disabled = !can || swap || !v.top;
+    play.classList.toggle('ready', can && sel.length > 0 && (swap ? sel.length === need : !whyNot(this.fakeG(), this.me, sel)));
+    pass.disabled = !can || swap || !v.top;
     $('#pc-actions').hidden = this.me < 0;
   }
 

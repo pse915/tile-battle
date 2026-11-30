@@ -8,7 +8,7 @@ import { PCStage } from './scene.js';
 import { PCGame } from './game.js';
 import { audio } from './audio.js';
 import { startTutorial } from './tutorial.js';
-import { runSelfTests, RANKS, RANK_NAME, COUNTS, ROUNDS, SWAP_COUNT, titlesFor } from './rules.js';
+import { runSelfTests, RANKS, RANK_NAME, COUNTS, ROUNDS, SWAP_COUNT, SWAP_COUNT2, titlesFor } from './rules.js';
 import { cardImg, BORDER_NAME, loadSheet } from './cards.js';
 
 const img = (r, w = 56) => `<img class="pc-mini" src="${cardImg(r, 110)}" width="${w}" alt="${RANK_NAME[r]}">`;
@@ -27,11 +27,12 @@ const rulesHtml = () => `
     <li>모두 넘기면 마지막에 낸 사람이 더미를 치우고 새로 시작해요.</li>
     <li>도깨비만 내면 <b>나무꾼보다도 낮은 가장 낮은 단계</b>예요.</li>
   </ol>
-  <h3>👹👹 반정</h3><p>2판부터, 카드를 나눠 받았을 때 <b>머슴</b>(가장 낮은 자리)이 <b>도깨비 2장</b>을 모두 가지고 있으면 반정이 일어나요. <b>모든 신분이 뒤집혀</b> 머슴이 영의정, 영의정이 머슴이 되고, 그 판은 <b>카드 바꾸기를 하지 않아요</b>. 새 머슴이 먼저 내요.</p>
+  <h3>👹👹 반정</h3><p>2판부터, 카드를 나눠 받았을 때 <b>머슴</b>(가장 낮은 자리)이 <b>도깨비 2장</b>을 모두 가지고 있으면 반정이 일어나요. <b>모든 신분이 뒤집혀</b> 머슴이 영의정, 영의정이 머슴이 되고, 그 판은 <b>카드 바치기를 하지 않아요</b>. 새 머슴이 먼저 내요.</p>
   <h3>자리와 점수</h3>
   <p>먼저 턴 순서대로 <b>${titlesFor(6).join(' → ')}</b> (사람 수에 따라 가운데 자리가 줄어요). 1등 = 사람 수만큼, 2등부터 한 칸씩 적게, 꼴찌 0점.</p>
-  <h3>카드 바꾸기 (2판부터)</h3>
-  <p>머슴은 가장 좋은 카드 <b>${SWAP_COUNT}장</b>을 영의정에게 바치고, 영의정은 아무 카드 ${SWAP_COUNT}장을 골라 돌려줘요. 그리고 <b>머슴이 먼저</b> 내요.</p>
+  <h3>카드 바치기 (2판부터)</h3>
+  <p>머슴은 가장 좋은 카드 <b>${SWAP_COUNT}장</b>을 영의정에게, 뒤에서 둘째 자리는 가장 좋은 카드 <b>${SWAP_COUNT2}장</b>을 둘째 자리(좌의정)에게 바쳐요. 받은 사람은 아무 카드를 같은 장수만큼 골라 돌려줘요. 그리고 <b>머슴이 먼저</b> 내요.</p>
+  <h3>👹👹 혁명</h3><p>2판부터, 머슴이 아닌 사람이 <b>도깨비 2장</b>을 모두 받으면 <b>혁명을 선언할지</b> 고를 수 있어요. 선언하면 그 판은 <b>카드 바치기를 하지 않아요</b> (신분은 그대로). 선언하지 않으면 바치기를 그대로 해요.</p>
   <h3>조작</h3>
   <ul>
     <li>손패를 톡 쳐서 고르면 살짝 떠올라요. <b>내기</b>를 누르거나 카드를 <b>가운데로 끌어 올려</b> 놓아요.</li>
