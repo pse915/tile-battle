@@ -1,6 +1,6 @@
 // 궁궐 카드 게임 — 규칙 엔진 (브라우저·서버·시뮬레이션 공용, DOM 없음)
 // 손패 털기: 같은 단계 카드 몇 장을 내고, 다음 사람은 같은 장수로 더 높은 단계를 내거나 넘김.
-// 카드는 단계 숫자 하나로 나타냄: 1 임금(가장 높음) ~ 10 문지기, 0 = 도깨비(어떤 단계로든 씀)
+// 카드는 단계 숫자 하나로 나타냄: 1 임금(가장 높음) ~ 10 문지기, 0 = 도깨비(섞으면 와일드, 혼자면 문지기보다 낮은 가장 낮은 단계)
 // 덱 구성·직책 이름·혁명 규칙은 이 게임을 위해 새로 짠 것
 
 export const JOKER = 0;
@@ -33,16 +33,19 @@ export function pointsFor(n, place) {
 }
 
 // ---------- 높낮이 ----------
-/** 카드 힘 (클수록 셈). 도깨비 혼자 = 11 */
+// 도깨비만 낸 묶음은 문지기(10)보다도 낮은 '11단계'로 침. 섞어 내면 와일드(나머지 단계).
+const JOKER_ALONE = 11;
+const lvl = (r) => (r === JOKER ? JOKER_ALONE : r);
+/** 카드 힘 (클수록 셈). 도깨비 혼자 = 가장 약함 (혁명 때는 가장 셈) */
 export function power(r, revo) {
-  if (r === JOKER) return 11;
-  return revo ? r : 11 - r;
+  const v = lvl(r);
+  return revo ? v : 11 - v;
 }
-/** a가 b를 이기나 (단계 숫자, 0은 도깨비만 낸 묶음 → 언제나 가장 셈) */
+/** a가 b를 이기나 (단계 숫자, 0은 도깨비만 낸 묶음 = 가장 낮은 단계) */
 export function beats(a, b, revo) {
-  if (b === JOKER) return false;
-  if (a === JOKER) return true;
-  return revo ? a > b : a < b;
+  const x = lvl(a);
+  const y = lvl(b);
+  return revo ? x > y : x < y;
 }
 
 /** 낸 카드 묶음의 단계 (도깨비 섞이면 나머지 단계, 도깨비만이면 0). 잘못된 묶음이면 -1 */
@@ -163,11 +166,12 @@ function startRound(g, evs) {
   }
 }
 
-/** 손패에서 가장 좋은 k장 (도깨비 먼저, 그다음 높은 단계) */
+/** 손패에서 가장 좋은 k장 (와일드로 쓰는 도깨비 먼저, 그다음 높은 단계) */
 export function bestCards(hand, k) {
+  const val = (r) => (r === JOKER ? 99 : power(r, false));
   return hand
     .slice()
-    .sort((a, b) => power(b, false) - power(a, false))
+    .sort((a, b) => val(b) - val(a))
     .slice(0, k);
 }
 
@@ -371,7 +375,7 @@ function unseen(g, seat) {
 function canBeBeaten(g, seat, rank, k, revo) {
   const u = unseen(g, seat);
   for (const r of RANKS) if (beats(r, rank, revo) && u[r] + u[JOKER] >= k && u[r] > 0) return true;
-  if (u[JOKER] >= k && rank !== JOKER) return true;
+  if (u[JOKER] >= k && beats(JOKER, rank, revo)) return true;
   return false;
 }
 
@@ -506,7 +510,7 @@ export function runSelfTests(log = true) {
   ok('묶음 단계: 도깨비 섞기', setRank([3, 0, 3]) === 3 && setRank([0, 0]) === 0 && setRank([3, 4]) === -1);
   ok('높낮이: 평소엔 작은 숫자가 셈', beats(2, 5, false) && !beats(5, 2, false));
   ok('혁명 중엔 큰 숫자가 셈', beats(5, 2, true) && !beats(2, 5, true));
-  ok('도깨비만 낸 묶음은 언제나 셈', beats(0, 1, false) && beats(0, 10, true) && !beats(1, 0, false));
+  ok('도깨비만 낸 묶음은 가장 낮은 단계 (혁명 때는 가장 셈)', !beats(0, 10, false) && beats(10, 0, false) && beats(0, 1, true) && !beats(1, 0, true) && beats(1, 0, false));
 
   const g = newGame(4, { seed: 7 });
   ok('모두 합쳐 61장, 15~16장씩', g.hands.flat().length === 61 && g.hands.every((h) => h.length >= 15 && h.length <= 16));
