@@ -5,7 +5,7 @@
 import { TableStage, THREE, canvasTexture } from '../../../shared/table3d.js';
 import { tween, ease, wait, lerp } from '../../../shared/anim.js';
 import { buildAtlas, cellUV, BACK, TINT } from './cards.js';
-import { JOKER, power, titlesFor } from './rules.js';
+import { JOKER, LOW, power, titlesFor } from './rules.js';
 
 const CARD_W = 1;
 const CARD_H = 1.5;
@@ -577,7 +577,7 @@ export class PCStage {
     const rev = this.revo;
     const cnt = {};
     hand.forEach((c) => (cnt[c] = (cnt[c] || 0) + 1));
-    const key = (c) => (this.sortMode === 'group' ? -(c === JOKER ? 9 : cnt[c]) * 100 : 0) + (11 - power(c, rev)) * 2 + (c === JOKER ? -1 : 0);
+    const key = (c) => (this.sortMode === 'group' ? -(c === JOKER ? 9 : cnt[c]) * 100 : 0) + (LOW + 1 - power(c, rev)) * 2 + (c === JOKER ? -1 : 0);
     return hand.slice().sort((a, b) => key(a) - key(b) || a - b);
   }
   /** 손패를 새 목록으로 (같은 카드는 메시를 다시 씀) */

@@ -1,13 +1,13 @@
 // 궁궐 카드 그림: 한지 바탕 + 먹선 + 담채, 전부 캔버스 코드로 직접 그림 (외부 이미지 없음)
-// 카드 앞면 11장(단계 1~10 + 도깨비)과 뒷면(단청 무늬)을 고해상도 아틀라스 한 장에 그려 3D에서 공유
+// 카드 앞면 13장(단계 1~12 + 도깨비)과 뒷면(단청 무늬)을 고해상도 아틀라스 한 장에 그려 3D에서 공유
 // 색맹 배려: 단계마다 테두리 무늬가 달라서 색 없이도 구분됨 + 숫자를 크게
 import { RANK_NAME, HANJA, JOKER } from './rules.js';
 
 export const CW = 440; // 칸 하나 (카드 비율 2:3)
 export const CH = 660;
 export const COLS = 4;
-export const ROWS = 3;
-export const BACK = 11; // 아틀라스 칸 번호: 0 도깨비, 1~10 단계, 11 뒷면
+export const ROWS = 4;
+export const BACK = 13; // 아틀라스 칸 번호: 0 도깨비, 1~12 단계, 13 뒷면
 
 const INK = '#2a1f17';
 /** 단계별 담채 색 (테두리·옷) */
@@ -23,6 +23,8 @@ export const TINT = {
   8: '#8a6a3c',
   9: '#4b5563',
   10: '#6d4c35',
+  11: '#2b7c9e',
+  12: '#6e8a2e',
 };
 /** 단계별 테두리 무늬 이름 (규칙 설명용) */
 export const BORDER_NAME = {
@@ -36,6 +38,8 @@ export const BORDER_NAME = {
   8: '동그라미',
   9: '톱니',
   10: '빗금',
+  11: '십자',
+  12: '사다리',
   0: '구름',
 };
 
@@ -229,6 +233,30 @@ function border(ctx, r, x0, y0, w, h) {
         ctx.beginPath();
         ctx.moveTo(-5, 7);
         ctx.lineTo(5, -7);
+        ctx.stroke();
+      });
+      break;
+    case 11: // 십자
+      ctx.lineWidth = 3.5;
+      along(22, () => {
+        ctx.beginPath();
+        ctx.moveTo(-6, 0);
+        ctx.lineTo(6, 0);
+        ctx.moveTo(0, -6);
+        ctx.lineTo(0, 6);
+        ctx.stroke();
+      });
+      break;
+    case 12: // 사다리 (두 줄 + 가로대)
+      ctx.lineWidth = 3;
+      rr(ctx, ix - 5, iy - 5, iw + 10, ih + 10, 20);
+      ctx.stroke();
+      rr(ctx, ix + 5, iy + 5, iw - 10, ih - 10, 15);
+      ctx.stroke();
+      along(16, () => {
+        ctx.beginPath();
+        ctx.moveTo(0, -5);
+        ctx.lineTo(0, 5);
         ctx.stroke();
       });
       break;
@@ -439,6 +467,28 @@ function hat(ctx, kind, o) {
         ctx.arc(0, -98, 8, 0, Math.PI * 2);
       }, '#c8452f', 0.95, 2);
       break;
+    case 'satgat': // 뱃사공: 삿갓
+      wash(ctx, () => {
+        ctx.beginPath();
+        ctx.moveTo(-62, -58);
+        ctx.quadraticCurveTo(0, -112, 62, -58);
+        ctx.quadraticCurveTo(0, -66, -62, -58);
+        ctx.closePath();
+      }, '#d8b56a', 0.85);
+      for (let k = -2; k <= 2; k++) inkLine(ctx, [k * 9, -96, k * 22, -62], 1.5);
+      break;
+    case 'headband': // 나무꾼: 머리띠
+      wash(ctx, () => {
+        ctx.beginPath();
+        ctx.moveTo(-32, -54);
+        ctx.quadraticCurveTo(-30, -84, 0, -86);
+        ctx.quadraticCurveTo(30, -84, 32, -54);
+        ctx.closePath();
+      }, '#2a1f17', 0.75);
+      ctx.fillStyle = '#f2ead8';
+      ctx.fillRect(-33, -64, 66, 8);
+      inkLine(ctx, [32, -60, 46, -52], 3);
+      break;
     case 'bandana': // 문지기: 벙거지 끈 두건
       wash(ctx, () => {
         ctx.beginPath();
@@ -608,6 +658,38 @@ function prop(ctx, r, w, h) {
       // 문 기둥
       wash(ctx, () => ctx.rect(42, 150, 26, 360), '#b3442f', 0.6, 3);
       break;
+    case 11: // 뱃사공: 노와 물결
+      inkLine(ctx, [cx + 110, 170, cx + 40, 470], 7);
+      wash(ctx, () => {
+        ctx.beginPath();
+        ctx.ellipse(cx + 46, 455, 16, 40, -0.23, 0, Math.PI * 2);
+      }, '#a07040', 0.85, 3);
+      ctx.save();
+      ctx.strokeStyle = '#2b7c9e';
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 4;
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        const yy = 500 + k * 14;
+        ctx.moveTo(60, yy);
+        for (let x = 60; x < w - 60; x += 30) ctx.quadraticCurveTo(x + 7, yy - 8, x + 15, yy), ctx.quadraticCurveTo(x + 22, yy + 8, x + 30, yy);
+        ctx.stroke();
+      }
+      ctx.restore();
+      break;
+    case 12: // 나무꾼: 도끼와 나뭇단
+      for (let k = 0; k < 4; k++) wash(ctx, () => ctx.rect(56 + k * 10, 300 + k * 4, 14, 190 - k * 8), '#9b6b3e', 0.8, 3);
+      inkLine(ctx, [56, 380, 104, 380], 3);
+      inkLine(ctx, [cx + 92, 300, cx + 70, 470], 7);
+      wash(ctx, () => {
+        ctx.beginPath();
+        ctx.moveTo(cx + 88, 296);
+        ctx.lineTo(cx + 128, 286);
+        ctx.quadraticCurveTo(cx + 132, 312, cx + 120, 330);
+        ctx.lineTo(cx + 86, 318);
+        ctx.closePath();
+      }, '#cfd6dc', 0.95, 3);
+      break;
   }
 }
 
@@ -622,6 +704,8 @@ const LOOK = {
   8: { robe: '#d9cfb5', hat: 'cook', belt: '#8a6a3c' },
   9: { robe: '#3d3f45', hat: 'jeollip', belt: '#c8452f' },
   10: { robe: '#8a6a4a', hat: 'bandana', belt: '#4b3a2a' },
+  11: { robe: '#6f98a8', hat: 'satgat', belt: '#2b5a6e' },
+  12: { robe: '#a7a07a', hat: 'headband', belt: '#5a4a2a', beard: true },
 };
 
 /** 큰 숫자 + 작은 한자 (모서리) */
@@ -634,12 +718,12 @@ function corner(ctx, r, x, y, flip, w, h) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = INK;
-  ctx.font = `900 ${r === 10 ? 82 : 96}px "Jua", "IBM Plex Sans KR", sans-serif`;
+  ctx.font = `900 ${r >= 10 ? 76 : 96}px "Jua", "IBM Plex Sans KR", sans-serif`;
   ctx.lineWidth = 10;
   ctx.strokeStyle = '#f7efdc';
   ctx.strokeText(String(r), x, y);
   ctx.fillText(String(r), x, y);
-  ctx.font = '600 34px serif';
+  ctx.font = `600 ${r >= 11 ? 26 : 34}px serif`;
   ctx.fillStyle = TINT[r];
   ctx.fillText(HANJA[r], x, y + 40);
   ctx.restore();
@@ -883,14 +967,14 @@ export function drawBack(ctx, w = CW, h = CH) {
 }
 
 let atlasCanvas = null;
-/** 아틀라스 한 장 (4×3칸): 칸 번호 = 단계(0 도깨비 … 10) · 11 뒷면 */
+/** 아틀라스 한 장 (4×4칸): 칸 번호 = 단계(0 도깨비 … 12) · 13 뒷면 */
 export function buildAtlas() {
   if (atlasCanvas) return atlasCanvas;
   const c = document.createElement('canvas');
   c.width = CW * COLS;
   c.height = CH * ROWS;
   const ctx = c.getContext('2d');
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i <= BACK; i++) {
     ctx.save();
     ctx.translate((i % COLS) * CW, Math.floor(i / COLS) * CH);
     ctx.beginPath();

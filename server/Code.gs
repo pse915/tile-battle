@@ -5739,15 +5739,17 @@ return { LIMIT, CARDS, MIN_PLAYERS, MAX_PLAYERS, newGame, weightOf, judge, play,
 const PCRules = (() => {
 // 궁궐 카드 게임 — 규칙 엔진 (브라우저·서버·시뮬레이션 공용, DOM 없음)
 // 손패 털기: 같은 단계 카드 몇 장을 내고, 다음 사람은 같은 장수로 더 높은 단계를 내거나 넘김.
-// 카드는 단계 숫자 하나로 나타냄: 1 임금(가장 높음) ~ 10 문지기, 0 = 도깨비(섞으면 와일드, 혼자면 문지기보다 낮은 가장 낮은 단계)
+// 카드는 단계 숫자 하나로 나타냄: 1 임금(가장 높음) ~ 12 나무꾼, 0 = 도깨비(섞으면 와일드, 혼자면 나무꾼보다 낮은 가장 낮은 단계)
 // 덱 구성·직책 이름·혁명 규칙은 이 게임을 위해 새로 짠 것
 
 const JOKER = 0;
-const RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-const RANK_NAME = { 0: '도깨비', 1: '임금', 2: '정승', 3: '판서', 4: '장군', 5: '선비', 6: '화원', 7: '상궁', 8: '숙수', 9: '포졸', 10: '문지기' };
-const HANJA = { 1: '一', 2: '二', 3: '三', 4: '四', 5: '五', 6: '六', 7: '七', 8: '八', 9: '九', 10: '十' };
-/** 단계별 장수 (높은 단계일수록 적음) + 도깨비 2장 = 61장 */
-const COUNTS = { 0: 2, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 7, 8: 8, 9: 8, 10: 9 };
+const RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+/** 가장 낮은 단계 숫자 */
+const LOW = RANKS.length;
+const RANK_NAME = { 0: '도깨비', 1: '임금', 2: '정승', 3: '판서', 4: '장군', 5: '선비', 6: '화원', 7: '상궁', 8: '숙수', 9: '포졸', 10: '문지기', 11: '뱃사공', 12: '나무꾼' };
+const HANJA = { 1: '一', 2: '二', 3: '三', 4: '四', 5: '五', 6: '六', 7: '七', 8: '八', 9: '九', 10: '十', 11: '十一', 12: '十二' };
+/** 단계별 장수 (높은 단계일수록 적음) + 도깨비 2장 = 76장 */
+const COUNTS = { 0: 2, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 6, 7: 7, 8: 7, 9: 8, 10: 8, 11: 9, 12: 9 };
 const DECK_SIZE = Object.values(COUNTS).reduce((a, b) => a + b, 0);
 const MIN_PLAYERS = 4;
 const MAX_PLAYERS = 6;
@@ -5772,13 +5774,13 @@ function pointsFor(n, place) {
 }
 
 // ---------- 높낮이 ----------
-// 도깨비만 낸 묶음은 문지기(10)보다도 낮은 '11단계'로 침. 섞어 내면 와일드(나머지 단계).
-const JOKER_ALONE = 11;
+// 도깨비만 낸 묶음은 가장 낮은 단계(나무꾼 12)보다도 낮은 '13단계'로 침. 섞어 내면 와일드(나머지 단계).
+const JOKER_ALONE = LOW + 1;
 const lvl = (r) => (r === JOKER ? JOKER_ALONE : r);
 /** 카드 힘 (클수록 셈). 도깨비 혼자 = 가장 약함 (혁명 때는 가장 셈) */
 function power(r, revo) {
   const v = lvl(r);
-  return revo ? v : 11 - v;
+  return revo ? v : LOW + 1 - v;
 }
 /** a가 b를 이기나 (단계 숫자, 0은 도깨비만 낸 묶음 = 가장 낮은 단계) */
 function beats(a, b, revo) {
@@ -5852,7 +5854,7 @@ function newGame(n, o = {}) {
     passed: Array(n).fill(false),
     out: [], // 이번 판 털어 낸 순서
     revo: false,
-    seen: Array(11).fill(0), // 이번 판 나온 카드 수 (공개 정보)
+    seen: Array(LOW + 1).fill(0), // 이번 판 나온 카드 수 (공개 정보)
     swap: null,
     moves: 0,
     winners: [],
@@ -5884,7 +5886,7 @@ function startRound(g, evs) {
   g.passed = Array(n).fill(false);
   g.out = [];
   g.revo = false;
-  g.seen = Array(11).fill(0);
+  g.seen = Array(LOW + 1).fill(0);
   g.swap = null;
   evs.push({ type: 'deal', round: g.round });
   if (g.order) {
@@ -6079,7 +6081,7 @@ function publicView(g, me) {
 
 // ---------- 봇 ----------
 function countRanks(hand) {
-  const c = Array(11).fill(0);
+  const c = Array(LOW + 1).fill(0);
   hand.forEach((x) => c[x]++);
   return c;
 }
@@ -6187,7 +6189,7 @@ function chooseNormal(g, seat, opts, hard) {
   const ranked = opts.slice().sort((a, b) => score(a) - score(b));
   const pick = ranked[0];
   const late = size <= K + 3;
-  const strong = power(pick.rank, revo) >= 8 || pick.jokers > 0;
+  const strong = power(pick.rank, revo) >= LOW - 2 || pick.jokers > 0;
   if (hard) {
     // 이 묶음이 아무도 못 이기는 것이고 남은 손을 이끌 수 있으면 잡기
     const boss = !canBeBeaten(g, seat, pick.rank, K, revo);
@@ -6195,11 +6197,11 @@ function chooseNormal(g, seat, opts, hard) {
     // 남이 곧 털 것 같으면(3장 이하) 막기
     const danger = g.hands.some((h, i) => i !== seat && h.length && h.length <= 3);
     if (pick.jokers && !late && !danger && size > 4) return null;
-    if (power(pick.rank, revo) >= 9 && size > 7 && !danger) return null;
+    if (power(pick.rank, revo) >= LOW - 1 && size > 7 && !danger) return null;
     return pick;
   }
   if (pick.jokers && !late && size > 5) return null;
-  if (power(pick.rank, revo) >= 9 && size > 8) return null;
+  if (power(pick.rank, revo) >= LOW - 1 && size > 8) return null;
   return pick;
 }
 
@@ -6243,16 +6245,16 @@ function runSelfTests(log = true) {
     }
     return false;
   };
-  ok('덱 61장 (단계 10개 + 도깨비 2)', DECK_SIZE === 61 && makeDeck().length === 61);
+  ok('덱 76장 (단계 12개 + 도깨비 2)', DECK_SIZE === 76 && makeDeck().length === 76);
   ok('높은 단계일수록 장수가 적음', RANKS.every((r, i) => i === 0 || COUNTS[r] >= COUNTS[RANKS[i - 1]]));
   ok('4~6명만', throws(() => newGame(3)) && throws(() => newGame(7)) && !throws(() => newGame(6)));
   ok('묶음 단계: 도깨비 섞기', setRank([3, 0, 3]) === 3 && setRank([0, 0]) === 0 && setRank([3, 4]) === -1);
   ok('높낮이: 평소엔 작은 숫자가 셈', beats(2, 5, false) && !beats(5, 2, false));
   ok('혁명 중엔 큰 숫자가 셈', beats(5, 2, true) && !beats(2, 5, true));
-  ok('도깨비만 낸 묶음은 가장 낮은 단계 (혁명 때는 가장 셈)', !beats(0, 10, false) && beats(10, 0, false) && beats(0, 1, true) && !beats(1, 0, true) && beats(1, 0, false));
+  ok('도깨비만 낸 묶음은 가장 낮은 단계 (혁명 때는 가장 셈)', !beats(0, 12, false) && beats(12, 0, false) && beats(11, 12, false) && beats(0, 1, true) && !beats(1, 0, true) && beats(1, 0, false));
 
   const g = newGame(4, { seed: 7 });
-  ok('모두 합쳐 61장, 15~16장씩', g.hands.flat().length === 61 && g.hands.every((h) => h.length >= 15 && h.length <= 16));
+  ok('모두 합쳐 76장, 19장씩', g.hands.flat().length === 76 && g.hands.every((h) => h.length === 19));
   // 직접 손패를 정해 흐름 시험
   g.hands = [[3, 3, 7, 9], [2, 2, 8], [10, 10, 10, 10, 6], [1, 0, 5]];
   g.turn = 0;
@@ -6320,7 +6322,7 @@ function runSelfTests(log = true) {
   return { passed, total: results.length, results };
 }
 
-return { JOKER, RANKS, RANK_NAME, HANJA, COUNTS, DECK_SIZE, MIN_PLAYERS, MAX_PLAYERS, ROUNDS, REVO_COUNT, SWAP_COUNT, titlesFor, pointsFor, power, beats, setRank, makeDeck, newGame, bestCards, swapBack, whyNot, play, pass, actorOf, publicView, legalPlays, chooseSwapBack, botStep, runSelfTests };
+return { JOKER, RANKS, LOW, RANK_NAME, HANJA, COUNTS, DECK_SIZE, MIN_PLAYERS, MAX_PLAYERS, ROUNDS, REVO_COUNT, SWAP_COUNT, titlesFor, pointsFor, power, beats, setRank, makeDeck, newGame, bestCards, swapBack, whyNot, play, pass, actorOf, publicView, legalPlays, chooseSwapBack, botStep, runSelfTests };
 })();
 
 // ==================== server/games/tile-battle.js ====================
