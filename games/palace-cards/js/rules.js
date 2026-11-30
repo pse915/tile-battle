@@ -1,7 +1,7 @@
 // 궁궐 카드 게임 — 규칙 엔진 (브라우저·서버·시뮬레이션 공용, DOM 없음)
 // 손패 털기: 같은 단계 카드 몇 장을 내고, 다음 사람은 같은 장수로 더 높은 단계를 내거나 넘김.
 // 카드는 단계 숫자 하나로 나타냄: 1 임금(가장 높음) ~ 12 나무꾼, 0 = 도깨비(섞으면 와일드, 혼자면 나무꾼보다 낮은 가장 낮은 단계)
-// 덱 구성·직책 이름·혁명 규칙은 이 게임을 위해 새로 짠 것
+// 덱 구성·직책 이름·반정 규칙은 이 게임을 위해 새로 짠 것
 
 export const JOKER = 0;
 export const RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -16,8 +16,6 @@ export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 6;
 /** 판 수 (시뮬레이션으로 정함: 6명 보통 봇 한 판 ≈ 45수 → 4판이면 10분 안팎) */
 export const ROUNDS = 4;
-/** 몇 장 이상 한꺼번에 내면 혁명 */
-export const REVO_COUNT = 4;
 /** 머슴 ↔ 영의정 카드 바꾸기 장수 */
 export const SWAP_COUNT = 2;
 
@@ -38,7 +36,7 @@ export function pointsFor(n, place) {
 // 도깨비만 낸 묶음은 가장 낮은 단계(나무꾼 12)보다도 낮은 '13단계'로 침. 섞어 내면 와일드(나머지 단계).
 const JOKER_ALONE = LOW + 1;
 const lvl = (r) => (r === JOKER ? JOKER_ALONE : r);
-/** 카드 힘 (클수록 셈). 도깨비 혼자 = 가장 약함 (혁명 때는 가장 셈) */
+/** 카드 힘 (클수록 셈). 도깨비 혼자 = 가장 약함 (revo는 예전 혁명용 자리, 지금은 늘 false) */
 export function power(r, revo) {
   const v = lvl(r);
   return revo ? v : LOW + 1 - v;
@@ -150,7 +148,16 @@ function startRound(g, evs) {
   g.seen = Array(LOW + 1).fill(0);
   g.swap = null;
   evs.push({ type: 'deal', round: g.round });
-  if (g.order) {
+  if (g.order && g.hands[g.order[n - 1]].filter((c) => c === JOKER).length >= 2) {
+    // 반정: 가장 낮은 자리(머슴)가 도깨비 2장을 다 받으면 모든 신분이 뒤집힘. 이번 판은 카드 바꾸기 없음
+    const old = g.order[n - 1];
+    g.order = g.order.slice().reverse();
+    g.order.forEach((s, place) => (g.places[s] = place));
+    g.phase = 'play';
+    g.turn = g.order[n - 1]; // 새 머슴(옛 영의정)이 먼저 냄
+    evs.push({ type: 'banjeong', seat: old, order: g.order.slice() });
+    evs.push({ type: 'lead', seat: g.turn });
+  } else if (g.order) {
     const slave = g.order[n - 1];
     const king = g.order[0];
     const give = bestCards(g.hands[slave], SWAP_COUNT);
@@ -208,7 +215,7 @@ export function whyNot(g, seat, cards) {
   if (r < 0) return '같은 단계 카드만 함께 낼 수 있어요.';
   if (g.top) {
     if (cards.length !== g.top.cards.length) return `${g.top.cards.length}장을 같이 내야 해요.`;
-    if (!beats(r, g.top.rank, g.revo)) return g.revo ? '혁명 중이라 더 낮은 단계(큰 숫자)를 내야 해요.' : '더 높은 단계(작은 숫자)를 내야 해요.';
+    if (!beats(r, g.top.rank, g.revo)) return '더 높은 단계(작은 숫자)를 내야 해요.';
   }
   return '';
 }
@@ -251,9 +258,7 @@ export function play(g, seat, cards) {
   g.trick.push(g.top);
   if (g.trick.length > 12) g.trick.shift();
   g.moves++;
-  const revo = cards.length >= REVO_COUNT;
-  if (revo) g.revo = !g.revo;
-  evs.push({ type: 'play', seat, cards: g.top.cards, rank, revo, now: g.revo, left: g.hands[seat].length });
+  evs.push({ type: 'play', seat, cards: g.top.cards, rank, left: g.hands[seat].length });
   if (!g.hands[seat].length) {
     g.out.push(seat);
     evs.push({ type: 'out', seat, place: g.out.length - 1 });
@@ -387,9 +392,6 @@ function groups(hand) {
   return RANKS.filter((r) => c[r]).map((r) => ({ rank: r, k: c[r] }));
 }
 
-function handPower(hand, revo, skip = -1) {
-  return hand.filter((x) => x !== skip).reduce((s, x) => s + power(x, revo), 0);
-}
 
 function chooseEasy(g, seat, opts) {
   if (!opts.length) return null;
@@ -414,27 +416,18 @@ function chooseNormal(g, seat, opts, hard) {
   const finisher = opts.find((o) => o.k === size);
   if (finisher) return finisher;
 
-  if (hard) {
-    // 혁명 계획: 4장 이상 묶음을 낼 수 있고, 뒤집으면 남은 손패가 더 세지면 냄
-    const rv = opts.filter((o) => o.k >= REVO_COUNT && o.rank !== JOKER);
-    for (const o of rv) {
-      const rest = hand.slice();
-      removeAll(rest, o.cards);
-      if (handPower(rest, !revo) > handPower(rest, revo) + 4) return o;
-    }
-  }
-
   if (!g.top) {
     // 새로 시작
-    const plain = gs.filter((x) => !(hard && x.k >= REVO_COUNT && keepRevo(hand, revo, x.rank)));
-    const pool = plain.length ? plain : gs;
+    const pool = gs;
     if (hard && pool.length === 2) {
       // 두 묶음 남음: 아무도 못 이길 묶음을 먼저 내고 마지막을 털기
       const boss = pool.find((x) => !canBeBeaten(g, seat, x.rank, x.k, revo));
       if (boss) return { cards: Array(boss.k).fill(boss.rank) };
     }
     if (!pool.length) return opts[0]; // 도깨비만 남음
-    const weak = pool.slice().sort((a, b) => power(a.rank, revo) - power(b.rank, revo) || b.k - a.k)[0];
+    // 어려움: 여러 장 묶음은 따라 내기 어려우니 약한 것 중 장수 많은 묶음을 조금 더 먼저
+    const lead = (x) => power(x.rank, revo) - (hard ? x.k * 0.8 : 0);
+    const weak = pool.slice().sort((a, b) => lead(a) - lead(b) || b.k - a.k)[0];
     return { cards: Array(weak.k).fill(weak.rank) };
   }
 
@@ -444,7 +437,6 @@ function chooseNormal(g, seat, opts, hard) {
     let s = power(o.rank, revo) * 2;
     if (o.jokers) s += 12 * o.jokers;
     if (o.rank !== JOKER && c[o.rank] > K) s += 5; // 묶음 깨기
-    if (hard && o.rank !== JOKER && c[o.rank] >= REVO_COUNT && keepRevo(hand, revo, o.rank)) s += 30;
     return s;
   };
   const ranked = opts.slice().sort((a, b) => score(a) - score(b));
@@ -454,11 +446,11 @@ function chooseNormal(g, seat, opts, hard) {
   if (hard) {
     // 이 묶음이 아무도 못 이기는 것이고 남은 손을 이끌 수 있으면 잡기
     const boss = !canBeBeaten(g, seat, pick.rank, K, revo);
-    if (boss && (size - K <= 6 || !strong)) return pick;
-    // 남이 곧 털 것 같으면(3장 이하) 막기
-    const danger = g.hands.some((h, i) => i !== seat && h.length && h.length <= 3);
+    if (boss && (size - K <= 3 || !strong)) return pick;
+    // 남이 곧 털 것 같으면(5장 이하) 막기
+    const danger = g.hands.some((h, i) => i !== seat && h.length && h.length <= 5);
     if (pick.jokers && !late && !danger && size > 4) return null;
-    if (power(pick.rank, revo) >= LOW - 1 && size > 7 && !danger) return null;
+    if (power(pick.rank, revo) >= LOW && size > 10 && !danger) return null;
     return pick;
   }
   if (pick.jokers && !late && size > 5) return null;
@@ -466,11 +458,6 @@ function chooseNormal(g, seat, opts, hard) {
   return pick;
 }
 
-/** 혁명용 묶음을 아껴 둘까 (지금 높낮이에서 손패가 이미 세면 아껴 둠) */
-function keepRevo(hand, revo, r) {
-  const rest = hand.filter((x) => x !== r);
-  return handPower(rest, !revo) > handPower(rest, revo);
-}
 
 /** 영의정 봇이 돌려줄 카드: 가장 약한 것 (묶음 덜 깨지게 외톨이부터) */
 export function chooseSwapBack(hand) {
@@ -511,8 +498,7 @@ export function runSelfTests(log = true) {
   ok('4~6명만', throws(() => newGame(3)) && throws(() => newGame(7)) && !throws(() => newGame(6)));
   ok('묶음 단계: 도깨비 섞기', setRank([3, 0, 3]) === 3 && setRank([0, 0]) === 0 && setRank([3, 4]) === -1);
   ok('높낮이: 평소엔 작은 숫자가 셈', beats(2, 5, false) && !beats(5, 2, false));
-  ok('혁명 중엔 큰 숫자가 셈', beats(5, 2, true) && !beats(2, 5, true));
-  ok('도깨비만 낸 묶음은 가장 낮은 단계 (혁명 때는 가장 셈)', !beats(0, 12, false) && beats(12, 0, false) && beats(11, 12, false) && beats(0, 1, true) && !beats(1, 0, true) && beats(1, 0, false));
+  ok('도깨비만 낸 묶음은 가장 낮은 단계', !beats(0, 12, false) && beats(12, 0, false) && beats(11, 12, false) && beats(1, 0, false));
 
   const g = newGame(4, { seed: 7 });
   ok('모두 합쳐 80장, 20장씩', g.hands.flat().length === 80 && g.hands.every((h) => h.length === 20));
@@ -537,11 +523,22 @@ export function runSelfTests(log = true) {
   ok('털어 낸 다음 사람이 이어 냄', g.turn === 0);
   g.turn = 2;
   g.top = null;
-  const evR = play(g, 2, [10, 10, 10, 10]);
-  ok('4장 내면 혁명', g.revo && evR.some((e) => e.revo));
-  g.top = { seat: 2, cards: [6], rank: 6 };
-  g.turn = 0;
-  ok('혁명 중엔 더 큰 숫자만', whyNot(g, 0, [9]) === '' && whyNot(g, 0, [3]) !== '');
+  play(g, 2, [10, 10, 10, 10]);
+  ok('4장을 내도 높낮이는 그대로 (혁명 없음)', !g.revo);
+  // 반정: 머슴이 도깨비 2장을 받으면 신분이 뒤집히고 카드 바꾸기 없음
+  {
+    let found = null;
+    for (let sd = 1; sd < 400 && !found; sd++) {
+      const t = newGame(4, { seed: sd, rounds: 3 });
+      t.order = [0, 1, 2, 3];
+      t.phase = 'over';
+      const ev = [];
+      t.rng = makeRng(sd * 7);
+      startRound(t, ev);
+      if (ev.some((e) => e.type === 'banjeong')) found = { t, ev };
+    }
+    ok('반정: 머슴이 도깨비 2장이면 신분 뒤집힘·바꾸기 없음', found && found.t.order.join() === '3,2,1,0' && found.t.phase === 'play' && !found.t.swap && found.t.turn === 0 && found.t.hands[3].filter((c) => c === JOKER).length === 2);
+  }
 
   // 판 끝 + 카드 바꾸기
   const h = newGame(4, { seed: 3, rounds: 2 });

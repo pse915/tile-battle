@@ -1,6 +1,6 @@
 // 궁궐 카드 게임 — 서버 상태(봇 연습·온라인)를 받아 3D 장면을 움직이고, 화면 가장자리 버튼(내기·넘기기·정렬)과 점수만 HTML로
 import { $, esc, banner, toast, modal, confetti } from '../../../shared/ui-core.js';
-import { whyNot, titlesFor, RANK_NAME, SWAP_COUNT, JOKER, REVO_COUNT } from './rules.js';
+import { whyNot, titlesFor, RANK_NAME, SWAP_COUNT, JOKER } from './rules.js';
 
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sleep = (ms) => new Promise((r) => setTimeout(r, reduceMotion() ? Math.min(ms, 200) : ms));
@@ -41,7 +41,6 @@ export class PCGame {
     this.view.setTitleMode(false);
     $('#hud-body').innerHTML = `
       <div class="pc-scores" id="pc-scores" aria-label="점수"></div>
-      <div class="pc-revo" id="pc-revo" hidden>🔄 혁명 중 · 큰 숫자가 세요</div>
       <div class="pc-actions" id="pc-actions">
         <button type="button" class="btn pc-sort" id="pc-sort" aria-label="손패 정렬 바꾸기">정렬: 단계</button>
         <button type="button" class="btn pc-pass" id="pc-pass" disabled>넘기기</button>
@@ -233,6 +232,16 @@ export class PCGame {
         break;
       case 'lead':
         break;
+      case 'banjeong': {
+        // 반정: 머슴이 도깨비 2장 → 모든 신분이 뒤집힘, 이번 판 카드 바꾸기 없음
+        const titles = titlesFor(s.pc.n);
+        this.audio.revo();
+        banner(e.seat === me ? '👹👹 반정! 도깨비 2장으로 내가 영의정이 됐어요' : `👹👹 반정! ${this.pname(e.seat)}이(가) 영의정이 됐어요`);
+        $('#hud-table').textContent = `반정: 신분이 모두 뒤집혀요 (${titles[0]} ${this.pname(e.order[0])}) · 이번 판은 카드 바꾸기 없음`;
+        await view.animBanjeong();
+        this.render();
+        break;
+      }
       case 'tribute': {
         const titles = titlesFor(s.pc.n);
         $('#hud-table').textContent = `카드 바꾸기: ${titles[s.pc.n - 1]} ${this.pname(e.from)} → ${titles[0]} ${this.pname(e.to)} 좋은 카드 ${e.count}장`;
@@ -256,12 +265,6 @@ export class PCGame {
         $('#hud-table').textContent = `${this.pname(e.seat)}: ${cardsText(e.cards)}`;
         await view.animPlay(e.seat, e.cards, this.trickLen, idx);
         this.audio.place(e.cards.length);
-        if (e.revo) {
-          this.audio.revo();
-          banner(e.now ? '🔄 혁명! 높낮이가 뒤집혀요' : '🔄 되돌리기! 높낮이가 돌아와요');
-          $('#pc-revo').hidden = !e.now;
-          await view.animRevo(e.now);
-        }
         await sleep(120);
         break;
       }
@@ -284,7 +287,6 @@ export class PCGame {
       }
       case 'roundEnd':
         this.audio.bell();
-        $('#pc-revo').hidden = true;
         view.revo = false;
         view.pileGlow.material.color.set(0xffe6a0);
         await Promise.all([view.animInk(10, 0.4), this.showRound(e, s)]);
@@ -324,7 +326,6 @@ export class PCGame {
     if (!v) return;
     const me = s.mySeat;
     $('#hud-round').textContent = v.phase === 'over' ? '끝!' : `${v.round}판 / ${v.rounds}`;
-    $('#pc-revo').hidden = !v.revo;
     // 점수판
     const order = s.players.map((_, i) => i).sort((a, b) => v.scores[b] - v.scores[a]);
     $('#pc-scores').innerHTML = order
@@ -354,7 +355,6 @@ export class PCGame {
     play.classList.toggle('ready', can && sel.length > 0 && (swap ? sel.length === SWAP_COUNT : !whyNot(this.fakeG(), this.me, sel)));
     $('#pc-pass').disabled = !can || swap || !v.top;
     $('#pc-actions').hidden = this.me < 0;
-    if (sel.length >= REVO_COUNT && can && !swap) play.textContent = `혁명! ${sel.length}장`;
   }
 
   // ---------- 끝 ----------
