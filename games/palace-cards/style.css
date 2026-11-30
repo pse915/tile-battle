@@ -1,0 +1,102 @@
+/* 궁궐 카드 게임 — 대청마루 밤: 진한 나무색 바탕, 한지 미색 버튼, 단청 빨강·초록 포인트. 3D 위 HTML은 가장자리 버튼과 점수만 */
+:root {
+  --theme-bg: #2a1c12;
+  --accent: #b8392c;
+  --title-stroke: #2a1f17;
+  --pc-ink: #2a1f17;
+  --pc-paper: #f6ecd6;
+  --pc-red: #b8392c;
+  --pc-green: #2f6b5a;
+  --pc-gold: #e7c46a;
+}
+html, body { background: var(--theme-bg); }
+#screen-title { background: linear-gradient(rgba(42, 28, 18, 0.15), rgba(42, 28, 18, 0.55)); }
+#screen-title .title { color: var(--pc-gold); }
+#screen-title .title-wrap { color: var(--pc-paper); }
+
+body.pc-on .hud-round { color: var(--pc-paper); text-shadow: 0 1px 3px #000; font-size: 1.05rem; }
+body.pc-on .hud-table { color: var(--pc-ink); background: rgba(246, 236, 214, 0.94); font-size: 0.9rem; max-width: min(92vw, 560px); }
+
+/* 점수: 왼쪽 위 (메뉴 버튼 아래) */
+.pc-scores {
+  position: absolute;
+  left: calc(10px + env(safe-area-inset-left, 0px));
+  top: calc(64px + var(--safe-t));
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(246, 236, 214, 0.88);
+  color: var(--pc-ink);
+  font-size: 0.82rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  min-width: 120px;
+  max-width: 44vw;
+}
+.pc-scores > div { display: flex; justify-content: space-between; gap: 10px; padding: 1px 4px; border-radius: 6px; white-space: nowrap; }
+.pc-scores > div span { overflow: hidden; text-overflow: ellipsis; }
+.pc-scores > div.me { font-weight: 700; color: var(--pc-red); }
+.pc-scores > div.turn { background: rgba(255, 216, 77, 0.55); }
+
+.pc-revo {
+  position: absolute; top: calc(64px + var(--safe-t)); right: calc(10px + env(safe-area-inset-right, 0px));
+  background: var(--pc-red); color: #fff; padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 0.85rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+/* 버튼: 오른쪽 아래 (가로) / 아래 한 줄 (세로) */
+.pc-actions {
+  position: absolute;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(12px + var(--safe-b));
+  display: flex; flex-direction: column; gap: 8px; align-items: stretch;
+  width: 132px;
+}
+.pc-actions .btn { min-height: 52px; min-width: 48px; font-size: 1.02rem; margin: 0; }
+.pc-actions .pc-sort { min-height: 48px; font-size: 0.88rem; background: rgba(246, 236, 214, 0.92); }
+.pc-actions .pc-pass { background: var(--pc-paper); color: var(--pc-ink); }
+.pc-actions .pc-play { background: #8f8172; color: #fff; }
+.pc-actions .pc-play.ready { background: var(--pc-red); box-shadow: 0 0 0 3px var(--pc-gold), 0 4px 10px rgba(0, 0, 0, 0.4); }
+.pc-actions .btn:disabled { opacity: 0.55; }
+@media (orientation: portrait) {
+  .pc-actions {
+    left: calc(10px + env(safe-area-inset-left, 0px)); right: calc(10px + env(safe-area-inset-right, 0px));
+    bottom: calc(8px + var(--safe-b));
+    width: auto; flex-direction: row;
+  }
+  .pc-actions .btn { flex: 1; min-height: 50px; }
+  .pc-actions .pc-sort { flex: 0.8; }
+  .pc-actions .pc-play { flex: 1.4; }
+  .pc-scores { font-size: 0.74rem; min-width: 104px; }
+}
+@media (max-height: 420px) {
+  .pc-actions { width: 118px; gap: 6px; }
+  .pc-actions .btn { min-height: 48px; font-size: 0.92rem; }
+  .pc-scores { top: calc(56px + var(--safe-t)); font-size: 0.72rem; }
+}
+
+/* 판 결과 */
+.pc-result {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
+  width: min(86vw, 360px);
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(246, 236, 214, 0.97);
+  color: var(--pc-ink);
+  border: 3px solid var(--pc-ink);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  z-index: 3;
+}
+.pc-result h3 { margin: 0 0 8px; text-align: center; font-family: 'Jua', sans-serif; font-size: 1.3rem; }
+.pc-result ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pc-result li { display: grid; grid-template-columns: 64px 1fr auto; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.04); }
+.pc-result li.me { background: rgba(231, 196, 106, 0.55); font-weight: 700; }
+.pc-result li .t { font-weight: 700; color: var(--pc-red); }
+.pc-result p { margin: 8px 0 0; font-size: 0.82rem; text-align: center; }
+
+/* 규칙·결과 창 */
+.pc-rank-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; margin: 8px 0; }
+.pc-rank-list figure { margin: 0; text-align: center; font-size: 0.78rem; }
+.pc-rank-list img { width: 60px; height: auto; border-radius: 6px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
+.pc-final { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.pc-final li { display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.05); }
+.pc-final li.win { background: rgba(231, 196, 106, 0.6); font-weight: 700; }
