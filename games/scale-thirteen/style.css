@@ -97,7 +97,7 @@ body.sc-on .k-log > button { min-height: 40px; padding: 4px 12px; background: va
 .sc-slot { position: relative; display: grid; place-items: center; transition: opacity 0.3s, transform 0.3s; }
 .sc-slot.gone { opacity: 0.35; transform: scale(0.9) rotate(-6deg); }
 .sc-slot.gone::after { content: "✕"; position: absolute; font-size: 2rem; color: var(--sc-hi); text-shadow: 0 0 4px #fff; }
-.sc-slot.top .sc-card.face { box-shadow: 0 0 0 4px #ffd84d, 0 3px 0 rgba(90, 52, 24, 0.3); transform: translateY(-3px); }
+.sc-slot.top .sc-card.face { box-shadow: 0 0 0 4px #ffd84d, 0 3px 0 rgba(90, 52, 24, 0.3); translate: 0 -3px; }
 
 /* 동시에 뒤집기 */
 .sc-flip { display: inline-block; perspective: 300px; }
@@ -146,6 +146,7 @@ body.sc-on .k-log > button { min-height: 40px; padding: 4px 12px; background: va
   background: #fff; font-size: 1.5rem; text-align: center; opacity: 0; pointer-events: none; z-index: 2;
   transition: transform 0.35s cubic-bezier(.3, 1.7, .5, 1), opacity 0.2s;
 }
+.sc-verdict { white-space: nowrap; }
 .sc-verdict small { display: block; font-size: 0.85rem; }
 .sc-verdict.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .sc-verdict.good { background: #dbffe6; color: #1d6b3c; }
@@ -212,7 +213,11 @@ body.sc-on .k-log > button { min-height: 40px; padding: 4px 12px; background: va
   .sc-seat .sc-card { width: 30px; height: 40px; }
   .sc-seat .sc-card b { font-size: 1.15rem; }
   .sc-me { padding: 5px 8px; }
-  .sc-me-row { width: 150px; }
+  .sc-me-row { width: 104px; }
+  .sc-mychip .nm { display: none; }
+  .sc-go { font-size: 0.95rem; padding: 0 4px; }
+  .sc-hand { gap: 2px; }
+  .sc-verdict { font-size: 1.15rem; padding: 4px 12px; }
   #sc-myslot .sc-card { width: 32px; height: 44px; }
   .sc-mychip .em { font-size: 1.1rem; }
   .sc-hcard { min-height: 48px; }
