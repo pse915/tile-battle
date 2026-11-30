@@ -5,6 +5,7 @@ import * as ui from '../../../shared/ui-core.js';
 import { common } from '../../../shared/storage.js';
 import { TutorialRunner } from '../../../shared/tutorial-core.js';
 import { ArenaStage, TEAM_CSS } from './scene.js';
+import { kickModel, hitModel } from './models.js';
 import { Controls } from './controls.js';
 import { audio } from './audio.js';
 import { CHARACTERS, ROLES, charById } from './data/characters.js';
@@ -27,7 +28,7 @@ const shapeName = { line: '직선', spread: '부채꼴', pierce: '관통', lob: 
 const rulesHtml = () => `
   <h3>모드 (모두 3대3)</h3>
   ${Object.values(R.MODES).map((md) => `<p><b>${md.icon} ${md.name}</b> — ${md.desc}</p>`).join('')}
-  <p>보석 쟁탈에서 쓰러지면 들고 있던 보석을 모두 떨어뜨려요. 생존 난투가 아니면 ${R.RESPAWN}초 뒤 출발점에서 다시 나와요.</p>
+  <p>보석 쟁탈에서 쓰러지면 들고 있던 보석을 모두 떨어뜨려요. ${R.RESPAWN}초 뒤 출발점에서 다시 나와요. 생존 난투는 목숨이 ${R.SURV_LIVES}개라 그만큼만 다시 나와요.</p>
   <p>🔵 파란 원판은 <b>점프대</b>예요. 밟으면 화살표 방향으로 벽을 넘어 뛰어요.</p>
   <h3>조작</h3>
   <ul>
@@ -371,12 +372,15 @@ function handleEvents(evs) {
   for (const e of evs) {
     switch (e.t) {
       case 'shot':
+        kickModel(stage.models.get(e.id));
+        if (e.shape !== 'melee') stage.muzzle(e.id, s.players[e.id].team ? 0xffa8a8 : 0xa5d8ff);
         if (e.id === meId && !m.net) audio.shot(e.shape);
         break;
       case 'hit': {
         const mine = e.by === meId;
         const onMe = e.id === meId;
         if (mine || onMe) dmgNumber(e.x, e.y, e.dmg, mine);
+        stage.impact(e.x, e.y, s.players[e.by]?.team ? 0xff6b6b : 0x4dabf7, e.dmg >= 1000);
         if (mine) {
           audio.hit(true);
           m.hitstop = Math.max(m.hitstop, 0.035);
@@ -384,19 +388,20 @@ function handleEvents(evs) {
         } else if (onMe) {
           audio.hurt();
           stage.shake(0.3);
+          m.hitstop = Math.max(m.hitstop, 0.05);
           navigator.vibrate?.(30);
           document.body.classList.remove('sa-ouch');
           void document.body.offsetWidth;
           document.body.classList.add('sa-ouch');
         }
         const model = stage.models.get(e.id);
-        if (model) model.userData.body.scale.y = 0.75; // 맞으면 찌그러짐
+        hitModel(model); // 맞으면 번쩍·찌그러짐
         break;
       }
       case 'kill': {
         const v = s.players[e.id];
         const k = s.players[e.by];
-        stage.burst(v.x, v.y, v.team ? 0xf03e3e : 0x3d8bfd, 16);
+        stage.koFx(v.x, v.y, v.team ? 0xf03e3e : 0x3d8bfd);
         if (e.id === meId) {
           audio.ko();
           stage.shake(0.5);
@@ -419,8 +424,15 @@ function handleEvents(evs) {
         stage.removeBox(e.tx, e.ty);
         audio.box();
         break;
-      case 'super':
-        if (e.id === meId) audio.superUse();
+      case 'super': {
+        const q = s.players[e.id];
+        if (q) stage.superFx(q.x, q.y, q.team ? 0xff8787 : 0x74c0fc);
+        if (e.id === meId) {
+          audio.superUse();
+          stage.shake(0.25);
+          m.hitstop = Math.max(m.hitstop, 0.06);
+        }
+      }
         break;
       case 'heal': {
         const q = s.players[e.id];
@@ -439,6 +451,10 @@ function handleEvents(evs) {
         break;
       }
       case 'land':
+        if (e.normal) {
+          stage.dust(e.x, e.y);
+          break;
+        }
         stage.boom(e.x, e.y, 1.2, 0xced4da);
         stage.shake(0.2);
         break;
@@ -478,6 +494,10 @@ async function endMatch(team) {
   const m = match;
   controls.setEnabled(false);
   const won = !m.spectate && team === m.s.players[m.me].team;
+  for (const p of m.s.players) {
+    const md = stage.models.get(p.id);
+    if (md) md.userData.pose = p.team === team ? 'win' : 'lose';
+  }
   if (won || m.spectate) {
     audio.win();
     ui.confetti(3);

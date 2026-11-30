@@ -4,124 +4,24 @@ import { THREE, toonMat, addOutline, canvasTexture } from '../../../shared/table
 import { charById } from './data/characters.js';
 import { SAFE_HP } from './rules.js';
 
-export const TEAM_HEX = [0x3d8bfd, 0xf03e3e];
+import { buildModel, animateModel, TEAM_HEX } from './models.js';
+import { FxSystem, TrailSet } from './fx.js';
+import { buildArena } from './arena.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// 휴대폰(짧은 변 600px 미만)은 빛 번짐 끔
+const BIG_SCREEN = Math.min(screen.width, screen.height) >= 600;
+export { TEAM_HEX };
+const MODEL_SCALE = 1.15; // 위에서 봐도 잘 보이게 살짝 크게
 export const TEAM_CSS = ['#3d8bfd', '#f03e3e'];
 const INK = 0x1e2a3a;
 const _m = new THREE.Matrix4();
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
-
-// ---------- 캐릭터 모형 ----------
-export function buildModel(chId, team) {
-  const ch = charById(chId);
-  const L = ch.look;
-  const g = new THREE.Group();
-  const body = new THREE.Group();
-  g.add(body);
-  const mat = (c) => toonMat(c);
-  const add = (geo, color, x, y, z, parent = body, outline = true) => {
-    const m = new THREE.Mesh(geo, mat(color));
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    if (outline) addOutline(m, { color: INK, thickness: 0.035 });
-    parent.add(m);
-    return m;
-  };
-  if (L.kind === 'golem') {
-    add(new THREE.CylinderGeometry(0.36, 0.28, 0.55, 10), L.body, 0, 0.3, 0);
-    add(new THREE.CylinderGeometry(0.4, 0.4, 0.1, 10), L.item, 0, 0.6, 0);
-    add(new THREE.SphereGeometry(0.3, 10, 8), L.belly, 0, 0.82, 0);
-    const leaf = add(new THREE.ConeGeometry(0.14, 0.4, 5), 0x3f9b39, 0.12, 1.15, 0);
-    leaf.rotation.z = -0.5;
-    const leaf2 = add(new THREE.ConeGeometry(0.12, 0.34, 5), 0x52b947, -0.12, 1.1, 0.04);
-    leaf2.rotation.z = 0.6;
-  } else {
-    add(new THREE.SphereGeometry(0.34, 12, 10), L.body, 0, 0.42, 0).scale.set(1, 1.1, 0.95);
-    add(new THREE.SphereGeometry(0.22, 10, 8), L.belly, 0, 0.36, -0.17, body, false).scale.set(1, 1.1, 0.5);
-    if (L.kind === 'raccoon') {
-      add(new THREE.ConeGeometry(0.1, 0.18, 6), L.body, -0.2, 0.84, 0);
-      add(new THREE.ConeGeometry(0.1, 0.18, 6), L.body, 0.2, 0.84, 0);
-      add(new THREE.BoxGeometry(0.5, 0.1, 0.06), 0x3a2f28, 0, 0.55, -0.31, body, false); // 눈가 무늬
-      const lid = add(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 14), L.item, 0, 0.42, -0.42);
-      lid.rotation.x = Math.PI / 2;
-      add(new THREE.SphereGeometry(0.06, 8, 6), 0x3a3f45, 0, 0.42, -0.47, body, false);
-    } else if (L.kind === 'frog') {
-      add(new THREE.SphereGeometry(0.12, 10, 8), L.body, -0.15, 0.78, -0.08);
-      add(new THREE.SphereGeometry(0.12, 10, 8), L.body, 0.15, 0.78, -0.08);
-      const gun = add(new THREE.CylinderGeometry(0.07, 0.09, 0.42, 8), L.item, 0.26, 0.38, -0.3);
-      gun.rotation.x = Math.PI / 2;
-      add(new THREE.SphereGeometry(0.12, 8, 6), 0xffd43b, 0.26, 0.48, -0.1);
-    } else if (L.kind === 'girl') {
-      add(new THREE.SphereGeometry(0.36, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), 0x5c3d2e, 0, 0.5, 0.03);
-      add(new THREE.SphereGeometry(0.1, 8, 6), 0x5c3d2e, 0, 0.68, 0.3);
-      const plane = add(new THREE.ConeGeometry(0.16, 0.5, 3), L.item, 0.32, 0.5, -0.12);
-      plane.rotation.x = -Math.PI / 2;
-    } else if (L.kind === 'cat' || L.kind === 'fox' || L.kind === 'bat') {
-      const big = L.kind === 'bat' ? 1.4 : L.kind === 'fox' ? 1.2 : 1;
-      for (const sx of [-1, 1]) add(new THREE.ConeGeometry(0.09 * big, 0.2 * big, 4), L.body, sx * 0.19, 0.84, 0);
-      if (L.kind === 'fox') add(new THREE.ConeGeometry(0.08, 0.2, 6), L.belly, 0, 0.44, -0.38).rotation.x = -Math.PI / 2;
-      if (L.kind === 'bat')
-        for (const sx of [-1, 1]) {
-          const w = add(new THREE.ConeGeometry(0.22, 0.5, 3), L.belly, sx * 0.42, 0.5, 0.05);
-          w.rotation.z = sx * -1.3;
-        }
-      else add(new THREE.SphereGeometry(0.1, 8, 6), L.item, 0.3, 0.32, -0.22);
-    } else if (L.kind === 'bear' || L.kind === 'mole') {
-      if (L.kind === 'bear') for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.1, 8, 6), L.body, sx * 0.22, 0.8, 0.02);
-      else add(new THREE.SphereGeometry(0.08, 8, 6), 0xff8fab, 0, 0.42, -0.36, body, false);
-      add(new THREE.BoxGeometry(0.2, 0.2, 0.2), L.item, 0.32, 0.34, -0.2);
-    } else if (L.kind === 'bunny') {
-      for (const sx of [-1, 1]) add(new THREE.CapsuleGeometry(0.06, 0.3, 4, 8), L.body, sx * 0.12, 0.98, 0.02);
-      add(new THREE.SphereGeometry(0.09, 8, 6), L.item, 0.3, 0.34, -0.2);
-    } else if (L.kind === 'bird') {
-      add(new THREE.ConeGeometry(0.07, 0.18, 6), 0xffa94d, 0, 0.46, -0.38).rotation.x = -Math.PI / 2;
-      for (const sx of [-1, 1]) {
-        const w = add(new THREE.SphereGeometry(0.14, 8, 6), L.body, sx * 0.34, 0.4, 0.02);
-        w.scale.set(0.5, 1, 1);
-      }
-      add(new THREE.SphereGeometry(0.06, 6, 6), L.item, 0, 0.8, 0.04);
-    } else if (L.kind === 'robot') {
-      add(new THREE.BoxGeometry(0.42, 0.28, 0.36), L.body, 0, 0.82, 0);
-      add(new THREE.CylinderGeometry(0.015, 0.015, 0.2, 4), 0x495057, 0, 1.04, 0, body, false);
-      add(new THREE.SphereGeometry(0.05, 6, 6), L.item, 0, 1.15, 0);
-      for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.12, 0.12, 0.2), L.item, sx * 0.38, 0.4, -0.12);
-    } else if (L.kind === 'ghost') {
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        add(new THREE.ConeGeometry(0.07, 0.18, 5), L.body, Math.cos(a) * 0.24, 0.1, Math.sin(a) * 0.24).rotation.x = Math.PI;
-      }
-      add(new THREE.SphereGeometry(0.1, 8, 6), L.item, 0.3, 0.42, -0.22);
-    }
-    if (L.hat != null) {
-      add(new THREE.CylinderGeometry(0.2, 0.22, 0.14, 10), L.hat, 0, L.kind === 'robot' ? 1.0 : 0.8, 0);
-    }
-    // 눈
-    for (const sx of [-1, 1]) {
-      const yy = L.kind === 'frog' ? 0.8 : L.kind === 'robot' ? 0.84 : 0.52;
-      const zz = L.kind === 'frog' ? -0.17 : L.kind === 'robot' ? -0.19 : -0.3;
-      add(new THREE.SphereGeometry(0.05, 6, 6), 0x111111, sx * (L.kind === 'frog' ? 0.15 : 0.11), yy, zz, body, false);
-    }
-  }
-  if (L.kind === 'golem')
-    for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.05, 6, 6), 0x111111, sx * 0.11, 0.86, -0.27, body, false);
-  // 발밑 팀 고리
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.5, 24), new THREE.MeshBasicMaterial({ color: TEAM_HEX[team], transparent: true, opacity: 0.9 }));
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.03;
-  g.add(ring);
-  // 보호막 거품, 느려짐 고리 (평소엔 숨김)
-  const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.28, depthWrite: false }));
-  bubble.position.y = 0.5;
-  bubble.visible = false;
-  const frost = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 24), new THREE.MeshBasicMaterial({ color: 0x74c0fc, transparent: true, opacity: 0.85 }));
-  frost.rotation.x = -Math.PI / 2;
-  frost.position.y = 0.05;
-  frost.visible = false;
-  g.add(bubble, frost);
-  g.userData = { body, ring, bubble, frost };
-  return g;
-}
 
 // ---------- 무대 ----------
 export class ArenaStage {
@@ -134,6 +34,8 @@ export class ArenaStage {
     this.sun = new THREE.DirectionalLight(0xffffff, 1.5);
     this.sun.position.set(6, 14, 4);
     this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.03;
     Object.assign(this.sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 40 });
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.world = new THREE.Group();
@@ -161,7 +63,10 @@ export class ArenaStage {
       this.renderer.domElement.remove();
     }
     const r = new THREE.WebGLRenderer({ antialias: high, powerPreference: high ? 'high-performance' : 'low-power' });
-    r.setPixelRatio(Math.min(devicePixelRatio || 1, high ? 2 : 1.25));
+    this.maxRatio = Math.min(devicePixelRatio || 1, high ? 2 : 1.25);
+    r.setPixelRatio(this.maxRatio);
+    this.perf = { acc: 0, n: 0, step: 0, warm: 3 };
+    this.fxs.lite = !high;
     r.shadowMap.enabled = high;
     r.shadowMap.type = THREE.PCFShadowMap;
     this.sun.castShadow = high;
@@ -170,6 +75,16 @@ export class ArenaStage {
     this.container.prepend(r.domElement);
     this.renderer = r;
     this.high = high;
+    this.composer?.dispose();
+    this.composer = null;
+    if (high && BIG_SCREEN) {
+      const c = new EffectComposer(r);
+      c.addPass(new RenderPass(this.scene, this.camera));
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.35, 0.9);
+      c.addPass(this.bloom);
+      c.addPass(new OutputPass());
+      this.composer = c;
+    }
     this.resize();
     r.setAnimationLoop(() => this.loop());
   }
@@ -179,6 +94,10 @@ export class ArenaStage {
     const w = this.container.clientWidth || innerWidth;
     const h = this.container.clientHeight || innerHeight;
     this.renderer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setSize(w, h);
+      this.bloom.setSize(w * 0.5, h * 0.5); // 빛 번짐은 절반 해상도로 가볍게
+    }
     this.camera.aspect = w / h;
     this.camera.fov = w < h ? 50 : 42;
     this.camera.updateProjectionMatrix();
@@ -188,113 +107,43 @@ export class ArenaStage {
     return this.camera.aspect < 1;
   }
 
+  /**
+   * 화질 자동 낮춤: 3초 평균이 목표(높음 50fps / 낮음 28fps)보다 느리면 한 단계씩 내림.
+   * 순서: 빛 번짐 끔 → 픽셀 비율 낮춤 → 그림자 끔 → 입자 절반 → 픽셀 비율 1 (그 아래는 글자·선이 흐려져서 안 내림)
+   */
+  autoTune(raw) {
+    const P = this.perf;
+    if (!P || document.hidden || raw > 2) return;
+    if (P.warm > 0) return void (P.warm -= raw);
+    P.acc += raw;
+    P.n++;
+    if (P.acc < 3) return;
+    const fps = P.n / P.acc;
+    this.fps = fps;
+    P.acc = 0;
+    P.n = 0;
+    if (fps >= (this.high ? 50 : 28)) return;
+    const r = this.renderer;
+    const steps = [
+      () => this.composer && ((this.composer = null), true),
+      () => r.getPixelRatio() > 1.25 && (r.setPixelRatio(1.25), this.resize(), true),
+      () => r.shadowMap.enabled && ((r.shadowMap.enabled = false), (this.sun.castShadow = false), this.scene.traverse((o) => o.material && (o.material.needsUpdate = true)), true),
+      () => !this.fxs.lite && ((this.fxs.lite = true), true),
+      () => r.getPixelRatio() > 1 && (r.setPixelRatio(1), this.resize(), true),
+    ];
+    for (const f of steps) if (f()) return void (this.qualityDrops = (this.qualityDrops || 0) + 1, P.warm = 1.5);
+  }
+
   // ---------- 맵 ----------
   buildMap(s) {
     this.world.clear();
     const { w, h, rows } = s.map;
-    // 맵 분위기마다 바닥 색 [바닥, 체크무늬, 하늘]
-    const THEME = { park: ['#9ccf6e', '#93c766', 0x9fd8ef], town: ['#d8c9a8', '#cdbd9a', 0xbfe3f2], cave: ['#8f8aa8', '#85809e', 0x4a4560], beach: ['#f2dfa7', '#ead598', 0x8fdcf5], desert: ['#e3b778', '#d9ab6a', 0xf6d9a8] };
-    const th = THEME[s.map.theme] || THEME.park;
-    this.scene.background.setHex(th[2]);
-    const tex = canvasTexture(
-      'sa-ground-' + (s.map.theme || 'park'),
-      (ctx, W, H) => {
-        ctx.fillStyle = th[0];
-        ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = th[1];
-        ctx.fillRect(0, 0, W / 2, H / 2);
-        ctx.fillRect(W / 2, H / 2, W / 2, H / 2);
-        ctx.fillStyle = 'rgba(255,255,255,.12)';
-        for (let i = 0; i < 6; i++) ctx.fillRect(((i * 37) % 100) * (W / 100), ((i * 59) % 100) * (H / 100), 6, 3);
-      },
-      64,
-      64,
-    );
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(w / 2, h / 2);
-    tex.magFilter = THREE.NearestFilter;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: tex }));
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(w / 2, 0, h / 2);
-    ground.receiveShadow = true;
-    this.world.add(ground);
-    // 바깥 울타리
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(w + 2, 0.6, h + 2), toonMat(0x6e8b5a));
-    rim.position.set(w / 2, -0.32, h / 2);
-    this.world.add(rim);
-    const fence = new THREE.Group();
-    const postGeo = new THREE.BoxGeometry(0.5, 0.9, 0.5);
-    const fenceMat = toonMat(0xd9a066);
-    for (let x = -0.25; x <= w + 0.25; x += 1) {
-      for (const z of [-0.25, h + 0.25]) {
-        const m = new THREE.Mesh(postGeo, fenceMat);
-        m.position.set(x, 0.45, z);
-        fence.add(m);
-      }
-    }
-    for (let z = 0.75; z <= h - 0.25; z += 1)
-      for (const x of [-0.25, w + 0.25]) {
-        const m = new THREE.Mesh(postGeo, fenceMat);
-        m.position.set(x, 0.45, z);
-        fence.add(m);
-      }
-    this.world.add(fence);
-
-    const cells = { '#': [], x: [], '"': [], '~': [], B: [], R: [], '=': [], '^': [], v: [], '<': [], '>': [] };
-    rows.forEach((row, y) => [...row].forEach((c, x) => cells[c]?.push({ x, y })));
-    const inst = (geo, matl, list, yy, outline, shadow = true) => {
-      const m = new THREE.InstancedMesh(geo, matl, Math.max(1, list.length));
-      list.forEach((c, i) => {
-        _m.makeTranslation(c.x + 0.5, yy, c.y + 0.5);
-        m.setMatrixAt(i, _m);
-      });
-      m.count = list.length;
-      m.castShadow = shadow;
-      m.receiveShadow = true;
-      this.world.add(m);
-      if (outline) {
-        const o = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }), Math.max(1, list.length));
-        list.forEach((c, i) => {
-          _m.compose(_v.set(c.x + 0.5, yy, c.y + 0.5), _q.identity(), _s.set(1.06, 1.04, 1.06));
-          o.setMatrixAt(i, _m);
-        });
-        o.count = list.length;
-        this.world.add(o);
-        m.userData.outline = o;
-      }
-      return m;
-    };
-    inst(new THREE.BoxGeometry(1, 1.1, 1), toonMat(0xb08968), cells['#'], 0.55, true);
-    const wallTop = inst(new THREE.BoxGeometry(1.02, 0.18, 1.02), toonMat(0x7fb069), cells['#'], 1.15, false);
-    wallTop.castShadow = false;
-    this.boxCells = cells.x.map((c) => ({ ...c }));
-    this.boxes = inst(new THREE.BoxGeometry(0.86, 0.8, 0.86), toonMat(0xe0a458), cells.x, 0.4, true);
-    const bushMat = toonMat(0x2f9e44);
-    bushMat.transparent = true;
-    this.bushMat = bushMat;
-    this.bushes = inst(new THREE.DodecahedronGeometry(0.62, 0), bushMat, cells['"'], 0.45, false, false);
-    const water = inst(new THREE.BoxGeometry(1, 0.1, 1), new THREE.MeshLambertMaterial({ color: 0x4dabf7 }), cells['~'], 0.02, false, false);
-    water.receiveShadow = false;
-    for (const [k, team] of [
-      ['B', 0],
-      ['R', 1],
-    ])
-      inst(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 16), new THREE.MeshBasicMaterial({ color: TEAM_HEX[team], transparent: true, opacity: 0.45 }), cells[k], 0.03, false, false);
-    // 골대 칸 (노란 줄무늬 바닥)
-    inst(new THREE.BoxGeometry(1, 0.06, 1), new THREE.MeshBasicMaterial({ color: 0xffd43b }), cells['='], 0.03, false, false);
-    // 점프대: 바닥 원판 + 가는 방향 화살표
-    const padDir = { '^': [0, -1], v: [0, 1], '<': [-1, 0], '>': [1, 0] };
-    for (const k of Object.keys(padDir))
-      for (const c of cells[k]) {
-        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.48, 0.12, 16), toonMat(0x22b8cf));
-        pad.position.set(c.x + 0.5, 0.06, c.y + 0.5);
-        addOutline(pad, { color: INK, thickness: 0.03 });
-        const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.36, 3), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-        arrow.rotation.x = -Math.PI / 2;
-        arrow.rotation.z = -Math.atan2(padDir[k][0], -padDir[k][1]);
-        arrow.position.set(c.x + 0.5, 0.14, c.y + 0.5);
-        this.world.add(pad, arrow);
-      }
+    const A = buildArena(this.world, this.scene, s.map);
+    this.arena = A;
+    this.boxes = A.boxes;
+    this.boxCells = A.boxCells;
+    this.bushes = A.bushes;
+    this.bushMat = A.bushMat;
     // 모드별 물건
     if (s.mode === 'gem') {
       const mine = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.05, 0.25, 8), toonMat(0x7048e8));
@@ -337,10 +186,10 @@ export class ArenaStage {
     const i = this.boxCells.findIndex((c) => c.x === tx && c.y === ty);
     if (i < 0) return;
     _m.makeScale(0, 0, 0);
-    this.boxes.setMatrixAt(i, _m);
-    this.boxes.userData.outline.setMatrixAt(i, _m);
-    this.boxes.instanceMatrix.needsUpdate = true;
-    this.boxes.userData.outline.instanceMatrix.needsUpdate = true;
+    for (const p of this.boxes.userData.parts) {
+      p.setMatrixAt(i, _m);
+      p.instanceMatrix.needsUpdate = true;
+    }
     this.burst(tx + 0.5, ty + 0.5, 0xe0a458, 10);
   }
 
@@ -370,9 +219,9 @@ export class ArenaStage {
       m.rotation.x = -Math.PI / 2;
       return m;
     });
-    const pGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
-    this.partPool = pool(80, () => new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ color: 0xffffff })));
     this.fx = [];
+    this.fxs = new FxSystem(this.fxGroup);
+    this.trails = new TrailSet(this.fxGroup);
     // 조준선
     const aimMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false });
     this.aimBar = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), aimMat);
@@ -391,27 +240,54 @@ export class ArenaStage {
   }
 
   burst(x, z, color, n = 8, y = 0.4) {
-    let k = 0;
-    for (const m of this.partPool) {
-      if (m.visible) continue;
-      m.visible = true;
-      m.material.color.setHex(color);
-      m.position.set(x, y, z);
-      const a = Math.random() * Math.PI * 2;
-      const sp = 2 + Math.random() * 3;
-      this.fx.push({ m, life: 0.45, vx: Math.cos(a) * sp, vy: 3 + Math.random() * 3, vz: Math.sin(a) * sp });
-      if (++k >= n) break;
-    }
+    this.fxs.burst(x, z, color, n, y);
   }
 
   boom(x, z, r, color) {
-    const m = this.boomPool.find((b) => !b.visible);
-    if (!m) return;
-    m.visible = true;
-    m.material.color.setHex(color);
-    m.position.set(x, 0.08, z);
-    this.fx.push({ m, life: 0.35, ring: r, max: 0.35 });
-    this.burst(x, z, color, 10, 0.3);
+    const f = this.fxs;
+    f.ring(x, z, r, color, 0.4);
+    f.ring(x, z, r * 0.6, 0xffffff, 0.25);
+    f.flash(x, 0.4, z, color, r * 2.2, 0.25);
+    f.burst(x, z, color, 12, 0.3, 1.2);
+    f.puff(x, z, 0xdee2e6, 5, 0.2, r * 0.6, 1.1);
+  }
+
+  /** 쏠 때 총구 빛 */
+  muzzle(id, color) {
+    const m = this.models.get(id);
+    if (!m || !m.visible) return;
+    const a = m.rotation.y;
+    this.fxs.flash(m.position.x - Math.sin(a) * 0.55 + Math.cos(a) * 0.25, 0.55, m.position.z - Math.cos(a) * 0.55 - Math.sin(a) * 0.25, color, 0.9, 0.1);
+  }
+
+  /** 맞은 자리: 하얀 번쩍 + 조각 */
+  impact(x, z, color, big = false) {
+    this.fxs.flash(x, 0.6, z, 0xffffff, big ? 1.6 : 1.1, 0.12);
+    this.fxs.flash(x, 0.6, z, color, big ? 2 : 1.3, 0.2);
+    this.fxs.burst(x, z, color, big ? 8 : 4, 0.55);
+  }
+
+  /** 필살기 쓸 때: 빛기둥 + 고리 두 개 */
+  superFx(x, z, color) {
+    const f = this.fxs;
+    f.pillar(x, z, color);
+    f.ring(x, z, 1.8, color, 0.5);
+    f.ring(x, z, 1.1, 0xffffff, 0.3);
+    f.flash(x, 0.8, z, color, 3, 0.3);
+    f.burst(x, z, 0xffe066, 10, 0.5, 1.3);
+  }
+
+  /** 쓰러뜨림: 큰 번쩍 + 연기 + 조각 */
+  koFx(x, z, color) {
+    const f = this.fxs;
+    f.flash(x, 0.6, z, 0xffffff, 2.4, 0.2);
+    f.ring(x, z, 1.4, color, 0.45);
+    f.burst(x, z, color, 16, 0.5, 1.3);
+    f.puff(x, z, 0xf1f3f5, 6, 0.3, 0.4, 1.2);
+  }
+
+  dust(x, z) {
+    this.fxs.puff(x, z, 0xe6dcc6, 3, 0.12, 0.3, 0.7);
   }
 
   shake(amount) {
@@ -476,9 +352,23 @@ export class ArenaStage {
         this.world.add(m);
         this.models.set(p.id, m);
       }
+      const u = m.userData;
+      // 쓰러짐: 0.55초 동안 뒤로 넘어지며 작아진 뒤 사라짐
+      if (!p.alive && m.visible && u.dying == null) u.dying = 0.55;
+      if (p.alive) u.dying = null;
+      if (u.dying != null && u.dying > 0) {
+        u.dying -= dt;
+        const k = 1 - Math.max(0, u.dying) / 0.55;
+        u.rig.rotation.x = k * 1.5;
+        u.rig.position.y = Math.sin(k * Math.PI) * 0.3;
+        m.scale.setScalar(MODEL_SCALE * (1 - k * k * 0.9));
+        if (u.dying <= 0) m.visible = false;
+        continue;
+      }
       const visible = p.alive && !p.hidden;
       m.visible = visible;
       if (!visible) continue;
+      m.scale.setScalar(MODEL_SCALE);
       // 부드럽게 따라가기 (온라인 보간 자리)
       const k = 1 - Math.exp(-dt * 25);
       const moved = Math.hypot(p.x - m.position.x, p.y - m.position.z);
@@ -492,23 +382,22 @@ export class ArenaStage {
       let d = target - m.rotation.y;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       m.rotation.y += d * Math.min(1, dt * 14);
-      const body = m.userData.body;
       const walking = moved > 0.004;
-      m.userData.walk = (m.userData.walk || 0) + (walking ? dt * 14 : 0);
-      body.position.y = walking ? Math.abs(Math.sin(m.userData.walk)) * 0.08 : 0;
-      body.scale.y += (1 - body.scale.y) * Math.min(1, dt * 12);
+      animateModel(m, dt, { walking, dashing: p.dashing });
+      // 필살기 준비되면 발밑 고리가 금색으로 반짝
+      const ready = p.superCharge >= 1;
+      u.ring.material.color.setHex(ready && Math.sin(this.clock.elapsedTime * 8) > 0 ? 0xffd43b : TEAM_HEX[p.team]);
+      if (p.dashing) this.fxs.puff(m.position.x, m.position.z, TEAM_HEX[p.team], 1, 0.4, 0.1, 0.8);
+      else if (walking && !p.inBush && Math.random() < dt * 5) this.dust(m.position.x, m.position.z);
       m.userData.bubble.visible = !!p.shield && p.alive;
       m.userData.frost.visible = p.slow > 0 && p.alive;
-      if (p.dashing) body.rotation.x = -0.35;
-      else body.rotation.x *= 0.8;
       // 내 것이 수풀 속이면 반투명
-      const ghost = p.inBush;
-      body.traverse((o) => {
-        if (o.material && o.material.opacity !== undefined && o.material.isMeshToonMaterial) {
-          o.material.transparent = ghost;
-          o.material.opacity = ghost ? 0.55 : 1;
-        }
-      });
+      const mat = m.userData.mat;
+      if (mat.transparent !== !!p.inBush) {
+        mat.transparent = !!p.inBush;
+        mat.opacity = p.inBush ? 0.55 : 1;
+        mat.needsUpdate = true;
+      }
     }
     for (const [id, m] of this.models)
       if (!seen.has(id)) {
@@ -522,13 +411,15 @@ export class ArenaStage {
       const m = this.bulletPool[i++];
       if (!m) break;
       m.visible = true;
-      m.material = this.bulletMats[b.team === snap.players[me]?.team ? 'light' : 'team'][b.team];
+      m.material = this.bulletMats.light[b.team];
       m.position.set(b.x, 0.45 + (b.h || 0), b.y);
-      if (b.kind === 'pierce') {
-        m.scale.set(1.2, 0.8, 1.2);
-      } else if (b.kind === 'lob') m.scale.setScalar(1.8);
-      else m.scale.setScalar(1);
+      this.trails.show(i - 1, b, b.sup ? 0xffd43b : TEAM_HEX[b.team], 0.45 + (b.h || 0));
+      const sc = b.sup ? 1.3 : 1;
+      if (b.kind === 'pierce') m.scale.set(1 * sc, 0.7 * sc, 1 * sc);
+      else if (b.kind === 'lob') m.scale.setScalar(1.6 * sc);
+      else m.scale.setScalar(0.8 * sc);
     }
+    this.trails.hideFrom(i);
     for (; i < this.bulletPool.length; i++) this.bulletPool[i].visible = false;
 
     // 보석
@@ -590,13 +481,15 @@ export class ArenaStage {
     this.preview = null;
     if (!chId) return;
     const m = buildModel(chId, 0);
-    m.scale.setScalar(2.4);
+    m.scale.setScalar(2.2);
     this.preview = m;
     this.scene.add(m);
   }
 
   loop() {
-    const dt = Math.min(0.05, this.clock.getDelta());
+    const raw = this.clock.getDelta();
+    const dt = Math.min(0.05, raw);
+    this.autoTune(raw);
     this.onFrame?.(dt);
     // 효과
     for (let i = this.fx.length - 1; i >= 0; i--) {
@@ -619,10 +512,13 @@ export class ArenaStage {
     }
     if (this.preview) {
       this.preview.rotation.y += dt * 0.9;
+      animateModel(this.preview, dt);
       this.camPos.set(0, 3.2, 7.5);
       this.camLook.set(0, 1.1, 0);
       this.preview.position.set(this.portrait ? 0 : 2.2, 0, 0);
     }
+    this.fxs.update(dt);
+    this.arena?.tick(this.clock.elapsedTime);
     // 흔들림 (trauma²)
     this.trauma = Math.max(0, this.trauma - dt * 1.8);
     const sh = this.trauma * this.trauma * 0.35;
@@ -634,6 +530,7 @@ export class ArenaStage {
       this.sun.position.set(this.camLook.x + 5, 14, this.camLook.z + 4);
       this.sun.target.position.copy(this.camLook);
     }
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
   }
 }

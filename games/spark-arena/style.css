@@ -104,3 +104,17 @@ body.sa-picking .modal { background: transparent; align-items: flex-end; }
 .sa-result tr.t1 td:first-child { border-left: 4px solid var(--sa-red); }
 .sa-result tr.me { background: #fff3bf; font-weight: 700; }
 .sa-pick-note { text-align: center; font-size: .8rem; color: #e8590c; margin: 0 0 6px; font-weight: 700; }
+
+/* 오른쪽 조준 조이스틱 (공격·필살 버튼을 끌 때 보임) */
+.sa-aimjoy { width: 176px; height: 176px; margin: -88px 0 0 -88px; background: rgba(255,224,102,.16); border-color: rgba(255,224,102,.75); z-index: -1; }
+.sa-aimjoy .sa-joy-knob { width: 56px; height: 56px; background: rgba(255,224,102,.9); }
+.sa-aimjoy.sup { background: rgba(255,212,59,.22); border-color: #fab005; }
+.sa-aimjoy.cancel { border-color: rgba(240,62,62,.8); background: rgba(240,62,62,.15); }
+/* 손가락으로 누르는 버튼은 48px 이상 */
+@media (pointer: coarse) { #hud .icon-btn, .sa-controls .icon-btn { width: 48px; height: 48px; } }
+/* 세로 화면: 버튼을 조금 위로 띄워 엄지가 편하게 */
+@media (orientation: portrait) {
+  .sa-fire { bottom: calc(40px + var(--safe-b)); }
+  .sa-super { bottom: calc(146px + var(--safe-b)); right: calc(34px + env(safe-area-inset-right, 0px)); }
+}
+@media (max-width: 520px) { .sa-feed { top: calc(104px + var(--safe-t)); } }

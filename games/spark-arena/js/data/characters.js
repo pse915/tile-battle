@@ -24,15 +24,15 @@ export const CHARACTERS = [
     emoji: '🦝',
     role: 'tank',
     desc: '부엌 솥뚜껑을 방패 삼아 맨 앞에서 버텨요. 가까이 붙으면 아주 아파요.',
-    hp: 5400,
+    hp: 5200,
     speed: 2.35,
     look: { body: 0x8a6a4a, belly: 0xe9dcc7, item: 0x9aa3ad, kind: 'raccoon' },
-    attack: { shape: 'spread', count: 5, angle: 46, range: 3.3, dmg: 360, speed: 13, reload: 1.5 },
+    attack: { shape: 'spread', count: 5, angle: 46, range: 3.3, dmg: 340, speed: 13, reload: 1.5 },
     super: {
       name: '뚜껑 돌진',
       desc: '앞으로 5칸 돌진해 부딪힌 적에게 큰 피해를 주고 상자를 부숴요.',
       cost: 3200,
-      effects: [{ op: 'dash', dist: 5, speed: 13, dmg: 1300, radius: 1.1, knock: 1.6, breakBoxes: true }],
+      effects: [{ op: 'dash', dist: 5, speed: 13, dmg: 1260, radius: 1.1, knock: 1.6, breakBoxes: true }],
     },
     trait: { name: '튼튼한 뚜껑', desc: '받는 피해가 15% 줄어요.', op: 'dmgTaken', mul: 0.85 },
   },
@@ -42,15 +42,15 @@ export const CHARACTERS = [
     emoji: '🐸',
     role: 'assault',
     desc: '물총을 세 줄기로 쏴요. 빠르게 재장전하며 앞에서 싸워요.',
-    hp: 3700,
+    hp: 3050,
     speed: 2.85,
     look: { body: 0x5cb85c, belly: 0xd8f0b0, item: 0x3bc9db, kind: 'frog' },
-    attack: { shape: 'spread', count: 3, angle: 16, range: 6, dmg: 420, speed: 15, reload: 1.15 },
+    attack: { shape: 'spread', count: 3, angle: 16, range: 6, dmg: 350, speed: 15, reload: 1.15 },
     super: {
       name: '물대포',
       desc: '적을 꿰뚫는 큰 물줄기를 쏴서 멀리 밀어내요.',
       cost: 3600,
-      effects: [{ op: 'shoot', shape: 'pierce', range: 7.5, dmg: 1100, speed: 12, width: 0.55, knock: 2.2 }],
+      effects: [{ op: 'shoot', shape: 'pierce', range: 7.5, dmg: 910, speed: 12, width: 0.55, knock: 2.2 }],
     },
     trait: { name: '촉촉한 손', desc: '재장전이 15% 빨라요.', op: 'reload', mul: 0.85 },
   },
@@ -60,15 +60,15 @@ export const CHARACTERS = [
     emoji: '✈️',
     role: 'sniper',
     desc: '멀리서 종이비행기를 날려 적을 꿰뚫어요. 몸은 약하니 거리를 지켜요.',
-    hp: 2600,
+    hp: 2050,
     speed: 2.7,
     look: { body: 0xffc9a8, belly: 0xff8fab, item: 0xf8f9fa, kind: 'girl' },
-    attack: { shape: 'pierce', range: 9.5, dmg: 1050, speed: 16, reload: 1.9, width: 0.2 },
+    attack: { shape: 'pierce', range: 9.5, dmg: 830, speed: 16, reload: 1.9, width: 0.2 },
     super: {
       name: '비행기 편대',
       desc: '꿰뚫는 비행기 5대를 부채꼴로 한꺼번에 날려요.',
       cost: 3000,
-      effects: [{ op: 'shoot', shape: 'pierce', count: 5, angle: 36, range: 10, dmg: 900, speed: 17, width: 0.2 }],
+      effects: [{ op: 'shoot', shape: 'pierce', count: 5, angle: 36, range: 10, dmg: 710, speed: 17, width: 0.2 }],
     },
     trait: { name: '먼 바람', desc: '멀리 있는 적일수록 피해가 최대 30% 커져요.', op: 'farDamage', bonus: 0.3 },
   },
@@ -78,15 +78,15 @@ export const CHARACTERS = [
     emoji: '🪴',
     role: 'thrower',
     desc: '벽 너머로 씨앗 폭탄을 던져요. 숨은 적을 몰아내는 데 좋아요.',
-    hp: 3200,
+    hp: 2950,
     speed: 2.45,
     look: { body: 0xc8693a, belly: 0x6bbf59, item: 0x8d5524, kind: 'golem' },
-    attack: { shape: 'lob', range: 7, dmg: 950, speed: 9, reload: 1.7, splash: 1.15 },
+    attack: { shape: 'lob', range: 7, dmg: 860, speed: 9, reload: 1.7, splash: 1.15 },
     super: {
       name: '덩굴 폭탄',
       desc: '아주 큰 화분을 던져 넓은 곳을 터뜨리고 적을 밀어내요.',
       cost: 3400,
-      effects: [{ op: 'shoot', shape: 'lob', range: 7.5, dmg: 1500, speed: 8, splash: 2.2, knock: 1.4, breakBoxes: true }],
+      effects: [{ op: 'shoot', shape: 'lob', range: 7.5, dmg: 1360, speed: 8, splash: 2.2, knock: 1.4, breakBoxes: true }],
     },
     trait: { name: '광합성', desc: '쉬고 있을 때 체력이 60% 더 빨리 차요.', op: 'regen', mul: 1.6 },
   },
@@ -96,7 +96,7 @@ export const CHARACTERS = [
     emoji: '🐻',
     role: 'tank',
     desc: '큰 종을 휘둘러 가까운 적을 넓게 때려요.',
-    hp: 5800,
+    hp: 6650,
     speed: 2.3,
     look: {
       kind: 'bear',
@@ -109,7 +109,7 @@ export const CHARACTERS = [
       count: 4,
       angle: 60,
       range: 2.6,
-      dmg: 400,
+      dmg: 450,
       speed: 13,
       reload: 1.4
     },
@@ -121,7 +121,7 @@ export const CHARACTERS = [
         {
           op: 'blink',
           dist: 4,
-          dmg: 1200,
+          dmg: 1380,
           radius: 1.6,
           slow: 1.5
         }
@@ -140,7 +140,7 @@ export const CHARACTERS = [
     emoji: '🐌',
     role: 'tank',
     desc: '느리지만 단단한 껍데기로 친구들을 지켜 줘요.',
-    hp: 6200,
+    hp: 7300,
     speed: 2.15,
     look: {
       kind: 'mole',
@@ -151,7 +151,7 @@ export const CHARACTERS = [
     attack: {
       shape: 'line',
       range: 4.5,
-      dmg: 700,
+      dmg: 830,
       speed: 12,
       reload: 1.6
     },
@@ -181,7 +181,7 @@ export const CHARACTERS = [
     emoji: '🐗',
     role: 'tank',
     desc: '짐 상자로 들이받아요. 한 방이 묵직해요.',
-    hp: 5200,
+    hp: 6450,
     speed: 2.5,
     look: {
       kind: 'bear',
@@ -192,7 +192,8 @@ export const CHARACTERS = [
     attack: {
       shape: 'melee',
       range: 1.8,
-      dmg: 1100,
+      lunge: 2.8,
+      dmg: 1360,
       speed: 14,
       reload: 1.3
     },
@@ -205,7 +206,7 @@ export const CHARACTERS = [
           op: 'dash',
           dist: 7,
           speed: 14,
-          dmg: 900,
+          dmg: 1110,
           radius: 1,
           knock: 2.4,
           breakBoxes: true
@@ -225,7 +226,7 @@ export const CHARACTERS = [
     emoji: '🦊',
     role: 'assault',
     desc: '폭죽을 두 발씩 쏘아요. 필살기는 터지는 큰 폭죽이에요.',
-    hp: 3600,
+    hp: 3000,
     speed: 2.8,
     look: {
       kind: 'fox',
@@ -238,7 +239,7 @@ export const CHARACTERS = [
       count: 2,
       angle: 10,
       range: 6.5,
-      dmg: 520,
+      dmg: 440,
       speed: 16,
       reload: 1.1
     },
@@ -251,7 +252,7 @@ export const CHARACTERS = [
           op: 'shoot',
           shape: 'lob',
           range: 7,
-          dmg: 1400,
+          dmg: 1160,
           speed: 9,
           splash: 1.8
         }
@@ -270,7 +271,7 @@ export const CHARACTERS = [
     emoji: '🤖',
     role: 'assault',
     desc: '빠른 나사못을 쏘는 튼튼한 로봇이에요.',
-    hp: 4000,
+    hp: 4300,
     speed: 2.6,
     look: {
       kind: 'robot',
@@ -281,7 +282,7 @@ export const CHARACTERS = [
     attack: {
       shape: 'line',
       range: 6,
-      dmg: 650,
+      dmg: 690,
       speed: 18,
       reload: 1
     },
@@ -296,7 +297,7 @@ export const CHARACTERS = [
           count: 9,
           angle: 80,
           range: 5,
-          dmg: 380,
+          dmg: 410,
           speed: 14
         }
       ]
@@ -314,7 +315,7 @@ export const CHARACTERS = [
     emoji: '🐧',
     role: 'assault',
     desc: '얼음 조각을 맞은 적은 잠깐 느려져요.',
-    hp: 3400,
+    hp: 4350,
     speed: 2.75,
     look: {
       kind: 'bird',
@@ -325,7 +326,7 @@ export const CHARACTERS = [
     attack: {
       shape: 'line',
       range: 6.5,
-      dmg: 600,
+      dmg: 760,
       speed: 15,
       reload: 1.25,
       slow: 1
@@ -339,7 +340,7 @@ export const CHARACTERS = [
           op: 'shoot',
           shape: 'pierce',
           range: 8,
-          dmg: 900,
+          dmg: 1140,
           speed: 12,
           width: 0.6,
           slow: 2.5
@@ -359,7 +360,7 @@ export const CHARACTERS = [
     emoji: '🦉',
     role: 'sniper',
     desc: '아주 멀리까지 별빛 화살을 쏴요.',
-    hp: 2500,
+    hp: 2050,
     speed: 2.65,
     look: {
       kind: 'bird',
@@ -370,7 +371,7 @@ export const CHARACTERS = [
     attack: {
       shape: 'pierce',
       range: 10,
-      dmg: 1150,
+      dmg: 940,
       speed: 18,
       reload: 2.1,
       width: 0.18
@@ -384,7 +385,7 @@ export const CHARACTERS = [
           op: 'shoot',
           shape: 'pierce',
           range: 11,
-          dmg: 1600,
+          dmg: 1300,
           speed: 22,
           width: 0.3
         }
@@ -403,7 +404,7 @@ export const CHARACTERS = [
     emoji: '🐿️',
     role: 'sniper',
     desc: '빠른 솔방울을 던지고 재빨리 자리를 옮겨요.',
-    hp: 2700,
+    hp: 2750,
     speed: 2.8,
     look: {
       kind: 'cat',
@@ -414,7 +415,7 @@ export const CHARACTERS = [
     attack: {
       shape: 'line',
       range: 9,
-      dmg: 900,
+      dmg: 910,
       speed: 20,
       reload: 1.5
     },
@@ -429,7 +430,7 @@ export const CHARACTERS = [
           count: 3,
           angle: 14,
           range: 10,
-          dmg: 1000,
+          dmg: 1010,
           speed: 19,
           width: 0.2
         }
@@ -448,7 +449,7 @@ export const CHARACTERS = [
     emoji: '🦎',
     role: 'sniper',
     desc: '찰칵! 맞은 적은 눈이 부셔 잠깐 느려져요.',
-    hp: 2800,
+    hp: 2900,
     speed: 2.6,
     look: {
       kind: 'frog',
@@ -459,7 +460,7 @@ export const CHARACTERS = [
     attack: {
       shape: 'line',
       range: 8.5,
-      dmg: 800,
+      dmg: 830,
       speed: 17,
       reload: 1.3,
       slow: 0.6
@@ -473,7 +474,7 @@ export const CHARACTERS = [
           op: 'shoot',
           shape: 'pierce',
           range: 11,
-          dmg: 700,
+          dmg: 730,
           speed: 16,
           width: 1,
           slow: 3
@@ -493,7 +494,7 @@ export const CHARACTERS = [
     emoji: '⛏️',
     role: 'thrower',
     desc: '곡괭이로 돌덩이를 던져요. 필살기는 상자를 부숴요.',
-    hp: 3300,
+    hp: 2950,
     speed: 2.5,
     look: {
       kind: 'mole',
@@ -505,7 +506,7 @@ export const CHARACTERS = [
     attack: {
       shape: 'lob',
       range: 6.5,
-      dmg: 800,
+      dmg: 720,
       speed: 9,
       reload: 1.5,
       splash: 1.3
@@ -519,7 +520,7 @@ export const CHARACTERS = [
           op: 'shoot',
           shape: 'lob',
           range: 8,
-          dmg: 1100,
+          dmg: 980,
           speed: 9,
           splash: 1.6,
           knock: 1,
@@ -540,7 +541,7 @@ export const CHARACTERS = [
     emoji: '🥐',
     role: 'thrower',
     desc: '끈적한 반죽을 던져 적을 느리게 만들어요.',
-    hp: 3000,
+    hp: 2700,
     speed: 2.55,
     look: {
       kind: 'cat',
@@ -552,7 +553,7 @@ export const CHARACTERS = [
     attack: {
       shape: 'lob',
       range: 7.5,
-      dmg: 900,
+      dmg: 810,
       speed: 10,
       reload: 1.6,
       splash: 1,
@@ -567,7 +568,7 @@ export const CHARACTERS = [
           op: 'shoot',
           shape: 'lob',
           range: 7.5,
-          dmg: 1000,
+          dmg: 910,
           speed: 9,
           splash: 2.4,
           slow: 3
@@ -587,7 +588,7 @@ export const CHARACTERS = [
     emoji: '🐙',
     role: 'thrower',
     desc: '물감 방울을 던지고, 필살기로 적 사이에 뛰어들어요.',
-    hp: 3100,
+    hp: 3150,
     speed: 2.5,
     look: {
       kind: 'ghost',
@@ -598,7 +599,7 @@ export const CHARACTERS = [
     attack: {
       shape: 'lob',
       range: 7,
-      dmg: 1000,
+      dmg: 1020,
       speed: 9,
       reload: 1.8,
       splash: 1.1
@@ -611,7 +612,7 @@ export const CHARACTERS = [
         {
           op: 'blink',
           dist: 4,
-          dmg: 1300,
+          dmg: 1330,
           radius: 1.8,
           slow: 2
         }
@@ -630,7 +631,7 @@ export const CHARACTERS = [
     emoji: '🐰',
     role: 'support',
     desc: '약초 씨앗을 쏘고, 필살기로 주변 친구를 크게 치료해요.',
-    hp: 3200,
+    hp: 4550,
     speed: 2.7,
     look: {
       kind: 'bunny',
@@ -641,7 +642,7 @@ export const CHARACTERS = [
     attack: {
       shape: 'line',
       range: 7,
-      dmg: 500,
+      dmg: 640,
       speed: 15,
       reload: 1.1
     },
@@ -670,7 +671,7 @@ export const CHARACTERS = [
     emoji: '🐢',
     role: 'support',
     desc: '북을 울려 친구들에게 보호막을 씌워 줘요.',
-    hp: 4200,
+    hp: 4400,
     speed: 2.4,
     look: {
       kind: 'bear',
@@ -683,7 +684,7 @@ export const CHARACTERS = [
       count: 3,
       angle: 30,
       range: 5,
-      dmg: 420,
+      dmg: 440,
       speed: 13,
       reload: 1.3
     },
@@ -713,7 +714,7 @@ export const CHARACTERS = [
     emoji: '🐝',
     role: 'support',
     desc: '침을 맞은 적은 느려져요. 필살기는 꿀로 치료하고 지켜 줘요.',
-    hp: 2900,
+    hp: 3300,
     speed: 2.9,
     look: {
       kind: 'bird',
@@ -760,7 +761,7 @@ export const CHARACTERS = [
     emoji: '🏮',
     role: 'support',
     desc: '등불 빛으로 적을 꿰뚫고 느리게 만들어 친구를 도와요.',
-    hp: 3000,
+    hp: 3400,
     speed: 2.65,
     look: {
       kind: 'ghost',
@@ -786,7 +787,7 @@ export const CHARACTERS = [
           op: 'shoot',
           shape: 'lob',
           range: 8,
-          dmg: 600,
+          dmg: 590,
           speed: 9,
           splash: 2.6,
           slow: 3.5
@@ -806,7 +807,7 @@ export const CHARACTERS = [
     emoji: '🐈‍⬛',
     role: 'assassin',
     desc: '수풀에서 기다렸다가 발톱으로 크게 할퀴어요.',
-    hp: 3000,
+    hp: 4400,
     speed: 3.05,
     look: {
       kind: 'cat',
@@ -817,7 +818,8 @@ export const CHARACTERS = [
     attack: {
       shape: 'melee',
       range: 1.6,
-      dmg: 1200,
+      lunge: 3.0,
+      dmg: 1370,
       speed: 14,
       reload: 1.1
     },
@@ -829,7 +831,7 @@ export const CHARACTERS = [
         {
           op: 'blink',
           dist: 5,
-          dmg: 1500,
+          dmg: 1730,
           radius: 1.4
         }
       ]
@@ -847,7 +849,7 @@ export const CHARACTERS = [
     emoji: '🕊️',
     role: 'assassin',
     desc: '종이 표창 세 장을 빠르게 던지고 돌진해요.',
-    hp: 2800,
+    hp: 3500,
     speed: 3,
     look: {
       kind: 'bird',
@@ -860,7 +862,7 @@ export const CHARACTERS = [
       count: 3,
       angle: 22,
       range: 4.5,
-      dmg: 460,
+      dmg: 480,
       speed: 17,
       reload: 0.95
     },
@@ -873,7 +875,7 @@ export const CHARACTERS = [
           op: 'dash',
           dist: 6,
           speed: 16,
-          dmg: 1100,
+          dmg: 1140,
           radius: 1
         }
       ]
@@ -891,7 +893,7 @@ export const CHARACTERS = [
     emoji: '🦇',
     role: 'assassin',
     desc: '어둠 속에서 날아와 물고, 맞은 적을 느리게 만들어요.',
-    hp: 2900,
+    hp: 4650,
     speed: 3,
     look: {
       kind: 'bat',
@@ -902,7 +904,8 @@ export const CHARACTERS = [
     attack: {
       shape: 'melee',
       range: 1.9,
-      dmg: 900,
+      lunge: 2.9,
+      dmg: 1130,
       speed: 14,
       reload: 0.95,
       slow: 0.5
@@ -915,7 +918,7 @@ export const CHARACTERS = [
         {
           op: 'blink',
           dist: 6,
-          dmg: 900,
+          dmg: 1130,
           radius: 2,
           slow: 2.5
         }
@@ -934,7 +937,7 @@ export const CHARACTERS = [
     emoji: '🦀',
     role: 'assassin',
     desc: '양손 가위로 두 번 자르고, 옆걸음으로 돌진해요.',
-    hp: 3300,
+    hp: 4900,
     speed: 2.9,
     look: {
       kind: 'robot',
@@ -947,7 +950,8 @@ export const CHARACTERS = [
       count: 2,
       angle: 40,
       range: 2,
-      dmg: 600,
+      lunge: 3,
+      dmg: 740,
       speed: 14,
       reload: 1
     },
@@ -960,7 +964,7 @@ export const CHARACTERS = [
           op: 'dash',
           dist: 5,
           speed: 15,
-          dmg: 1400,
+          dmg: 1730,
           radius: 1.1,
           knock: 1
         }

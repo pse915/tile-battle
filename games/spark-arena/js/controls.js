@@ -4,6 +4,7 @@
 
 const DEAD = 16; // 이 거리(px) 안에서 떼면 '톡' = 자동 조준
 const JOY_R = 56;
+const AIM_R = 80; // 조준 조이스틱: 이만큼 끌면 사거리 끝
 
 export class Controls {
   constructor(root, stage) {
@@ -20,6 +21,7 @@ export class Controls {
       'beforeend',
       `<div class="sa-controls" id="sa-controls">
         <div class="sa-joy" id="sa-joy" hidden><div class="sa-joy-knob" id="sa-joy-knob"></div></div>
+        <div class="sa-joy sa-aimjoy" id="sa-aimjoy" hidden><div class="sa-joy-knob" id="sa-aimknob"></div></div>
         <button class="sa-btn sa-super" id="sa-super" aria-label="필살기"><span class="sa-super-fill" id="sa-super-fill"></span><b>필살</b></button>
         <button class="sa-btn sa-fire" id="sa-fire" aria-label="공격"><b>공격</b></button>
       </div>`,
@@ -27,6 +29,8 @@ export class Controls {
     this.el = root.querySelector('#sa-controls');
     this.joy = root.querySelector('#sa-joy');
     this.knob = root.querySelector('#sa-joy-knob');
+    this.aimJoy = root.querySelector('#sa-aimjoy');
+    this.aimKnob = root.querySelector('#sa-aimknob');
     this.btns = { attack: root.querySelector('#sa-fire'), super: root.querySelector('#sa-super') };
     this.touch = { joy: null, attack: null, super: null };
     this.bind();
@@ -40,6 +44,7 @@ export class Controls {
       this.aim = null;
       this.keys.clear();
       this.joy.hidden = true;
+      this.aimJoy.hidden = true;
       this.touch = { joy: null, attack: null, super: null };
     }
   }
@@ -105,9 +110,18 @@ export class Controls {
         if (!this.enabled) return;
         e.preventDefault();
         e.stopPropagation();
-        b.setPointerCapture(e.pointerId);
+        try {
+          b.setPointerCapture(e.pointerId);
+        } catch {}
         this.touch[kind] = { id: e.pointerId, x0: e.clientX, y0: e.clientY, far: false, dx: 0, dy: 0 };
         b.classList.add('held');
+        // 오른쪽 조준 조이스틱: 버튼 가운데에 받침이 뜨고 손잡이가 손가락을 따라감
+        const r = b.getBoundingClientRect();
+        this.aimJoy.style.left = r.left + r.width / 2 + 'px';
+        this.aimJoy.style.top = r.top + r.height / 2 + 'px';
+        this.aimJoy.classList.toggle('sup', kind === 'super');
+        this.aimKnob.style.transform = 'translate(-50%,-50%)';
+        this.aimJoy.hidden = false;
       });
       b.addEventListener('pointermove', (e) => {
         const t = this.touch[kind];
@@ -116,9 +130,12 @@ export class Controls {
         t.dy = e.clientY - t.y0;
         const l = Math.hypot(t.dx, t.dy);
         if (l > DEAD) t.far = true;
+        const kl = Math.min(l, AIM_R) / (l || 1);
+        this.aimKnob.style.transform = `translate(calc(-50% + ${t.dx * kl}px), calc(-50% + ${t.dy * kl}px))`;
+        this.aimJoy.classList.toggle('cancel', l <= DEAD && t.far);
         if (l > DEAD) {
           const range = this.getRange?.(kind) || 6;
-          const k = Math.min(1, l / 110);
+          const k = Math.min(1, l / AIM_R);
           this.aim = { kind, ax: (t.dx / l) * range * Math.max(0.25, k), ay: (t.dy / l) * range * Math.max(0.25, k) };
         } else this.aim = t.far ? { kind, cancel: true } : null;
       });
@@ -127,6 +144,8 @@ export class Controls {
         if (!t || t.id !== e.pointerId) return;
         this.touch[kind] = null;
         b.classList.remove('held');
+        this.aimJoy.hidden = true;
+        this.aimJoy.classList.remove('cancel');
         const l = Math.hypot(t.dx, t.dy);
         const aim = this.aim;
         this.aim = null;
