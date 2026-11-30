@@ -746,26 +746,36 @@ function nameplate(ctx, text, w, h, color) {
   ctx.restore();
 }
 
-// ---------- 그림 카드 시트 (img/cards.webp: 4×3칸, 도깨비·1~11) ----------
-// 칸 위치는 시트 픽셀로 잰 값. 12 나무꾼은 시트에 없어서 코드 그림을 그대로 씀
+// ---------- 그림 카드 시트 (4×3칸, 두 장 모두 같은 배치) ----------
+// img/cards.webp: 도깨비·1~11 · img/cards-woodcutter.webp: 마지막 칸이 12 나무꾼
+// 칸 위치는 시트 픽셀로 잰 값
 const SHEET_COLS = [[3, 220], [227, 446], [451, 671], [676, 892]];
 const SHEET_ROWS = [[6, 396], [404, 797], [804, 1195]];
-const SHEET_ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; // 칸 순서(왼→오, 위→아래)의 단계
-let sheet = null;
-/** 시트 이미지를 미리 불러옴 (못 불러오면 코드 그림으로) */
-export async function loadSheet(src = new URL('../img/cards.webp', import.meta.url).href) {
-  try {
-    const im = new Image();
-    im.src = src;
-    await im.decode();
-    sheet = im;
-  } catch {
-    sheet = null;
-  }
+// 단계 → [시트 번호, 칸 번호(왼→오, 위→아래)]
+const SHEET_CELL = { 0: [0, 0], 1: [0, 1], 2: [0, 2], 3: [0, 3], 4: [0, 4], 5: [0, 5], 6: [0, 6], 7: [0, 7], 8: [0, 8], 9: [0, 9], 10: [0, 10], 11: [0, 11], 12: [1, 11] };
+const SHEET_FILES = ['../img/cards.webp', '../img/cards-woodcutter.webp'];
+const sheets = [];
+/** 시트 이미지를 미리 불러옴 (못 불러온 시트의 카드는 코드 그림으로) */
+export async function loadSheet() {
+  await Promise.all(
+    SHEET_FILES.map(async (f, k) => {
+      try {
+        const im = new Image();
+        im.src = new URL(f, import.meta.url).href;
+        await im.decode();
+        sheets[k] = im;
+      } catch {
+        sheets[k] = null;
+      }
+    }),
+  );
 }
+let sheet = null;
 function sheetRect(r) {
-  const i = SHEET_ORDER.indexOf(r);
-  if (!sheet || i < 0) return null;
+  const cell = SHEET_CELL[r];
+  sheet = cell ? sheets[cell[0]] : null;
+  if (!sheet) return null;
+  const i = cell[1];
   const [x0, x1] = SHEET_COLS[i % 4];
   const [y0, y1] = SHEET_ROWS[Math.floor(i / 4)];
   const ins = 2;
