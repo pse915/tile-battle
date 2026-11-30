@@ -5868,17 +5868,65 @@ function newGame(n, o = {}) {
   return g;
 }
 
-function startRound(g, evs) {
+/**
+ * 첫 판 자리 정하기: 모두 덱에서 카드를 한 장씩 뽑아 작은 숫자(높은 단계)부터 영의정 … 머슴.
+ * 도깨비는 가장 낮은 단계(13)로 침. 같은 숫자끼리는 그 사람들만 다시 뽑음
+ */
+function drawSeats(g, rng, evs) {
   const n = g.n;
-  g.round++;
-  const rng = g.rng || Math.random; // 저장했다 불러온 방(JSON)에는 rng가 없음
+  const val = (c) => (c === JOKER ? LOW + 1 : c);
   const deck = makeDeck();
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
-  // 나눠 주기: 첫 판은 아무 자리부터, 다음 판은 영의정부터 (남는 카드는 영의정 쪽이 받아 바꾸기 이점을 조금 덜어 줌)
-  const first = g.order ? g.order[0] : Math.floor(rng() * n);
+  const shown = Array(n).fill(null); // 자리별 마지막으로 뽑은 카드 (화면용)
+  const key = Array.from({ length: n }, () => []); // 뽑은 값들 (다시 뽑은 것까지 차례로)
+  let group = [Array.from({ length: n }, (_, i) => i)];
+  let guard = 0;
+  while (group.some((gp) => gp.length > 1) && guard++ < 20) {
+    const next = [];
+    for (const gp of group) {
+      if (gp.length === 1) {
+        next.push(gp);
+        continue;
+      }
+      for (const s of gp) {
+        if (!deck.length) deck.push(...makeDeck());
+        const c = deck.pop();
+        shown[s] = c;
+        key[s].push(val(c));
+      }
+      // 같은 값끼리 다시 묶음
+      const by = new Map();
+      for (const s of gp) {
+        const v = key[s][key[s].length - 1];
+        if (!by.has(v)) by.set(v, []);
+        by.get(v).push(s);
+      }
+      [...by.keys()].sort((a, b) => a - b).forEach((v) => next.push(by.get(v)));
+    }
+    group = next;
+  }
+  g.order = group.flat();
+  g.order.forEach((s, place) => (g.places[s] = place));
+  // draws: 자리별로 뽑은 카드 차례 (같은 숫자라 다시 뽑았으면 여러 장)
+  evs.push({ type: 'draw', cards: shown, draws: key.map((ks) => ks.map((v) => (v === LOW + 1 ? JOKER : v))), order: g.order.slice() });
+}
+
+function startRound(g, evs) {
+  const n = g.n;
+  g.round++;
+  const rng = g.rng || Math.random; // 저장했다 불러온 방(JSON)에는 rng가 없음
+  const firstRound = !g.order;
+  if (firstRound) drawSeats(g, rng, evs);
+  const deck = makeDeck();
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  // 나눠 주기: 영의정부터 (남는 카드는 영의정 쪽이 받음)
+  const first = g.order[0];
   g.hands = Array.from({ length: n }, () => []);
   deck.forEach((c, i) => g.hands[(first + i) % n].push(c));
   g.hands.forEach(sortHand);
@@ -5892,27 +5940,27 @@ function startRound(g, evs) {
   g.swaps = [];
   g.revolt = null;
   evs.push({ type: 'deal', round: g.round });
-  if (g.order && g.hands[g.order[n - 1]].filter((c) => c === JOKER).length >= 2) {
+  if (!firstRound && g.hands[g.order[n - 1]].filter((c) => c === JOKER).length >= 2) {
     // 반정: 가장 낮은 자리(머슴)가 도깨비 2장을 다 받으면 모든 신분이 뒤집힘. 이번 판은 카드 바꾸기 없음
     const old = g.order[n - 1];
     g.order = g.order.slice().reverse();
     g.order.forEach((s, place) => (g.places[s] = place));
     g.phase = 'play';
-    g.turn = g.order[n - 1]; // 새 머슴(옛 영의정)이 먼저 냄
+    g.turn = g.order[0]; // 새 영의정(옛 머슴)이 먼저 냄
     evs.push({ type: 'banjeong', seat: old, order: g.order.slice() });
     evs.push({ type: 'lead', seat: g.turn });
-  } else if (g.order && jokerHolder(g) >= 0) {
+  } else if (!firstRound && jokerHolder(g) >= 0) {
     // 머슴이 아닌 사람이 도깨비 2장: 혁명을 선언하면 이번 판 카드 바꾸기 없음 (선언은 고를 수 있음)
     g.revolt = { seat: jokerHolder(g) };
     g.phase = 'revolt';
     g.turn = g.revolt.seat;
     evs.push({ type: 'revoltAsk', seat: g.turn });
-  } else if (g.order) {
+  } else if (!firstRound) {
     startTaxes(g, evs);
   } else {
     g.phase = 'play';
-    g.turn = first;
-    evs.push({ type: 'lead', seat: first });
+    g.turn = g.order[0]; // 영의정이 먼저 냄
+    evs.push({ type: 'lead', seat: g.turn });
   }
 }
 
@@ -5950,7 +5998,7 @@ function declareRevolt(g, seat, yes) {
   g.moves++;
   if (yes) {
     g.phase = 'play';
-    g.turn = g.order[g.n - 1]; // 바꾸기 없이 머슴이 먼저 냄
+    g.turn = g.order[0]; // 바치기 없이 영의정이 먼저 냄
     evs.push({ type: 'lead', seat: g.turn });
   } else startTaxes(g, evs);
   return evs;
@@ -5989,7 +6037,7 @@ function swapBack(g, seat, cards) {
     g.turn = next.to;
   } else {
     g.phase = 'play';
-    g.turn = g.order[g.n - 1]; // 머슴이 먼저 냄
+    g.turn = g.order[0]; // 영의정이 먼저 냄
     evs.push({ type: 'lead', seat: g.turn });
   }
   return evs;
@@ -6301,6 +6349,11 @@ function runSelfTests(log = true) {
 
   const g = newGame(4, { seed: 7 });
   ok('모두 합쳐 80장, 20장씩', g.hands.flat().length === 80 && g.hands.every((h) => h.length === 20));
+  {
+    const ev = g.startEvents.find((e) => e.type === 'draw');
+    const v = (c) => (c === JOKER ? LOW + 1 : c);
+    ok('첫 판: 카드 뽑기로 자리 정함, 영의정이 먼저', ev && g.order.length === 4 && new Set(g.order).size === 4 && g.turn === g.order[0] && g.phase === 'play' && g.order.every((s, i) => i === 0 || v(ev.cards[g.order[i - 1]]) <= v(ev.cards[s])));
+  }
   // 직접 손패를 정해 흐름 시험
   g.hands = [[3, 3, 7, 9], [2, 2, 8], [10, 10, 10, 10, 6], [1, 0, 5]];
   g.turn = 0;
@@ -6336,22 +6389,27 @@ function runSelfTests(log = true) {
       startRound(t, ev);
       if (ev.some((e) => e.type === 'banjeong')) found = { t, ev };
     }
-    ok('반정: 머슴이 도깨비 2장이면 신분 뒤집힘·바꾸기 없음', found && found.t.order.join() === '3,2,1,0' && found.t.phase === 'play' && !found.t.swap && found.t.turn === 0 && found.t.hands[3].filter((c) => c === JOKER).length === 2);
+    ok('반정: 머슴이 도깨비 2장이면 신분 뒤집힘·바꾸기 없음', found && found.t.order.join() === '3,2,1,0' && found.t.phase === 'play' && !found.t.swap && found.t.turn === 3 && found.t.hands[3].filter((c) => c === JOKER).length === 2);
   }
 
   // 판 끝 + 카드 바꾸기
-  const h = newGame(4, { seed: 3, rounds: 2 });
-  h.hands = [[4], [5, 5], [6], [7]];
-  h.turn = 0;
-  h.phase = 'play';
-  play(h, 0, [4]);
-  pass(h, 1);
-  pass(h, 2);
-  pass(h, 3);
-  play(h, 1, [5, 5]);
-  pass(h, 2);
-  pass(h, 3);
-  play(h, 2, [6]);
+  // 다음 판에 반정이 안 나는 시드를 골라 시험 (반정은 따로 시험함)
+  let h = null;
+  for (let sd = 3; sd < 200; sd++) {
+    h = newGame(4, { seed: sd, rounds: 2 });
+    h.hands = [[4], [5, 5], [6], [7]];
+    h.turn = 0;
+    h.phase = 'play';
+    play(h, 0, [4]);
+    pass(h, 1);
+    pass(h, 2);
+    pass(h, 3);
+    play(h, 1, [5, 5]);
+    pass(h, 2);
+    pass(h, 3);
+    play(h, 2, [6]);
+    if (h.phase === 'swap' || h.phase === 'revolt') break;
+  }
   ok('판 끝: 점수 4·2·1·0', h.round === 2 && h.scores.join() === '4,2,1,0');
   if (h.phase === 'revolt') declareRevolt(h, h.revolt.seat, false); // 도깨비 2장이 누구에게 갔든 이 시험은 바치기로
   ok('다음 판: 머슴 → 영의정 2장, 뒤에서 둘째 → 둘째 1장', h.phase === 'swap' && h.swaps.length === 2 && h.swaps[0].from === 3 && h.swaps[0].to === 0 && h.swaps[0].give.length === 2 && h.swaps[1].from === 2 && h.swaps[1].to === 1 && h.swaps[1].give.length === 1 && h.turn === 0);
@@ -6366,7 +6424,7 @@ function runSelfTests(log = true) {
   const v3 = publicView(h, 3);
   ok('남의 손패와 바꾼 카드는 안 보임', v3.hand.length === h.hands[3].length && !('hands' in v3) && v3.swap.give === null && v1.swap.give.length === 1);
   swapBack(h, 1, h.hands[1].slice(-1));
-  ok('다 돌려주면 머슴이 먼저', h.phase === 'play' && h.turn === 3 && h.hands.every((x) => x.length === 20));
+  ok('다 돌려주면 영의정이 먼저', h.phase === 'play' && h.turn === 0 && h.hands.every((x) => x.length === 20));
 
   // 혁명: 머슴이 아닌 사람이 도깨비 2장 → 선언하면 바치기 없음
   {
@@ -6385,7 +6443,7 @@ function runSelfTests(log = true) {
       const seat = found.revolt.seat;
       ok('다른 사람은 혁명을 고를 수 없음', throws(() => declareRevolt(found, (seat + 1) % 4, true)));
       declareRevolt(found, seat, true);
-      ok('혁명 선언: 바치기 없이 머슴이 먼저, 신분 그대로', found.phase === 'play' && !found.swaps.length && found.turn === 3 && found.order.join() === '0,1,2,3' && found.hands.every((x) => x.length === 20));
+      ok('혁명 선언: 바치기 없이 영의정이 먼저, 신분 그대로', found.phase === 'play' && !found.swaps.length && found.turn === 0 && found.order.join() === '0,1,2,3' && found.hands.every((x) => x.length === 20));
     }
   }
 

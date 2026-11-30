@@ -238,6 +238,17 @@ export class PCGame {
       case 'start':
         this.audio.shuffle();
         break;
+      case 'draw': {
+        // 첫 판 자리 뽑기: 누가 무엇을 뽑았는지 + 정해진 자리
+        const titles = titlesFor(s.pc.n);
+        const nm = (c) => (c === JOKER ? '도깨비' : c);
+        const list = e.order.map((seat, i) => `${titles[i]} ${this.pname(seat)}(${(e.draws?.[seat] || [e.cards[seat]]).map(nm).join('→')})`).join(' · ');
+        banner(`🎴 자리 뽑기: ${titles[0]}은(는) ${this.pname(e.order[0])}`);
+        $('#hud-table').textContent = list;
+        toast(list, 4200);
+        await sleep(1200);
+        break;
+      }
       case 'deal':
         this.trickLen = 0;
         view.syncPile([]);
