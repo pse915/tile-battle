@@ -13,62 +13,34 @@ const RACK_LEN = 5.4;
 const POOL_POS = new THREE.Vector3(-5.3, 0, 3.6);
 
 function drawFelt(ctx, w, h) {
-  // 카툰 잔디: 밝은 연두 바탕 + 큼직한 풀 무늬 몇 개
-  ctx.fillStyle = '#9ad86a';
+  // 깊은 파란 펠트: 가운데가 조금 밝은 방사형 + 고운 섬유 결 + 얇은 안쪽 선
+  const g = ctx.createRadialGradient(w / 2, h / 2, w * 0.05, w / 2, h / 2, w * 0.7);
+  g.addColorStop(0, '#2457b8');
+  g.addColorStop(1, '#123477');
+  ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#86c957';
-  for (let i = 0; i < 90; i++) {
-    const x = Math.random() * w;
-    const y = Math.random() * h;
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,30,.06)';
+    ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+  }
+  const m = w * 0.06;
+  ctx.strokeStyle = 'rgba(255,255,255,.14)';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(m, m, w - m * 2, h - m * 2, 40);
+  else ctx.rect(m, m, w - m * 2, h - m * 2);
+  ctx.stroke();
+  // 가운데 꽃 문양 (아주 옅게)
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.fillStyle = 'rgba(255,255,255,.05)';
+  for (let k = 0; k < 6; k++) {
+    const a = (k * Math.PI * 2) / 6;
     ctx.beginPath();
-    ctx.moveTo(x - 7, y);
-    ctx.lineTo(x - 2, y - 16);
-    ctx.lineTo(x + 1, y - 3);
-    ctx.lineTo(x + 6, y - 13);
-    ctx.lineTo(x + 8, y);
-    ctx.closePath();
+    ctx.arc(Math.cos(a) * w * 0.07, Math.sin(a) * w * 0.07, w * 0.06, 0, Math.PI * 2);
     ctx.fill();
   }
-  // 가운데 화단 흙 (단색 + 두꺼운 벽돌 테두리)
-  const m = w * 0.13;
-  const rr = () => {
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(m, m * 0.62, w - m * 2, h - m * 1.24, 44);
-    else ctx.rect(m, m * 0.62, w - m * 2, h - m * 1.24);
-  };
-  ctx.fillStyle = '#c98f5f';
-  rr();
-  ctx.fill();
-  ctx.strokeStyle = '#3b2a4a';
-  ctx.lineWidth = 26;
-  rr();
-  ctx.stroke();
-  ctx.strokeStyle = '#ef8a5b';
-  ctx.lineWidth = 16;
-  ctx.setLineDash([40, 8]);
-  rr();
-  ctx.stroke();
-  ctx.setLineDash([]);
-  // 구석의 작은 꽃들 (외곽선 있는 단순한 꽃)
-  const flowers = ['#ff8d9a', '#ffd84d', '#7fb2ff', '#c9a2ff', '#ffffff'];
-  for (let i = 0; i < 46; i++) {
-    const x = Math.random() * w;
-    const y = Math.random() * h;
-    if (x > m - 24 && x < w - m + 24 && y > m * 0.62 - 24 && y < h - m * 0.62 + 24) continue;
-    [['#3b2a4a', 5.4], [flowers[i % flowers.length], 4]].forEach(([col, rad]) => {
-      ctx.fillStyle = col;
-      for (let k = 0; k < 5; k++) {
-        const a = (k * Math.PI * 2) / 5;
-        ctx.beginPath();
-        ctx.arc(x + Math.cos(a) * 6, y + Math.sin(a) * 6, rad, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    });
-    ctx.fillStyle = '#ffb627';
-    ctx.beginPath();
-    ctx.arc(x, y, 3.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.restore();
 }
 
 /** 상대 자리(나=0)에서 받침대 위치와 방향 */
@@ -86,9 +58,9 @@ function seatSpot(rel, n) {
 export class GardenStage {
   constructor(container) {
     this.stage = new TableStage(container, {
-      bg: 0xcdeccf,
-      floor: 0xb5e0b4,
-      rim: 0xd9925a,
+      bg: 0x0d1f45,
+      floor: 0x13285a,
+      rim: 0x8a5a33,
       toon: true,
       fitWidth: 14.6,
       tableW: TABLE_W,

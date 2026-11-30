@@ -74,17 +74,24 @@ export class GardenGame {
     }
     $('#hud-body').innerHTML = `
       <div class="ng-top">
-        <ul class="ng-players" id="ng-players"></ul>
+        <ul class="ng-players" id="ng-players" aria-label="참가자"></ul>
         <button class="btn small ng-toggle" id="ng-toggle"></button>
       </div>
       <div class="ng-board" id="ng-board" aria-label="판"></div>
+      <div class="ng-rail" id="ng-rail">
+        <div class="ng-sorts" role="group" aria-label="받침대 정렬">
+          <button class="ng-rbtn ng-sortbtn" data-sort="color" title="색별로 이어지는 숫자순 (789)" aria-label="색별 숫자순 정렬">789</button>
+          <button class="ng-rbtn ng-sortbtn" data-sort="num" title="같은 숫자끼리 (777)" aria-label="같은 숫자끼리 정렬">777</button>
+        </div>
+        <button class="ng-rbtn ng-drawbtn" id="ng-draw" aria-label="한 장 뽑고 넘기기"><span class="plus" aria-hidden="true">＋</span><span class="pool"><b class="ti" aria-hidden="true"></b><span id="ng-pool"></span></span></button>
+      </div>
       <div class="k-bottom ng-bottom" id="ng-bottom">
         <div class="ng-status" id="ng-status"></div>
-        <div class="k-hand ng-hand" id="ng-hand" aria-label="내 받침대"></div>
+        <div class="ng-rack">
+          <div class="k-hand ng-hand" id="ng-hand" aria-label="내 받침대"></div>
+        </div>
         <div class="k-actions ng-actions">
-          <button class="btn small" id="ng-sort"></button>
           <button class="btn small" id="ng-undo">↩️ 되돌리기</button>
-          <button class="btn small" id="ng-draw"></button>
           <button class="btn small primary" id="ng-end">✔ 턴 끝내기</button>
         </div>
       </div>`;
@@ -97,11 +104,14 @@ export class GardenGame {
       this.boardOpen = !this.boardOpen;
       this.render();
     };
-    $('#ng-sort').onclick = () => {
-      this.sortMode = this.sortMode === 'color' ? 'num' : 'color';
-      this.shell.store.save('sort', this.sortMode);
-      this.render();
-    };
+    $('#ng-rail').querySelectorAll('[data-sort]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          this.sortMode = b.dataset.sort;
+          this.shell.store.save('sort', this.sortMode);
+          this.render();
+        }),
+    );
     $('#ng-undo').onclick = () => this.undo();
     $('#ng-draw').onclick = () => this.drawPass();
     $('#ng-end').onclick = () => this.endTurn();
@@ -297,6 +307,7 @@ export class GardenGame {
     if (!ng) {
       $('#ng-board').innerHTML = '<p class="ng-empty">방장이 게임을 시작하길 기다리는 중…</p>';
       $('#ng-bottom').hidden = true;
+      $('#ng-rail').hidden = true;
       return;
     }
     $('#hud-round').textContent = `${ng.turnNo}번째 차례 · 더미 ${ng.pool}장`;
@@ -312,8 +323,9 @@ export class GardenGame {
     $('#ng-players').innerHTML = s.players
       .map(
         (p, i) => `<li class="ng-chip${i === ng.turn && !ng.over ? ' turn' : ''}${i === this.me ? ' me' : ''}">
-          <span class="av">${p.emoji}</span><span class="nm">${esc(p.name)}${i === this.me ? ' (나)' : ''}${p.away ? ' 💤' : ''}</span>
-          <span class="ct" title="남은 타일">🀫${ng.counts[i]}</span><span class="op" title="${ng.opened[i] ? '첫 등록 함' : '아직 첫 등록 전'}">${ng.opened[i] ? '🌸' : '🌱'}</span></li>`,
+          <span class="av av${i % 4}" aria-hidden="true">${p.emoji}<i class="op" title="${ng.opened[i] ? '첫 등록 함' : '아직 첫 등록 전'}">${ng.opened[i] ? '🌸' : '🌱'}</i></span>
+          <span class="nm">${esc(p.name)}${i === this.me ? ' (나)' : ''}${p.away ? ' 💤' : ''}</span>
+          <span class="ct" title="남은 타일" aria-label="남은 타일 ${ng.counts[i]}개"><b class="ti" aria-hidden="true"></b>${ng.counts[i]}</span></li>`,
       )
       .join('');
   }
@@ -361,6 +373,7 @@ export class GardenGame {
     const bottom = $('#ng-bottom');
     if (this.me < 0) {
       bottom.hidden = true;
+      $('#ng-rail').hidden = true;
       return;
     }
     bottom.hidden = false;
@@ -370,13 +383,17 @@ export class GardenGame {
     handEl.innerHTML = hand.map((id) => this.tileHtml(id, 'hand', { cls: ' k-card' })).join('') || '<span class="ng-empty">받침대가 비었어요!</span>';
     handEl.scrollLeft = left;
     handEl.classList.toggle('hot', this.sel.some((id) => this.work && this.work.played.has(id)));
-    $('#ng-sort').textContent = this.sortMode === 'color' ? '🎨 색순 정렬' : '🔢 숫자순 정렬';
+    $('#ng-rail').hidden = false;
+    $('#ng-rail').querySelectorAll('[data-sort]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sort === this.sortMode)));
+    $('#ng-pool').textContent = ng.pool;
     const mine = !!this.work;
     const st = $('#ng-status');
     const drawBtn = $('#ng-draw');
     const endBtn = $('#ng-end');
     const undoBtn = $('#ng-undo');
-    drawBtn.textContent = ng.pool > 0 ? '🌱 뽑고 넘기기' : '⏭ 넘기기';
+    drawBtn.title = ng.pool > 0 ? '한 장 뽑고 넘기기' : '넘기기';
+    drawBtn.setAttribute('aria-label', drawBtn.title);
+    drawBtn.querySelector('.plus').textContent = ng.pool > 0 ? '＋' : '⏭';
     if (!mine) {
       const tp = s.players[ng.turn];
       st.innerHTML = ng.over ? '🏁 게임 끝!' : `${tp.emoji} <b>${esc(tp.name)}</b> 차례… <small>내 점수 ${handScore(ng.hand)}점</small>`;
