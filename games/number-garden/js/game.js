@@ -1,10 +1,12 @@
-// 숫자 블록 정원 — 서버 상태를 받아 3D 판·이름표·내 받침대(DOM)를 그리고, 턴 동안의 임시 배치를 만들어 보냄
-// 조작: 탭으로 고르기(여러 개) → 판의 줄 / '새 세트' / 내 받침대를 탭해서 놓기. 꾹 눌러(마우스는 끌어서) 드래그도 됨.
+// 숫자 블록 정원 — 서버 상태를 받아 3D 판과 3D 내 받침대를 그리고, 턴 동안의 임시 배치를 만들어 보냄
+// 조작(3D에서 바로): 타일을 끌어 세트·빈 펠트(새 세트)·받침대에 놓기. 또는 톡 골라서(여러 개) 놓을 곳을 톡.
 // 턴 동안의 배치는 이 화면에서만 바뀌고, '턴 끝내기' 때 { board, played } 를 한 번에 보내 서버가 검사함
 import { $, esc, banner, toast, modal, confetti } from '../../../shared/ui-core.js';
 import { OfflineTable } from '../../../shared/offline-table.js';
 import { analyzeSet, orderSet, jokerValues, sortTiles, kindOf, tileName, FIRST_MELD, handScore } from './rules.js';
 import { faceUrl, backUrl, TILE_RATIO } from './cards.js';
+
+const DRAG_LIFT_PX = 64; // 휴대폰: 끄는 타일을 손가락 위로 띄워 보여 줌
 
 const setKey = (s) => s.slice().sort((a, b) => a - b).join(',');
 
@@ -32,10 +34,12 @@ export class GardenGame {
     this.seenSeq = 0;
     this.mode = null;
     this.sortMode = shell.store.load('sort', 'color');
-    this.boardOpen = true;
     this.drag = null;
     this.tutorialEnd = null;
     this.labelFn = () => this.placeLabels();
+    this.stage.onReflow = () => this.syncStage({ instant: true });
+    this.stage.onLayout = () => this.placeSpots();
+    window.addEventListener('resize', () => this.mode && this.mode !== 'offline' && requestAnimationFrame(() => this.fitSafe()));
     // 드래그 중에는 화면 스크롤 막기 (터치)
     document.addEventListener(
       'touchmove',
@@ -75,9 +79,10 @@ export class GardenGame {
     $('#hud-body').innerHTML = `
       <div class="ng-top">
         <ul class="ng-players" id="ng-players" aria-label="참가자"></ul>
-        <button class="btn small ng-toggle" id="ng-toggle"></button>
       </div>
-      <div class="ng-board" id="ng-board" aria-label="판"></div>
+      <div class="ng-spot" id="ng-board" aria-hidden="true"></div>
+      <div class="ng-spot" id="ng-hand" aria-hidden="true"></div>
+      <div class="ng-jvs" id="ng-jvs" aria-hidden="true"></div>
       <div class="ng-rail" id="ng-rail">
         <div class="ng-sorts" role="group" aria-label="받침대 정렬">
           <button class="ng-rbtn ng-sortbtn" data-sort="color" title="색별로 이어지는 숫자순 (789)" aria-label="색별 숫자순 정렬">789</button>
@@ -86,10 +91,7 @@ export class GardenGame {
         <button class="ng-rbtn ng-drawbtn" id="ng-draw" aria-label="한 장 뽑고 넘기기"><span class="plus" aria-hidden="true">＋</span><span class="pool"><b class="ti" aria-hidden="true"></b><span id="ng-pool"></span></span></button>
       </div>
       <div class="k-bottom ng-bottom" id="ng-bottom">
-        <div class="ng-status" id="ng-status"></div>
-        <div class="ng-rack">
-          <div class="k-hand ng-hand" id="ng-hand" aria-label="내 받침대"></div>
-        </div>
+        <div class="ng-status" id="ng-status" role="status"></div>
         <div class="k-actions ng-actions">
           <button class="btn small" id="ng-undo">↩️ 되돌리기</button>
           <button class="btn small primary" id="ng-end">✔ 턴 끝내기</button>
@@ -97,13 +99,8 @@ export class GardenGame {
       </div>`;
     const body = $('#hud-body');
     body.classList.toggle('ng-watch', mode === 'watch');
-    body.onclick = (e) => this.onClick(e);
-    body.onpointerdown = (e) => this.dragStart(e);
-    body.oncontextmenu = (e) => e.target.closest('.ng-tile') && e.preventDefault();
-    $('#ng-toggle').onclick = () => {
-      this.boardOpen = !this.boardOpen;
-      this.render();
-    };
+    this.stage.s.container.onpointerdown = (e) => this.pDown(e);
+    this.stage.s.container.oncontextmenu = (e) => e.preventDefault();
     $('#ng-rail').querySelectorAll('[data-sort]').forEach(
       (b) =>
         (b.onclick = () => {
@@ -115,14 +112,17 @@ export class GardenGame {
     $('#ng-undo').onclick = () => this.undo();
     $('#ng-draw').onclick = () => this.drawPass();
     $('#ng-end').onclick = () => this.endTurn();
-    this.boardOpen = true;
     this.stage.s.frame.add(this.labelFn);
     // 아래 받침대 높이만큼 판 영역을 줄임
     const bottom = $('#ng-bottom');
-    const fit = () => body.style.setProperty('--ng-bh', bottom.hidden ? '0px' : bottom.offsetHeight + 'px');
+    const fit = () => {
+      body.style.setProperty('--ng-bh', bottom.hidden ? '0px' : bottom.offsetHeight + 'px');
+      requestAnimationFrame(() => this.fitSafe());
+    };
     this.ro?.disconnect();
     this.ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
     this.ro?.observe(bottom);
+    this.ro?.observe($('#ng-players'));
     fit();
   }
 
@@ -137,6 +137,8 @@ export class GardenGame {
     this.ot = null;
     this.tutorialEnd = null;
     this.dragCancel();
+    this.stage.s.container.onpointerdown = null;
+    this.stage.setSafe(null);
     this.stage.s.frame.delete(this.labelFn);
     this.ro?.disconnect();
     this.ro = null;
@@ -192,7 +194,7 @@ export class GardenGame {
         if (firstSync || evs.some((e) => e.type === 'start')) {
           if (evs.some((e) => e.type === 'start')) this.endShown = false;
           this.stage.clearBoard();
-          await this.stage.setBoard(this.displayBoard(), { instant: true });
+          await this.syncStage({ instant: true });
           if (stale()) return;
         } else {
           const anims = [];
@@ -213,7 +215,7 @@ export class GardenGame {
               }
             }
           }
-          anims.push(this.stage.setBoard(this.displayBoard(), { fromSeat: from }));
+          anims.push(this.syncStage({ fromSeat: from }));
           await Promise.all(anims);
           if (stale()) return;
         }
@@ -221,7 +223,6 @@ export class GardenGame {
         this.stage.setPool(ng.pool);
         if (this.work && !wasMine && !firstSync) {
           this.audio.myTurn();
-          this.boardOpen = true;
         }
         this.render();
         if (s.status === 'finished' && !this.endShown) {
@@ -305,15 +306,15 @@ export class GardenGame {
     if (!s || this.mode === 'offline' || !$('#ng-board')) return;
     const ng = s.ng;
     if (!ng) {
-      $('#ng-board').innerHTML = '<p class="ng-empty">방장이 게임을 시작하길 기다리는 중…</p>';
       $('#ng-bottom').hidden = true;
+      toast('방장이 게임을 시작하길 기다리는 중…');
       $('#ng-rail').hidden = true;
       return;
     }
     $('#hud-round').textContent = `${ng.turnNo}번째 차례 · 더미 ${ng.pool}장`;
     this.renderPlayers();
-    this.renderBoard();
     this.renderHand();
+    this.syncStage();
     this.renderLabels();
   }
 
@@ -330,41 +331,85 @@ export class GardenGame {
       .join('');
   }
 
-  tileHtml(id, src, { fresh = false, jv = null, cls = '' } = {}) {
-    const sel = this.sel.includes(id);
-    return `<button class="ng-tile${cls}${sel ? ' sel' : ''}${fresh ? ' fresh' : ''}" data-id="${id}" data-src="${src}" aria-label="${tileName(id)}"><img src="${faceUrl(kindOf(id))}" alt="" draggable="false">${jv != null ? `<i class="jv">${jv}</i>` : ''}</button>`;
-  }
-
-  renderBoard() {
-    const el = $('#ng-board');
-    const top = el.scrollTop;
+  /** 판·받침대를 3D에 맞추기 (이번에 바뀐 맞는 줄은 초록, 틀린 줄은 빨간 점선 받침) */
+  syncStage(opts = {}) {
+    const s = this.state;
+    if (!s || !s.ng || this.mode === 'offline' || !this.mode) return Promise.resolve();
     const board = this.displayBoard();
     const w = this.work;
-    const watching = this.me < 0;
-    const open = this.boardOpen || watching;
-    el.classList.toggle('closed', !open);
-    $('#ng-toggle').hidden = watching;
-    $('#ng-toggle').textContent = open ? '🔽 판 접고 3D 보기' : `🌼 판 펼치기 (${board.length}줄)`;
-    if (!open) {
-      el.innerHTML = '';
-      return;
-    }
-    const picking = this.sel.length > 0;
-    const rows = board.map((set, i) => {
-      const a = analyzeSet(set);
-      const jv = jokerValues(set);
-      const changed = w && !w.startKeys.has(setKey(set));
-      const cls = !a.ok ? ' bad' : changed ? ' good' : '';
-      const tag = a.ok ? `${a.kind === 'run' ? '꽃줄' : '꽃다발'} ${a.value}` : set.length < 3 ? '✖ 3개 이상' : '✖ 세트 아님';
-      const tiles = orderSet(set)
-        .map((id) => this.tileHtml(id, 'board', { fresh: w && w.played.has(id), jv: jv[id] }))
-        .join('');
-      return `<div class="ng-set${cls}" data-set="${i}"><div class="ng-tiles">${tiles}${picking && w ? '<span class="ng-drop">⬇ 여기</span>' : ''}</div><span class="ng-tag">${tag}</span></div>`;
+    const states = board.map((set) => {
+      if (!w) return 'idle';
+      if (!analyzeSet(set).ok) return 'bad';
+      return w.startKeys.has(setKey(set)) ? 'idle' : 'good';
     });
-    if (w) rows.push(`<button class="ng-set ng-new${picking ? ' hot' : ''}" data-set="new">＋ 새 세트 만들기${picking ? ` (${this.sel.length}개 놓기)` : ''}</button>`);
-    if (!board.length && !w) rows.push('<p class="ng-empty">아직 판이 비어 있어요. 첫 등록(30점)을 기다리는 중 🌱</p>');
-    el.innerHTML = rows.join('');
-    el.scrollTop = top;
+    this.renderJokers(board);
+    return this.stage.sync({
+      board,
+      hand: this.me >= 0 ? this.displayHand() : [],
+      sel: this.sel,
+      played: w ? w.played : new Set(),
+      states,
+      editing: !!w,
+      ...opts,
+    });
+  }
+
+  /** 새싹이 대신하는 숫자 배지 (3D 타일 위에 작게) */
+  renderJokers(board) {
+    const box = $('#ng-jvs');
+    if (!box) return;
+    const items = [];
+    for (const set of board) {
+      const jv = jokerValues(set);
+      for (const id of set) if (jv[id] != null) items.push(`<i data-id="${id}">${jv[id]}</i>`);
+    }
+    box.innerHTML = items.join('');
+  }
+
+  /** HUD가 덮지 않는 화면 사각형을 3D 카메라에 알려 줌 */
+  fitSafe() {
+    if (!$('#ng-bottom')) return;
+    const W = innerWidth;
+    const H = innerHeight;
+    const vis = (el) => el && !el.hidden && el.getClientRects().length && getComputedStyle(el).display !== 'none';
+    const rect = (sel) => {
+      const el = document.querySelector(sel);
+      return vis(el) ? el.getBoundingClientRect() : null;
+    };
+    let l = 8;
+    let t = 8;
+    let r = W - 8;
+    let b = H - 8;
+    const top = document.querySelector('.hud-top');
+    if (top) t = Math.max(t, top.getBoundingClientRect().bottom + 2);
+    const players = rect('.ng-top');
+    const rail = rect('#ng-rail');
+    const bottom = rect('#ng-bottom');
+    const bubble = rect('.tut-bubble');
+    if (bottom) b = Math.min(b, bottom.top - 4);
+    const portrait = H > W && W <= 760;
+    if (portrait) {
+      if (players) t = Math.max(t, players.bottom + 4);
+      if (rail) b = Math.min(b, rail.top - 4);
+    } else {
+      if (players) l = Math.max(l, players.right + 6);
+      if (rail) r = Math.min(r, rail.left - 6);
+    }
+    if (bubble && bubble.bottom < H * 0.6) t = Math.max(t, bubble.bottom + 6);
+    this.stage.setSafe({ l, t, r, b });
+  }
+
+  /** 튜토리얼 강조용 자리표(보이지 않는 상자)를 3D 판·받침대 위에 맞춤 */
+  placeSpots() {
+    const L = this.stage.L;
+    const put = (el, r) => {
+      if (!el) return;
+      el.hidden = !r;
+      if (!r) return;
+      Object.assign(el.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    };
+    put($('#ng-board'), L && this.stage.screenRect(L.boardRect));
+    put($('#ng-hand'), L && L.rack && this.stage.screenRect(L.rack, 0.5));
   }
 
   renderHand() {
@@ -377,12 +422,6 @@ export class GardenGame {
       return;
     }
     bottom.hidden = false;
-    const handEl = $('#ng-hand');
-    const left = handEl.scrollLeft;
-    const hand = this.displayHand();
-    handEl.innerHTML = hand.map((id) => this.tileHtml(id, 'hand', { cls: ' k-card' })).join('') || '<span class="ng-empty">받침대가 비었어요!</span>';
-    handEl.scrollLeft = left;
-    handEl.classList.toggle('hot', this.sel.some((id) => this.work && this.work.played.has(id)));
     $('#ng-rail').hidden = false;
     $('#ng-rail').querySelectorAll('[data-sort]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sort === this.sortMode)));
     $('#ng-pool').textContent = ng.pool;
@@ -411,7 +450,7 @@ export class GardenGame {
     if (a.bad) txt += ` · <span class="warn">빨간 줄 ${a.bad}개</span>`;
     else if (!a.opened && !a.intact) txt += ' · <span class="warn">판의 세트는 아직 못 건드려요</span>';
     else if (a.canEnd) txt += ' · <span class="ok">턴 끝내기 가능!</span>';
-    else if (!a.played) txt += this.sel.length ? ' · 놓을 줄을 탭하세요' : ' · 타일을 탭해서 고르세요';
+    else if (!a.played) txt += this.sel.length ? ' · 놓을 곳을 톡 하세요' : ' · 타일을 끌거나 톡 골라요';
     st.innerHTML = `<span class="me-turn">내 차례</span> ${txt}`;
     st.className = 'ng-status mine';
   }
@@ -437,6 +476,13 @@ export class GardenGame {
   }
 
   placeLabels() {
+    document.querySelectorAll('#ng-jvs i').forEach((el) => {
+      const m = this.stage.tiles.get(Number(el.dataset.id));
+      if (!m) return;
+      const p = this.stage.s.project(m.position);
+      el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+    });
+    if (this.stage.L) this.placeSpots();
     document.querySelectorAll('#labels .seat-label').forEach((el) => {
       const p = this.stage.s.project(this.stage.seatAnchor(Number(el.dataset.seat), 1.2));
       el.style.left = `${p.x}px`;
@@ -466,30 +512,28 @@ export class GardenGame {
     return this.work ? this.work.board.findIndex((s) => s.includes(id)) : -1;
   }
 
-  onClick(e) {
-    if (this.suppressClick) {
-      this.suppressClick = false;
-      return;
-    }
-    const tile = e.target.closest('.ng-tile');
-    if (tile) {
-      const id = Number(tile.dataset.id);
-      const src = tile.dataset.src;
+  /** 톡: 타일이면 고르기/풀기(손에서 고른 게 있으면 그 타일의 줄에 놓기), 빈 곳이면 고른 타일을 거기에 놓기 */
+  tap(id, cx, cy) {
+    if (id != null) {
       if (this.sel.includes(id)) {
         this.sel = this.sel.filter((x) => x !== id);
         this.audio.pick();
         return this.render();
       }
-      // 손에서 고른 게 있으면 판의 타일을 눌러도 그 줄에 놓기
-      if (src === 'board' && this.sel.length && this.sel.some((x) => this.work && this.work.hand.includes(x))) return this.dropTo(this.setOf(id));
+      const onBoard = this.setOf(id) >= 0;
+      if (onBoard && this.sel.length && this.sel.some((x) => this.work && this.work.hand.includes(x))) return this.dropTo(this.setOf(id));
       if (!this.canPick(id)) return;
       this.sel.push(id);
       this.audio.pick();
       return this.render();
     }
-    const set = e.target.closest('[data-set]');
-    if (set && this.sel.length) return this.dropTo(set.dataset.set === 'new' ? 'new' : Number(set.dataset.set));
-    if (e.target.closest('#ng-hand') && this.sel.length) return this.dropTo('hand');
+    if (!this.sel.length) return;
+    const t = this.stage.targetAt(this.stage.ground(cx, cy));
+    if (t) this.dropTo(this.targetKey(t));
+  }
+
+  targetKey(t) {
+    return t.kind === 'hand' ? 'hand' : t.kind === 'new' ? 'new' : t.set;
   }
 
   /** 고른 타일을 target(줄 번호 / 'new' / 'hand')으로 옮기기 */
@@ -536,7 +580,7 @@ export class GardenGame {
     else this.audio.place(ids.length);
     if (navigator.vibrate) navigator.vibrate(8);
     this.render();
-    this.stage.setBoard(w.board, { fromSeat: this.me });
+    this.syncStage();
   }
 
   undo() {
@@ -548,7 +592,7 @@ export class GardenGame {
     this.sel = [];
     this.audio.pick();
     this.render();
-    this.stage.setBoard(w.board, { fromSeat: this.me });
+    this.syncStage();
   }
 
   async endTurn() {
@@ -591,88 +635,81 @@ export class GardenGame {
     if (ok) this.audio.draw();
   }
 
-  // ---------- 드래그 (꾹 눌러 끌기 / 마우스는 바로 끌기) ----------
-  dragStart(e) {
-    const tile = e.target.closest('.ng-tile');
-    if (!tile || !this.work || e.button > 0) return;
-    const id = Number(tile.dataset.id);
-    this.drag = { id, x: e.clientX, y: e.clientY, on: false, touch: e.pointerType !== 'mouse', pid: e.pointerId };
-    if (this.drag.touch) {
-      const d = this.drag;
-      d.timer = setTimeout(() => this.drag === d && this.beginDrag(d.x, d.y), 260);
-    }
+  // ---------- 3D 끌어 놓기 ----------
+  pDown(e) {
+    if (!this.state || !this.state.ng || !this.mode || this.mode === 'offline' || e.button > 0) return;
+    const touch = e.pointerType !== 'mouse';
+    const id = this.stage.pickTile(e.clientX, e.clientY, touch ? 34 : 8);
+    this.drag = { id, x: e.clientX, y: e.clientY, on: false, touch, pid: e.pointerId };
   }
 
-  beginDrag(x, y) {
+  beginDrag() {
     const d = this.drag;
-    if (!d || d.on) return;
+    if (!d || d.on || d.id == null) return false;
     if (!this.sel.includes(d.id)) {
-      if (!this.canPick(d.id)) return this.dragCancel();
+      if (!this.canPick(d.id, !this.work)) return false;
       this.sel = [d.id];
     }
     d.on = true;
     d.ids = this.sel.slice();
-    const ghost = document.createElement('div');
-    ghost.className = 'ng-ghost';
-    ghost.innerHTML = d.ids
-      .slice(0, 5)
-      .map((id) => `<img src="${faceUrl(kindOf(id))}" alt="">`)
-      .join('') + (d.ids.length > 5 ? `<b>+${d.ids.length - 5}</b>` : '');
-    document.body.appendChild(ghost);
-    d.ghost = ghost;
+    this.stage.setDragging(d.ids);
     this.audio.pick();
     if (navigator.vibrate) navigator.vibrate(12);
-    this.render();
-    this.moveGhost(x, y);
+    return true;
   }
 
-  moveGhost(x, y) {
-    const d = this.drag;
-    d.ghost.style.transform = `translate(${x - 24}px, ${y - 70}px)`;
-    const el = document.elementFromPoint(x, y);
-    const t = el && (el.closest('[data-set]') || el.closest('#ng-hand'));
-    if (t !== d.hot) {
-      d.hot?.classList.remove('drop-hi');
-      t?.classList.add('drop-hi');
-      d.hot = t;
-    }
+  /** 놓을 수 있는 곳인지 (판에 원래 있던 타일은 내 받침대로 못 가져옴) */
+  dropOk(t, ids) {
+    if (!t || !this.work) return false;
+    if (t.kind === 'hand') return ids.every((id) => this.work.played.has(id) || this.work.hand.includes(id));
+    return true;
   }
 
   dragMove(e) {
     const d = this.drag;
     if (!d || e.pointerId !== d.pid) return;
-    const dist = Math.hypot(e.clientX - d.x, e.clientY - d.y);
     if (!d.on) {
-      if (d.touch) {
-        if (dist > 10) this.dragCancel(); // 스크롤하려는 손가락
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < (d.touch ? 10 : 6)) return;
+      if (!this.work || !this.beginDrag()) {
+        this.drag = null;
         return;
       }
-      if (dist > 6) this.beginDrag(e.clientX, e.clientY);
-      if (!this.drag || !this.drag.on) return;
     }
-    if (dist > 10) d.moved = true;
-    this.moveGhost(e.clientX, e.clientY);
+    const py = e.clientY - (d.touch ? DRAG_LIFT_PX : 0);
+    this.stage.dragTiles(d.ids, this.stage.ground(e.clientX, py, 1.0));
+    const t = this.stage.targetAt(this.stage.ground(e.clientX, py, 0));
+    d.t = t;
+    d.ok = this.dropOk(t, d.ids);
+    this.stage.showDrop(t && t.rect, d.ok);
   }
 
   dragEnd(e) {
     const d = this.drag;
     if (!d || e.pointerId !== d.pid) return;
-    if (!d.on) return this.dragCancel();
-    const t = d.hot;
-    this.dragCancel();
-    this.suppressClick = true;
-    setTimeout(() => (this.suppressClick = false), 400);
-    if (!t || !d.moved) return this.render(); // 꾹 누르기만 했으면 고르기만
-    if (t.id === 'ng-hand') this.dropTo('hand', d.ids);
-    else this.dropTo(t.dataset.set === 'new' ? 'new' : Number(t.dataset.set), d.ids);
+    this.drag = null;
+    if (!d.on) {
+      if (this.state && this.state.ng) this.tap(d.id, e.clientX, e.clientY);
+      return;
+    }
+    this.stage.setDragging(null);
+    this.stage.showDrop(null);
+    if (d.ok) return this.dropTo(this.targetKey(d.t), d.ids);
+    // 잘못된 자리: 원래 자리로 튀어 돌아감
+    if (d.t && d.t.kind === 'hand') {
+      this.audio.error();
+      toast('판에 있던 타일은 내 받침대로 가져올 수 없어요.', 2200);
+    }
+    this.sel = [];
+    this.render();
   }
 
   dragCancel() {
-    const d = this.drag;
-    if (!d) return;
-    clearTimeout(d.timer);
-    d.ghost?.remove();
-    d.hot?.classList.remove('drop-hi');
+    if (this.drag && this.drag.on) {
+      this.stage.setDragging(null);
+      this.stage.showDrop(null);
+      this.drag = null;
+      this.render();
+    }
     this.drag = null;
   }
 
@@ -741,7 +778,9 @@ export class GardenGame {
     this.stage.setCounts(s.ng.counts);
     this.stage.setPool(40);
     this.syncWork();
+    this.stage.clearBoard();
     this.render();
-    this.stage.setBoard(this.displayBoard(), { instant: true });
+    this.syncStage({ instant: true });
+    this.fitSafe();
   }
 }

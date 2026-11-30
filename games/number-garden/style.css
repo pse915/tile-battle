@@ -42,7 +42,6 @@
 .ng-chip.turn .av { border-color: var(--hl); box-shadow: 0 0 0 4px rgba(255,216,77,.55), 0 3px 8px rgba(0,0,0,.45); animation: ngturn 1.2s ease-in-out infinite; }
 .ng-chip.turn .nm { background: var(--hl); color: var(--ink); }
 @keyframes ngturn { 50% { transform: scale(1.06); } }
-.ng-toggle.btn.small { flex: none; min-height: 48px; padding: 4px 6px; font-size: 0.74rem; line-height: 1.15; box-shadow: 0 2px 0 var(--ink); }
 
 /* 오른쪽: 정렬 789 / 777 + 큰 뽑기 버튼 */
 .ng-rail {
@@ -69,75 +68,10 @@
 .ng-drawbtn.is-off { filter: grayscale(.8) brightness(.8); pointer-events: none; }
 .ng-rbtn:focus-visible { outline: 3px solid var(--hl); outline-offset: 2px; }
 
-/* 가운데 판: 깊은 파란 펠트 */
-.ng-board {
-  position: absolute; top: var(--ng-top); bottom: calc(var(--ng-bh) + 6px);
-  left: calc(var(--ng-lw) + 12px + var(--ng-sl)); right: calc(var(--ng-rw) + 12px + var(--ng-sr));
-  display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: 12px 16px;
-  padding: 12px; overflow-y: auto; overscroll-behavior: contain;
-  background:
-    radial-gradient(ellipse at 50% 40%, rgba(255,255,255,.10), rgba(255,255,255,0) 65%),
-    repeating-linear-gradient(45deg, rgba(255,255,255,.018) 0 2px, rgba(0,0,0,.025) 2px 4px),
-    linear-gradient(180deg, var(--ng-felt), var(--ng-felt-d));
-  border: 3px solid rgba(255,255,255,.12); border-radius: 18px;
-  box-shadow: inset 0 0 40px rgba(0,0,0,.35), 0 6px 18px rgba(0,0,0,.35);
-}
-.ng-board.closed { display: none; }
-.ng-empty { margin: auto; color: #fff; opacity: .85; font-size: 0.95rem; text-align: center; padding: 10px; }
-.ng-set {
-  position: relative; display: flex; align-items: center; max-width: 100%;
-  padding: 4px; border: 2.5px solid transparent; border-radius: 12px; cursor: pointer;
-}
-.ng-set:hover { background: rgba(255,255,255,.06); }
-.ng-set.good { border-color: var(--ng-good); background: rgba(74,222,128,.14); }
-.ng-set.bad { border-color: var(--ng-bad); border-style: dashed; background: rgba(255,107,107,.18); }
-.ng-tiles { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
-.ng-tag {
-  position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); z-index: 2;
-  padding: 0 7px; border-radius: 999px; background: rgba(5,14,40,.78); color: #dfe8ff;
-  font-size: 0.66rem; line-height: 16px; white-space: nowrap; pointer-events: none;
-}
-.ng-set:not(.good):not(.bad) .ng-tag { opacity: 0; }
-.ng-set:hover .ng-tag { opacity: 1; }
-.ng-set.good .ng-tag { background: #15803d; color: #fff; }
-.ng-set.bad .ng-tag { background: #b91c1c; color: #fff; }
-.ng-drop { padding: 0 6px; color: var(--hl); font-family: var(--display); font-size: 0.8rem; white-space: nowrap; }
-.ng-set.ng-new {
-  min-height: calc(var(--tw) * 1.43 + 12px); padding: 6px 16px; justify-content: center;
-  border: 2.5px dashed rgba(255,255,255,.45); color: #fff; font-family: var(--display); font-size: 0.92rem; background: transparent;
-}
-.ng-set.ng-new.hot { border-color: var(--hl); color: var(--hl); background: rgba(255,216,77,.14); animation: ngpulse 1s ease-in-out infinite; }
-@keyframes ngpulse { 50% { box-shadow: 0 0 0 4px rgba(255,216,77,.25); } }
-.drop-hi { outline: 3px solid var(--hl) !important; outline-offset: 2px; background: rgba(255,216,77,.22) !important; }
-
-/* 타일 (판·받침대 공용) */
-.ng-tile {
-  position: relative; flex: none; width: var(--tw); padding: 0; border: 0; background: none; cursor: pointer;
-  border-radius: 7px; transition: transform .12s;
-  touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
-}
-.ng-tile img { display: block; width: 100%; border-radius: 7px; pointer-events: none; box-shadow: 0 3px 0 #8f97ab, 0 4px 8px rgba(0,0,0,.4); }
-.ng-tile.sel { transform: translateY(-8px); outline: 3px solid var(--hl); outline-offset: 1px; z-index: 1; }
-.ng-tile.fresh::after {
-  content: ""; position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border-radius: 50%;
-  background: var(--hl); border: 2px solid var(--ink);
-}
-.ng-tile .jv {
-  position: absolute; right: -4px; bottom: -4px; min-width: 18px; padding: 0 3px; border-radius: 9px;
-  background: #2f7a2b; color: #fff; font-style: normal; font-family: var(--display); font-size: 0.72rem; line-height: 18px; text-align: center; border: 1.5px solid #fff;
-}
-.ng-ghost {
-  position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none;
-  display: flex; gap: 2px; padding: 4px; border-radius: 10px; background: rgba(255,216,77,.35);
-  filter: drop-shadow(0 10px 14px rgba(0,0,0,.45));
-}
-.ng-ghost img { width: 46px; border-radius: 7px; }
-.ng-ghost b { align-self: center; color: #fff; font-family: var(--display); text-shadow: 0 1px 3px #000; }
-
 /* 아래: 상태 + 나무 받침대 두 단 + 버튼 */
 .ng-bottom {
   padding-left: calc(8px + var(--ng-sl)); padding-right: calc(8px + var(--ng-sr));
-  background: linear-gradient(180deg, rgba(8,20,50,0) 0%, rgba(8,20,50,.85) 30%);
+  background: linear-gradient(180deg, rgba(8,20,50,0) 0%, rgba(8,20,50,.6) 45%);
 }
 .ng-status {
   align-self: center; max-width: 100%; padding: 4px 14px; border-radius: 999px;
@@ -148,36 +82,26 @@
 .ng-status .me-turn { display: inline-block; padding: 0 8px; margin-right: 2px; border-radius: 999px; background: var(--hl); font-family: var(--display); }
 .ng-status .ok { color: #15803d; font-weight: 600; }
 .ng-status .warn { color: #b91c1c; font-weight: 600; }
-.ng-rack {
-  position: relative; width: min(100%, 1040px); align-self: center; border-radius: 14px;
-  /* 두 단 나무 선반: 가운데 앞턱 + 나뭇결 */
-  background:
-    linear-gradient(180deg, transparent calc(50% - 7px), var(--ng-wood-d) calc(50% - 7px), #f0c793 calc(50% - 4px), var(--ng-wood) calc(50% + 4px), transparent calc(50% + 4px)),
-    repeating-linear-gradient(90deg, rgba(120,70,20,.06) 0 3px, rgba(255,255,255,.05) 3px 9px),
-    linear-gradient(180deg, #ecc48d, var(--ng-wood) 60%, #d29e62);
-  box-shadow: inset 0 3px 0 rgba(255,255,255,.45), inset 0 -8px 0 var(--ng-wood-d), 0 6px 14px rgba(0,0,0,.45);
-}
-.ng-hand {
-  flex-wrap: wrap; align-content: flex-start; row-gap: 8px; justify-content: center;
-  min-height: calc((var(--k-cw) * 1.43 + 12px) * 2 + 8px); max-height: calc((var(--k-cw) * 1.43 + 12px) * 2 + 16px);
-  overflow-y: auto; overflow-x: hidden; padding: 8px 8px 12px;
-}
-.ng-hand.hot { outline: 3px dashed var(--hl); outline-offset: 2px; border-radius: 14px; }
-.ng-hand .ng-tile { width: var(--k-cw); }
-.ng-hand .ng-tile img { box-shadow: 0 3px 0 #8f97ab, 0 5px 6px rgba(70,40,10,.45); }
-.ng-hand .ng-empty { color: #5a3a1a; }
 .ng-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: min(100%, 560px); align-self: center; }
 .ng-actions .btn.small { min-height: 48px; padding: 4px 6px; font-size: 0.95rem; line-height: 1.15; box-shadow: 0 2px 0 var(--ink); }
 
-/* 📺 테이블 화면 */
-.ng-watch { --tw: clamp(36px, 4.6vw, 66px) !important; --ng-rw: 0px !important; }
-.ng-watch .ng-board { bottom: calc(8px + var(--safe-b)); }
+/* 📺 테이블 화면: 오른쪽 버튼 줄 없음 */
+.ng-watch { --ng-rw: 0px !important; }
 
-/* 튜토리얼: 말풍선 아래로 판을 내림 */
+/* 튜토리얼 */
 body.ng-tut .tut-bubble { max-height: 40vh; }
-body.ng-tut .ng-board { top: calc(74px + min(40vh, 330px) + var(--safe-t)); }
 body.ng-tut .ng-top { display: none; }
 body.ng-tut #hud-body { --ng-lw: 0px; }
+
+/* 3D 판·받침대 위 보이지 않는 자리표(튜토리얼 강조용) */
+.ng-spot { position: fixed; pointer-events: none !important; border-radius: 14px; }
+/* 새싹이 대신하는 숫자 */
+.ng-jvs { position: fixed; inset: 0; pointer-events: none !important; }
+.ng-jvs i {
+  position: absolute; left: 10px; top: 4px; min-width: 20px; padding: 0 4px; border-radius: 10px;
+  background: #2f7a2b; color: #fff; border: 2px solid #fff; font-style: normal; font-family: var(--display);
+  font-size: 0.78rem; line-height: 18px; text-align: center; box-shadow: 0 2px 4px rgba(0,0,0,.4);
+}
 
 /* 끝 화면 */
 .ng-result { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
@@ -187,27 +111,24 @@ body.ng-tut #hud-body { --ng-lw: 0px; }
 .ng-left { display: flex; flex-wrap: wrap; gap: 2px; width: 100%; }
 .ng-left img { width: 24px; border-radius: 3px; }
 
-/* 낮은 가로 화면(휴대폰 가로): 받침대는 한 단, 버튼은 옆에 */
+/* 낮은 가로 화면(휴대폰 가로): 상태와 버튼을 한 줄로 */
 @media (max-height: 520px) and (orientation: landscape) {
-  #hud-body { --tw: 30px; --k-cw: 38px; --ng-lw: 64px; --ng-rw: 72px; --ng-top: calc(50px + var(--safe-t)); }
+  #hud-body { --ng-lw: 64px; --ng-rw: 72px; --ng-top: calc(62px + var(--safe-t)); }
   .ng-chip .av { width: 40px; height: 40px; font-size: 1.35rem; border-width: 2px; }
   .ng-chip .nm { display: none; }
   .ng-players { gap: 6px; }
   .ng-sortbtn { min-height: 48px; font-size: 1.2rem; }
   .ng-drawbtn { min-height: 64px; }
   .ng-drawbtn .plus { font-size: 2.2rem; }
-  .ng-bottom { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 2px; }
-  .ng-status { width: 100%; font-size: 0.76rem; padding: 2px 10px; }
-  .ng-rack { flex: 1; min-width: 0; background: repeating-linear-gradient(90deg, rgba(120,70,20,.06) 0 3px, rgba(255,255,255,.05) 3px 9px), linear-gradient(180deg, #ecc48d, var(--ng-wood) 60%, #d29e62); }
-  .ng-hand { min-height: calc(var(--k-cw) * 1.43 + 16px); max-height: calc(var(--k-cw) * 1.43 + 16px); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; justify-content: safe center; padding: 6px 6px 10px; }
-  .ng-actions { width: 210px; }
-  .ng-actions .btn.small { font-size: 0.78rem; }
-  .ng-toggle.btn.small { font-size: 0.66rem; }
+  .ng-bottom { flex-direction: row; align-items: center; gap: 8px; padding-top: 2px; }
+  .ng-status { flex: 1; min-width: 0; font-size: 0.76rem; padding: 2px 10px; }
+  .ng-actions { width: 240px; flex: none; }
+  .ng-actions .btn.small { font-size: 0.8rem; }
 }
 
-/* 세로 화면(휴대폰 세로): 참가자는 위에 가로로, 버튼 줄은 받침대 바로 위에 가로로 */
+/* 세로 화면(휴대폰 세로): 참가자는 위에 가로로, 버튼 줄은 아래 상태 위에 가로로 */
 @media (orientation: portrait) and (max-width: 760px) {
-  #hud-body { --tw: 34px; --k-cw: 44px; --ng-lw: 0px; --ng-rw: 0px; --ng-rail-h: 60px; --ng-top: calc(54px + var(--safe-t)); }
+  #hud-body { --ng-lw: 0px; --ng-rw: 0px; --ng-rail-h: 60px; --ng-top: calc(54px + var(--safe-t)); }
   .ng-top { width: auto; right: calc(6px + var(--ng-sr)); bottom: auto; flex-direction: row; align-items: center; }
   .ng-players { flex-direction: row; overflow-x: auto; overflow-y: hidden; gap: 8px; padding: 2px; }
   .ng-chip { flex-direction: row; gap: 4px; padding: 3px 8px 3px 3px; border-radius: 999px; background: rgba(5,14,40,.7); }
@@ -215,11 +136,6 @@ body.ng-tut #hud-body { --ng-lw: 0px; }
   .ng-chip .op { right: -4px; top: -4px; font-size: 0.75rem; }
   .ng-chip .nm { background: none; padding: 0; max-width: 5em; }
   .ng-chip.turn .nm { background: none; color: var(--hl); }
-  .ng-toggle.btn.small { max-width: 92px; }
-  .ng-board {
-    top: calc(var(--ng-top) + 54px); bottom: calc(var(--ng-bh) + var(--ng-rail-h) + 12px);
-    left: calc(4px + var(--ng-sl)); right: calc(4px + var(--ng-sr)); padding: 10px 6px; gap: 12px 10px;
-  }
   .ng-rail {
     top: auto; bottom: calc(var(--ng-bh) + 6px); left: calc(6px + var(--ng-sl)); right: calc(6px + var(--ng-sr));
     width: auto; height: var(--ng-rail-h); flex-direction: row; gap: 8px;
@@ -229,17 +145,13 @@ body.ng-tut #hud-body { --ng-lw: 0px; }
   .ng-sortbtn + .ng-sortbtn { border-top: 0; border-left: 2px solid #1b438f; }
   .ng-drawbtn { flex: 1; min-height: 0; max-height: none; margin: 0; flex-direction: row; gap: 10px; border-radius: 18px; }
   .ng-drawbtn .plus { font-size: 2.2rem; }
-  .ng-set { padding: 3px; }
   .ng-status { font-size: 0.8rem; padding: 3px 10px; }
 }
 
 @media (min-width: 1100px) and (min-height: 700px) {
-  #hud-body { --tw: 48px; --k-cw: 58px; --ng-lw: 96px; --ng-rw: 96px; }
+  #hud-body { --ng-lw: 96px; --ng-rw: 96px; }
   .ng-chip .av { width: 64px; height: 64px; font-size: 2.2rem; }
 }
 
-/* 판을 펼쳤을 때는 3D 자리 이름표 대신 왼쪽 참가자 줄을 씀 */
-body:has(.ng-board:not(.closed)) #labels { display: none; }
-@media (max-height: 520px) and (orientation: landscape) {
-  #hud-body { --ng-top: calc(62px + var(--safe-t)); }
-}
+/* 게임 중에는 3D 자리 이름표 대신 참가자 줄을 씀 */
+body:has(#ng-board) #labels { display: none; }
