@@ -1,4 +1,4 @@
-// 서라벌학교여행 — 시작, 메뉴, 모드 연결
+// 우리학교여행 — 시작, 메뉴, 모드 연결
 import { createShell, bootFailed } from '../../../shared/shell.js';
 import { ensureFonts } from '../../../shared/table3d.js';
 import { Lobby } from '../../../shared/lobby.js';
@@ -11,14 +11,14 @@ import { startTutorial } from './tutorial.js';
 import { runSelfTests, START_MONEY, SALARY, ROUND_CHOICES } from './rules.js';
 
 const RULES = `
-  <h3>목표</h3><p>서라벌여중의 실(교실)을 사 모아 친구들에게 통행료를 받아요. <b>한 명 빼고 모두 파산</b>하거나, 정한 <b>바퀴 수가 끝났을 때 총자산 1등</b>이 승리!</p>
+  <h3>목표</h3><p>우리 학교의 실(교실)을 사 모아 친구들에게 통행료를 받아요. <b>한 명 빼고 모두 파산</b>하거나, 정한 <b>바퀴 수가 끝났을 때 총자산 1등</b>이 승리!</p>
   <h3>하는 법</h3>
   <ul>
     <li>모두 ${START_MONEY}만 원으로 시작. 주사위 2개를 굴려 시계 방향으로 가요. 더블이면 한 번 더 (세 번 연속이면 숙직실).</li>
     <li>🏫 교문을 지나거나 멈추면 용돈 ${SALARY}만 원.</li>
     <li>주인 없는 실 → 살지 말지 선택. 남의 실 → 통행료 자동.</li>
     <li>같은 층 같은 색 3칸을 모두 가지면 통행료 2배.</li>
-    <li>내 실에 다시 멈추면 🪑 책상 → 📚 책장 → 🏫 리모델링을 한 단계씩 지어요.</li>
+    <li>내 실에 다시 멈추면 🎯 상징물 → 🗿 동상 → 🏛️ 체험관을 한 단계씩 지어요. 실마다 모양이 달라요 (예: 수학은 삼각형 → 수학자 동상 → 수학체험관).</li>
     <li>⭐ 명소(교정 분수대·체력단련실·자기주도배움터·홈베이스)는 건물 없이 통행료가 정해져 있어요.</li>
     <li>돈이 모자라면 건물 → 땅 순으로 반값에 자동으로 팔아요. 그래도 못 내면 파산.</li>
   </ul>
@@ -44,9 +44,9 @@ let tutorial = null;
 
 const shell = createShell({
   prefix: 'schooltrip:',
-  title: '🏫 서라벌학교여행 🎲',
+  title: '🏫 우리학교여행 🎲',
   kicker: '주사위 굴려 학교 한 바퀴',
-  titleHtml: '서라벌<br />학교여행',
+  titleHtml: '우리<br />학교여행',
   sub: '1층부터 4층까지, 교실을 모아라!',
   startLabel: '교문 들어가기',
   loadingText: '복도를 청소하는 중…',
@@ -80,7 +80,7 @@ async function boot() {
   view.setTitleMode(true);
   lobby = new Lobby({
     game: 'school-trip',
-    title: '서라벌학교여행',
+    title: '우리학교여행',
     audio,
     onGameState: (s, first) => game.onState(s, first),
     onLeaveGame: () => toMenu(),

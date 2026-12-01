@@ -1,4 +1,4 @@
-// 서라벌학교여행 — 서버 상태(온라인·봇 연습·한 기기 여러 명)를 받아 이벤트를 차례로 연출하고, 버튼으로 요청을 보냄
+// 우리학교여행 — 서버 상태(온라인·봇 연습·한 기기 여러 명)를 받아 이벤트를 차례로 연출하고, 버튼으로 요청을 보냄
 import { $, esc, banner, toast, modal, confetti } from '../../../shared/ui-core.js';
 import { CELLS, CARDS, BUILD_NAMES, BAIL, rentOf, rentTable, buildCost, assetsOf, hasMonopoly, won, isProp } from './rules.js';
 import { PAWN_CSS } from './scene.js';
@@ -84,7 +84,7 @@ export class SchoolGame {
         this.state = s;
         this.lastSeq = s.seq;
         this.view.sync(s.st);
-        if (restart) this.log(`🏫 서라벌학교여행 시작! (${s.st.maxRounds}바퀴)`);
+        if (restart) this.log(`🏫 우리학교여행 시작! (${s.st.maxRounds}바퀴)`);
         this.render();
         continue;
       }

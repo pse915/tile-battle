@@ -1,4 +1,4 @@
-// 서라벌학교여행 서버 흐름 테스트: node tests/school-trip.test.mjs
+// 우리학교여행 서버 흐름 테스트: node tests/school-trip.test.mjs
 import { createServer } from '../tools/server-harness.mjs';
 import assert from 'node:assert/strict';
 

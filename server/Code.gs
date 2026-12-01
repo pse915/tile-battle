@@ -3628,8 +3628,8 @@ return { MENUS, MENU_NAME, MENU_EMOJI, COPIES, TARGET, CARDS_PER_MENU, DECK_SIZE
 
 // ==================== STRules (games/school-trip/js/rules.js) ====================
 const STRules = (() => {
-// 서라벌학교여행 — 규칙 엔진 + 봇 (브라우저와 앱스크립트 서버가 같이 씀)
-// 주사위 땅따먹기 보드게임 규칙을 참고해 독자적으로 만든 게임. 땅 = 서라벌여중의 실(교실).
+// 우리학교여행 — 규칙 엔진 + 봇 (브라우저와 앱스크립트 서버가 같이 씀)
+// 주사위 땅따먹기 보드게임 규칙을 참고해 독자적으로 만든 게임. 땅 = 우리 학교의 실(교실).
 // 돈 단위: 만 원. 은행(bank)·복지 기부함(fund)·모든 사람 현금의 합은 늘 처음과 같음(돈 보존).
 // 상태를 바꾸는 함수는 이벤트 배열을 돌려줌 → 서버가 pushEvent, 화면이 순서대로 연출.
 
@@ -3640,7 +3640,7 @@ const DONATION = 100;
 const JAIL_TURNS = 3;
 const BANK_START = 20000;
 const ROUND_CHOICES = [10, 15, 20];
-const BUILD_NAMES = ['', '🪑 책상', '📚 책장', '🏫 리모델링'];
+const BUILD_NAMES = ['', '🎯 상징물', '🗿 동상', '🏛️ 체험관'];
 const RENT_MULT = [1, 5, 15, 30];
 const FLOOR_COLORS = ['#ff9db0', '#ffc46b', '#7fd6a4', '#8fb6ff'];
 const GROUP_COLORS = ['#ff8fa3', '#ffb3c6', '#ffb347', '#ffd77a', '#5fcf8f', '#a4e6b8', '#6f9dff', '#b49cff'];
@@ -3744,7 +3744,7 @@ function assetsOf(g, seat) {
   for (let i = 0; i < 40; i++) if (g.own[i] === seat) v += propValue(g, i);
   return v;
 }
-/** 통행료표: [기본, 책상, 책장, 리모델링] (독점 전) */
+/** 통행료표: [기본, 상징물, 동상, 체험관] (독점 전) */
 function rentTable(i) {
   const c = CELLS[i];
   if (c.kind === 'mark') return [c.rent];
@@ -4273,7 +4273,7 @@ function runSelfTests(n) {
   GROUPS[0].forEach((k) => (g.own[k] = 1));
   ok('독점하면 통행료 2배', rentOf(g, 1) === 12);
   g.lvl[1] = 3;
-  ok('리모델링 통행료', rentOf(g, 1) === 6 * 30 * 2);
+  ok('체험관 통행료', rentOf(g, 1) === 6 * 30 * 2);
   // 파산: 건물→땅 팔고도 못 내면 탈락
   g = newGame(2);
   g.own[39] = 1;
@@ -7680,13 +7680,13 @@ function lfAfter(room, outs) {
 }
 
 // ==================== server/games/school-trip.js ====================
-// ===== 게임 모듈: 서라벌학교여행 (2~4인) =====
+// ===== 게임 모듈: 우리학교여행 (2~4인) =====
 // STRules(games/school-trip/js/rules.js)는 build-gs.mjs가 이름공간으로 감싸 넣어 줌
 // 숨긴 정보가 거의 없어서(다음 행운 쪽지 순서만 숨김) 오프라인 테이블 대신 '한 기기 여러 명'을 씀
 // 이동·카드·통행료는 모두 여기서 계산하고 이벤트로 보내 화면이 순서대로 연출
 
 registerGame('school-trip', {
-  title: '서라벌학교여행',
+  title: '우리학교여행',
   minPlayers: 2,
   maxPlayers: 4,
   bots: [

@@ -1,10 +1,10 @@
-// ===== 게임 모듈: 서라벌학교여행 (2~4인) =====
+// ===== 게임 모듈: 우리학교여행 (2~4인) =====
 // STRules(games/school-trip/js/rules.js)는 build-gs.mjs가 이름공간으로 감싸 넣어 줌
 // 숨긴 정보가 거의 없어서(다음 행운 쪽지 순서만 숨김) 오프라인 테이블 대신 '한 기기 여러 명'을 씀
 // 이동·카드·통행료는 모두 여기서 계산하고 이벤트로 보내 화면이 순서대로 연출
 
 registerGame('school-trip', {
-  title: '서라벌학교여행',
+  title: '우리학교여행',
   minPlayers: 2,
   maxPlayers: 4,
   bots: [
