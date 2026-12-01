@@ -1,0 +1,74 @@
+/* 눈썰미 탑 — 청록 펠트 + 꿀빛 나무 */
+:root {
+  --theme-bg: #0f2f3a;
+  --accent: #ffd84d;
+  --title-stroke: #16564f;
+}
+
+/* 참가자 칩: 위쪽 가운데 한 줄 */
+.et-chips {
+  position: absolute; top: calc(78px + var(--safe-t)); left: 8px; right: 8px;
+  display: flex; justify-content: center; gap: 6px; flex-wrap: wrap;
+  margin: 0; padding: 0; list-style: none; pointer-events: none;
+}
+.et-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px;
+  border-radius: 999px; background: rgba(6, 26, 32, 0.8); color: #fff;
+  border: 2px solid var(--c); font-size: 0.85rem;
+}
+.et-chip .av { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--c); font-size: 1.05rem; }
+.et-chip .nm { font-family: var(--display); }
+.et-chip .ct { font-family: var(--display); color: var(--accent); font-weight: 400; }
+.et-chip.me { box-shadow: 0 0 0 3px rgba(255, 216, 77, 0.35); }
+
+/* 아래 도움말 한 줄 */
+.et-help {
+  position: absolute; left: 50%; bottom: calc(10px + var(--safe-b)); transform: translateX(-50%);
+  width: min(560px, calc(100% - 32px)); padding: 8px 14px; border-radius: 14px;
+  background: rgba(6, 26, 32, 0.8); color: #e9fbf7; text-align: center; font-size: 0.9rem; line-height: 1.4;
+  pointer-events: none;
+}
+.et-help b { color: var(--accent); font-weight: 600; }
+
+.et-timer {
+  position: absolute; top: calc(116px + var(--safe-t)); left: 50%; transform: translateX(-50%);
+  padding: 4px 16px; border-radius: 999px; background: #ffd84d; color: #1d2b33;
+  font-family: var(--display); font-size: 1.3rem; pointer-events: none;
+}
+
+/* 틀림: 화면 가장자리 빨갛게 + 남은 시간 */
+.et-lock {
+  position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  box-shadow: inset 0 0 0 10px rgba(255, 90, 90, 0.85), inset 0 0 80px rgba(255, 60, 60, 0.6);
+  color: #fff; text-shadow: 0 3px 10px rgba(0, 0, 0, 0.7); pointer-events: none;
+}
+.et-lock[hidden] { display: none; }
+.et-lock b { font-family: var(--display); font-size: 3.4rem; font-weight: 400; line-height: 1; }
+.et-lock span { font-family: var(--display); font-size: 1.1rem; }
+
+/* 카운트다운 */
+.et-count {
+  position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none;
+  font-family: var(--display); font-size: clamp(4rem, 22vw, 10rem); color: #fff;
+  -webkit-text-stroke: 3px #16564f; text-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+.et-count[hidden] { display: none; }
+.et-count.pop { animation: et-pop 0.6s ease-out; }
+@keyframes et-pop { from { transform: scale(1.8); opacity: 0; } 30% { opacity: 1; } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .et-count.pop { animation: none; } }
+
+/* 모달 */
+.et-seg label { min-width: 84px; }
+.et-big { margin: 4px 0; font-family: var(--display); font-size: 3rem; text-align: center; }
+.et-rank { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.et-rank li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.05); font-family: var(--display); }
+.et-rank li b { margin-left: auto; font-weight: 400; }
+.et-rank li.win { background: var(--hl); }
+.et-rank .av { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--c); }
+
+/* 휴대폰 가로: 칩은 왼쪽 세로 줄, 도움말은 작게 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .et-chips { top: calc(54px + var(--safe-t)); left: calc(8px + env(safe-area-inset-left, 0px)); right: auto; flex-direction: column; align-items: flex-start; }
+  .et-help { font-size: 0.78rem; padding: 5px 10px; width: min(460px, calc(100% - 200px)); }
+  .et-timer { top: calc(8px + var(--safe-t)); }
+}
