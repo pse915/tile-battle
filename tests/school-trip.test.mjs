@@ -8,13 +8,17 @@ const G = 'school-trip';
 // 1) 온라인 2인 + 봇 1, 라운드 10 → 끝까지
 const a = srv.must('create', { game: G, name: '가' });
 assert.equal(a.maxPlayers, 4);
-assert.equal(a.rounds, 15, '기본 15바퀴');
+assert.equal(a.rounds, 0, '기본은 제한 없음 (파산할 때까지)');
+assert.equal(a.turns, 0);
 const b = srv.must('join', { game: G, code: a.code, name: '나' });
 assert.equal(srv.req('config', { code: a.code, pid: b.me, rounds: 10 }).ok, false, '방장만 설정');
 assert.equal(srv.must('config', { code: a.code, pid: a.me, rounds: 10 }).rounds, 10);
+assert.equal(srv.must('config', { code: a.code, pid: a.me, turns: 20 }).turns, 20);
+assert.equal(srv.must('config', { code: a.code, pid: a.me, turns: 7 }).turns, 20, '없는 선택지는 무시');
 srv.must('addBot', { code: a.code, pid: a.me, difficulty: 'hard' });
 let s = srv.must('start', { code: a.code, pid: a.me });
 assert.equal(s.st.maxRounds, 10);
+assert.equal(s.st.maxTurns, 20);
 assert.equal(srv.req('roll', { code: a.code, pid: b.me }).ok, false, '남의 차례에는 못 굴림');
 assert.equal(srv.req('buy', { code: a.code, pid: a.me }).ok, false, '굴리기 전엔 못 삼');
 assert.equal(srv.req('teleport', { code: a.code, pid: a.me }).ok, false, '모르는 요청 거절');
@@ -44,7 +48,8 @@ while (s.status === 'playing' && guard++ < 20000) {
 }
 assert.equal(s.status, 'finished', '누군가 파산(또는 안전장치 바퀴)으로 끝남');
 assert.ok(s.events.some((e) => e.type === 'end'));
-assert.ok(['bankrupt', 'rounds'].includes(s.st.endReason));
+assert.ok(['bankrupt', 'rounds', 'turns'].includes(s.st.endReason));
+assert.ok(s.st.round <= 10 && s.st.turnsDone <= 20 * 3, '정한 바퀴·턴 안에 끝남');
 assert.ok(JSON.stringify(srv.raw(a.code)).length < 60000, '방 상태가 작음');
 
 // 2) 돈 없는데 사기 → 거절, 파산 처리

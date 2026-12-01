@@ -14,19 +14,22 @@ registerGame('school-trip', {
     { name: '체육 봇', emoji: '⚽' },
   ],
 
+  // 방장 설정: 바퀴 수 · 한 사람당 턴 수 (0 = 제한 없음, 기본은 한 명이 파산할 때까지)
   config(room, req) {
-    room.rounds = STRules.ROUND_CHOICES.indexOf(Number(req.rounds)) >= 0 ? Number(req.rounds) : 15;
+    if (req.rounds != null && STRules.ROUND_CHOICES.indexOf(Number(req.rounds)) >= 0) room.rounds = Number(req.rounds);
+    if (req.turns != null && STRules.TURN_CHOICES.indexOf(Number(req.turns)) >= 0) room.turns = Number(req.turns);
   },
 
   reset(room) {
     room.st = null;
-    if (STRules.ROUND_CHOICES.indexOf(room.rounds) < 0) room.rounds = 15;
+    if (STRules.ROUND_CHOICES.indexOf(room.rounds) < 0) room.rounds = 0;
+    if (STRules.TURN_CHOICES.indexOf(room.turns) < 0) room.turns = 0;
   },
 
   start(room) {
-    room.st = STRules.newGame(room.players.length, room.rounds);
+    room.st = STRules.newGame(room.players.length, { rounds: room.rounds || 0, turns: room.turns || 0 });
     room.status = 'playing';
-    pushEvent(room, { type: 'start', rounds: room.st.maxRounds });
+    pushEvent(room, { type: 'start', rounds: room.st.maxRounds, turns: room.st.maxTurns });
   },
 
   act(room, seat, req) {
@@ -62,7 +65,7 @@ registerGame('school-trip', {
   },
 
   view(room) {
-    return { st: room.st ? STRules.publicView(room.st) : null };
+    return { st: room.st ? STRules.publicView(room.st) : null, rounds: room.rounds || 0, turns: room.turns || 0 };
   },
 
   onLeave(room, p) {
@@ -81,6 +84,6 @@ function stApply(room, fn) {
   const g = room.st;
   if (g.phase === 'over' && room.status === 'playing') {
     room.status = 'finished';
-    room.resultText = '승리: ' + room.players[g.winner].name + (g.endReason === 'bankrupt' ? ' (파산자가 나와 총자산 1등)' : ' (총자산 1등)');
+    room.resultText = '승리: ' + room.players[g.winner].name + (g.endReason === 'bankrupt' ? ' (파산자가 나와 총자산 1등)' : g.endReason === 'turns' ? ' (' + g.maxTurns + '턴 끝, 총자산 1등)' : ' (' + g.round + '바퀴 끝, 총자산 1등)');
   }
 }

@@ -8,7 +8,7 @@ import { SchoolStage } from './scene.js';
 import { SchoolGame } from './game.js';
 import { audio } from './audio.js';
 import { startTutorial } from './tutorial.js';
-import { runSelfTests, START_MONEY, SALARY } from './rules.js';
+import { runSelfTests, START_MONEY, SALARY, ROUND_CHOICES, TURN_CHOICES } from './rules.js';
 
 const RULES = `
   <h3>목표</h3><p>우리 학교의 실(교실)을 사 모아 친구들에게 통행료를 받아요. <b>한 명이라도 파산하면 게임 끝</b>! 그때 남은 사람 중 <b>총자산(현금+땅값+건물값) 1등</b>이 승리해요.</p>
@@ -36,7 +36,7 @@ const RULES = `
   <ul>
     <li>🤖 봇과 연습: 봇 1~3명, 쉬움·보통·어려움 (인터넷 없이도 됨)</li>
     <li>👥 한 기기 여러 명: 2~4명이 패드 하나로 번갈아</li>
-    <li>🌐 온라인 방: 코드로 친구와 각자 기기에서 </li>
+    <li>🌐 온라인 방: 코드로 친구와 각자 기기에서 (방장이 바퀴 수·턴 수 제한을 고를 수 있어요. 기본은 한 명이 파산할 때까지)</li>
   </ul>`;
 
 let view;
@@ -88,10 +88,33 @@ async function boot() {
     onLeaveGame: () => toMenu(),
     onBack: () => toMenu(),
   });
+  addLimitPicker();
   game = new SchoolGame(view, lobby, shell, audio);
   game.onMenu = () => toMenu();
   window.__schooltrip = { stage: view, lobby, game, shell };
   shell.ready();
+}
+
+/** 대기방: 방장이 바퀴 수 · 한 사람당 턴 수 고르기 (기본 '제한 없음' = 한 명이 파산할 때까지) */
+function addLimitPicker() {
+  const host = document.getElementById('lobby-host');
+  if (!host) return;
+  const row = (key, label, list, unit) =>
+    `<div class="field st-limit"><label>${label}</label><div class="bot-row">${list
+      .map((v) => `<button class="btn small" data-${key}="${v}">${v ? v + unit : '제한 없음'}</button>`)
+      .join('')}</div></div>`;
+  host.insertAdjacentHTML(
+    'afterbegin',
+    row('rounds', '바퀴 수 (끝나면 총자산 1등)', ROUND_CHOICES, '바퀴') + row('turns', '한 사람당 턴 수 (끝나면 총자산 1등)', TURN_CHOICES, '턴') + '<p class="note">둘 다 제한 없음이면 한 명이 파산할 때까지 해요.</p>',
+  );
+  host.querySelectorAll('[data-rounds]').forEach((b) => b.addEventListener('click', () => lobby.send('config', { rounds: Number(b.dataset.rounds) })));
+  host.querySelectorAll('[data-turns]').forEach((b) => b.addEventListener('click', () => lobby.send('config', { turns: Number(b.dataset.turns) })));
+  const orig = lobby.renderLobby.bind(lobby);
+  lobby.renderLobby = (s) => {
+    orig(s);
+    host.querySelectorAll('[data-rounds]').forEach((b) => b.classList.toggle('primary', Number(b.dataset.rounds) === (s.rounds || 0)));
+    host.querySelectorAll('[data-turns]').forEach((b) => b.classList.toggle('primary', Number(b.dataset.turns) === (s.turns || 0)));
+  };
 }
 
 

@@ -9,15 +9,17 @@ export const BAIL = 50;
 export const DONATION = 100;
 export const JAIL_TURNS = 3;
 export const BANK_START = 20000;
-export const ROUND_CHOICES = [10, 15, 20];
+/** 방 설정: 바퀴 수 제한 / 한 사람당 턴 수 제한 (0 = 제한 없음 → 한 명이 파산할 때까지) */
+export const ROUND_CHOICES = [0, 10, 15, 20, 30];
+export const TURN_CHOICES = [0, 10, 20, 30, 50];
 export const BUILD_NAMES = ['', '🎯 상징물', '🗿 동상', '🏛️ 체험관', '🏰 랜드마크'];
 /** 통행료 배수: 땅만 · 상징물 · 동상 · 체험관 · 랜드마크(크게!) */
 export const RENT_MULT = [3, 12, 35, 70, 200];
 export const MAX_LVL = 4;
 /** 인수 값 = 땅값+건물값의 이 배수 (주인에게 냄). 랜드마크는 인수 못 함 */
 export const TAKEOVER_MULT = 2;
-/** 수업 시간용 안전장치: 아무도 파산하지 않고 이 바퀴가 지나면 총자산 1등으로 끝 */
-export const SAFETY_ROUNDS = 30;
+/** 무한히 길어지지 않게 하는 안전장치 (제한 없음일 때만) */
+export const SAFETY_ROUNDS = 100;
 export const FLOOR_COLORS = ['#ff9db0', '#ffc46b', '#7fd6a4', '#8fb6ff'];
 export const GROUP_COLORS = ['#ff8fa3', '#ffb3c6', '#ffb347', '#ffd77a', '#5fcf8f', '#a4e6b8', '#6f9dff', '#b49cff'];
 export const BUILD_COST = [50, 100, 150, 200];
@@ -79,7 +81,10 @@ function shuffle(a) {
   return a;
 }
 
-export function newGame(n, maxRounds = 15) {
+/** opts: 숫자(바퀴 수, 예전 방식) 또는 { rounds, turns }. 0이면 제한 없음 */
+export function newGame(n, opts = {}) {
+  const o = typeof opts === 'number' ? { rounds: opts } : opts || {};
+  const lim = (v) => (Number(v) > 0 ? Math.floor(Number(v)) : 0);
   if (n < 2 || n > 4) throw new Error('2~4명이 필요해요.');
   return {
     n,
@@ -94,7 +99,9 @@ export function newGame(n, maxRounds = 15) {
     dbl: 0,
     dice: [1, 1],
     round: 1,
-    maxRounds: ROUND_CHOICES.indexOf(maxRounds) >= 0 ? maxRounds : maxRounds > 0 ? maxRounds : 15,
+    maxRounds: lim(o.rounds),
+    maxTurns: lim(o.turns),
+    turnsDone: 0, // 끝난 차례 수 (한 사람당 턴 수 = turnsDone / n)
     deck: shuffle(CARDS.map((c) => c.id)),
     deckPos: 0,
     winner: -1,
@@ -270,9 +277,12 @@ function land(g, seat, evs, depth = 0) {
         evs.push({ type: 'rent', seat, to: o, cell: i, amount: paid });
       }
       // 인수: 통행료를 낸 뒤, 랜드마크가 아닌 실이면 인수 값을 내고 빼앗을 수 있음
-      if (g.phase !== 'over' && !p.out && c.kind === 'room' && g.lvl[i] < MAX_LVL && p.cash >= takeoverPrice(g, i)) {
-        g.phase = 'takeover';
-        g.pending = i;
+      if (g.phase !== 'over' && !p.out && c.kind === 'room') {
+        if (g.lvl[i] >= MAX_LVL) evs.push({ type: 'noTakeover', seat, cell: i, why: 'landmark' });
+        else if (p.cash >= takeoverPrice(g, i)) {
+          g.phase = 'takeover';
+          g.pending = i;
+        } else evs.push({ type: 'noTakeover', seat, cell: i, why: 'cash', price: takeoverPrice(g, i) });
       }
     }
   } else if (c.kind === 'card') drawCard(g, seat, evs, depth);
@@ -367,9 +377,15 @@ function finishTurn(g, evs) {
     if (!g.players[k].out) break;
   }
   if (k <= g.turn) g.round++;
-  if (g.round > SAFETY_ROUNDS) {
-    g.round = SAFETY_ROUNDS;
+  g.turnsDone = (g.turnsDone || 0) + 1;
+  // 정한 바퀴·턴이 끝나면 총자산 1등 (제한이 없으면 안전장치 바퀴까지)
+  if (g.maxRounds ? g.round > g.maxRounds : g.round > SAFETY_ROUNDS) {
+    g.round = g.maxRounds || SAFETY_ROUNDS;
     endGame(g, richest(g), 'rounds', evs);
+    return;
+  }
+  if (g.maxTurns && g.turnsDone >= g.maxTurns * g.n) {
+    endGame(g, richest(g), 'turns', evs);
     return;
   }
   g.turn = k;
@@ -618,6 +634,8 @@ export function publicView(g) {
     again: g.again,
     round: g.round,
     maxRounds: g.maxRounds,
+    maxTurns: g.maxTurns,
+    turnsDone: g.turnsDone || 0,
     winner: g.winner,
     endReason: g.endReason,
     moves: g.moves,
@@ -780,7 +798,7 @@ export function runSelfTests(n) {
   const diffs = ['easy', 'normal', 'hard'];
   for (let k = 0; k < games; k++) {
     const n = 2 + (k % 3);
-    const t = newGame(n, k % 10 === 9 ? 100 : ROUND_CHOICES[k % 3]); // 열 판에 한 번은 아주 길게 (파산까지)
+    const t = newGame(n, k % 10 === 9 ? {} : { rounds: [10, 15, 20][k % 3] }); // 열 판에 한 번은 제한 없이 (파산까지)
     const total = totalMoney(t);
     const dif = Array.from({ length: n }, (_, s) => diffs[(k + s) % 3]);
     let steps = 0;
