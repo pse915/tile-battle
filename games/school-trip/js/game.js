@@ -56,6 +56,13 @@ export class SchoolGame {
     this.view.showHints([]);
   }
 
+  /** 이 자리가 이 화면의 '나'인가 (한 기기 여러 명이면 사람 자리 모두) */
+  canSeeAsMe(seat) {
+    const s = this.state;
+    if (!s) return false;
+    return this.mode === 'hotseat' ? !s.players[seat]?.bot : seat === s.mySeat;
+  }
+
   /** 지금 이 화면에서 움직일 수 있는 자리 (-1: 없음) */
   canActSeat() {
     const s = this.state;
@@ -172,6 +179,10 @@ export class SchoolGame {
         this.log(`🔨 ${nm} ${CELLS[e.cell].name}에 ${BUILD_NAMES[e.lvl]}`);
         if (e.lvl >= MAX_LVL) banner(`🏰 ${CELLS[e.cell].name} 랜드마크 완성! 통행료가 확 올라요`);
         await v.wait(0.5);
+        break;
+      case 'noTakeover':
+        // 인수할 수 없을 때 이유 (내 말일 때만 알려 줌)
+        if (this.canSeeAsMe(e.seat)) toast(e.why === 'landmark' ? `🏰 ${CELLS[e.cell].name}은(는) 랜드마크라 인수할 수 없어요` : `🤝 인수하려면 ${won(e.price)}이 필요해요 (지금 돈이 모자라요)`, 2200);
         break;
       case 'takeover':
         a.buy();

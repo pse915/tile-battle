@@ -270,9 +270,12 @@ function land(g, seat, evs, depth = 0) {
         evs.push({ type: 'rent', seat, to: o, cell: i, amount: paid });
       }
       // 인수: 통행료를 낸 뒤, 랜드마크가 아닌 실이면 인수 값을 내고 빼앗을 수 있음
-      if (g.phase !== 'over' && !p.out && c.kind === 'room' && g.lvl[i] < MAX_LVL && p.cash >= takeoverPrice(g, i)) {
-        g.phase = 'takeover';
-        g.pending = i;
+      if (g.phase !== 'over' && !p.out && c.kind === 'room') {
+        if (g.lvl[i] >= MAX_LVL) evs.push({ type: 'noTakeover', seat, cell: i, why: 'landmark' });
+        else if (p.cash >= takeoverPrice(g, i)) {
+          g.phase = 'takeover';
+          g.pending = i;
+        } else evs.push({ type: 'noTakeover', seat, cell: i, why: 'cash', price: takeoverPrice(g, i) });
       }
     }
   } else if (c.kind === 'card') drawCard(g, seat, evs, depth);
