@@ -1,7 +1,12 @@
-// 서라벌학교여행 3D: 정사각형 판(테두리 40칸) · 툰 말 · 3D 주사위 · 칸 위 작은 건물 블록
+// 우리학교여행 3D: 정사각형 판(테두리 40칸) · 툰 말 · 3D 주사위 · 칸 위 작은 건물 블록
 import { TableStage, THREE, canvasTexture, toonMat, addOutline, roundRect } from '../../../shared/table3d.js';
 import { tween, ease, wait } from '../../../shared/anim.js';
 import { CELLS, FLOOR_COLORS, GROUP_COLORS, won } from './rules.js';
+import { buildingParts, buildGroup } from './buildings.js';
+
+// 건물 재질은 색마다 하나만 만들어 같이 씀
+const matCache = new Map();
+const matOf = (c) => matCache.get(c) || (matCache.set(c, toonMat(c)), matCache.get(c));
 
 const CELL = 0.9;
 const HALF = CELL * 5; // 판 가운데에서 바깥 칸 중심까지
@@ -72,12 +77,12 @@ function drawBoard(ctx, W, school) {
   ctx.font = `${u * 0.95}px Jua, sans-serif`;
   ctx.lineWidth = u * 0.22;
   ctx.strokeStyle = '#2d2f4a';
-  ctx.strokeText('서라벌학교여행', 0, -u * 2.1);
+  ctx.strokeText('우리학교여행', 0, -u * 2.1);
   ctx.fillStyle = '#ffe36a';
-  ctx.fillText('서라벌학교여행', 0, -u * 2.1);
+  ctx.fillText('우리학교여행', 0, -u * 2.1);
   ctx.font = `${u * 0.36}px Jua, sans-serif`;
   ctx.fillStyle = '#2d2f4a';
-  ctx.fillText('서라벌여중 1층부터 4층까지 실을 모아라!', 0, -u * 1.25);
+  ctx.fillText('우리 학교 1층부터 4층까지 실을 모아라!', 0, -u * 1.25);
   // 층 안내
   ['1층', '2층', '3층', '4층'].forEach((t, k) => {
     ctx.fillStyle = FLOOR_COLORS[k];
@@ -456,7 +461,7 @@ export class SchoolStage {
       this.blocks[i] = null;
     }
     if (lvl > 0 && !this.blocks[i]) {
-      const m = this.makeBuilding(lvl, owner);
+      const m = this.makeBuilding(lvl, owner, CELLS[i].name);
       m.position.copy(cellPos(i, TOP));
       const side = sideOf(i);
       const inn = CELL * 0.3;
@@ -471,31 +476,16 @@ export class SchoolStage {
     }
   }
 
-  makeBuilding(lvl, owner) {
-    const grp = new THREE.Group();
-    const add = (geo, color, y, x = 0) => {
-      const m = new THREE.Mesh(geo, toonMat(color));
-      m.position.set(x, y, 0);
-      m.castShadow = true;
-      addOutline(m, { color: OUTLINE, thickness: 0.02 });
-      grp.add(m);
-      return m;
-    };
-    if (lvl === 1) {
-      // 책상
-      add(new THREE.BoxGeometry(0.34, 0.05, 0.2), 0xd9a066, 0.17);
-      [-0.13, 0.13].forEach((x) => add(new THREE.BoxGeometry(0.04, 0.15, 0.16), 0xb07a45, 0.075, x));
-    } else if (lvl === 2) {
-      // 책장
-      add(new THREE.BoxGeometry(0.36, 0.34, 0.16), 0xb07a45, 0.17);
-      [0x6fa8ff, 0xff7a8a, 0x7ed47e].forEach((c, k) => add(new THREE.BoxGeometry(0.28, 0.07, 0.17), c, 0.07 + k * 0.1));
-    } else {
-      // 리모델링: 작은 건물 + 지붕
-      add(new THREE.BoxGeometry(0.4, 0.3, 0.26), 0xfff3d6, 0.15);
-      const roof = add(new THREE.ConeGeometry(0.3, 0.2, 4), PAWN_COLORS[Math.max(0, owner)], 0.4);
-      roof.rotation.y = Math.PI / 4;
-      add(new THREE.BoxGeometry(0.1, 0.12, 0.02), 0x2d2f4a, 0.06).position.z = 0.13;
-    }
+  /** 실마다 다른 건물: 1단계 상징 소품 · 2단계 동상 · 3단계 체험관 (buildings.js의 조각 목록) */
+  makeBuilding(lvl, owner, name) {
+    const grp = buildGroup(THREE, buildingParts(name, lvl), matOf, (m) => addOutline(m, { color: OUTLINE, thickness: 0.015 }));
+    // 주인 색 깃발 (작게)
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 0.01), toonMat(PAWN_COLORS[Math.max(0, owner)]));
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.3, 6), toonMat(0x495057));
+    pole.position.set(-0.22, 0.15, 0.1);
+    flag.position.set(-0.185, 0.28, 0.1);
+    grp.add(pole, flag);
+    if (lvl >= 4) grp.scale.setScalar(1.3); // 랜드마크는 크게
     if (this.s.outlinesOn === false) grp.traverse((m) => m.userData.outline && (m.visible = false));
     return grp;
   }

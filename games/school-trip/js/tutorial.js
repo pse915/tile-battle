@@ -1,4 +1,4 @@
-// 서라벌학교여행 튜토리얼 (6단계, 3·4단계는 직접 주사위 굴리고 실 사 보기)
+// 우리학교여행 튜토리얼 (6단계, 3·4단계는 직접 주사위 굴리고 실 사 보기)
 import { TutorialRunner } from '../../../shared/tutorial-core.js';
 import { $ } from '../../../shared/ui-core.js';
 import { CELLS, START_MONEY, SALARY } from './rules.js';
@@ -34,8 +34,8 @@ export function startTutorial({ view, store, audio, shell, onDone }) {
     },
     steps: [
       {
-        title: '서라벌학교여행에 온 걸 환영해요! 🏫',
-        html: `<p>서라벌여중 1층부터 4층까지 <b>교실(실)을 사 모으는</b> 주사위 보드게임이에요.</p><p>모두 <b>${START_MONEY}만 원</b>으로 시작하고, <b>교문</b>을 지날 때마다 용돈 <b>${SALARY}만 원</b>을 받아요.</p>`,
+        title: '우리학교여행에 온 걸 환영해요! 🏫',
+        html: `<p>우리 학교 1층부터 4층까지 <b>교실(실)을 사 모으는</b> 주사위 보드게임이에요.</p><p>모두 <b>${START_MONEY}만 원</b>으로 시작하고, <b>교문</b>을 지날 때마다 용돈 <b>${SALARY}만 원</b>을 받아요.</p>`,
         spot: () => view.boardRect(),
         enter: () => {
           st = fake();
@@ -96,12 +96,12 @@ export function startTutorial({ view, store, audio, shell, onDone }) {
           st.own[3] = 0;
           st.lvl[3] = 3;
           view.sync(st);
-          acts('', '🏫 리모델링까지 지으면 통행료가 쑥!');
+          acts('', '🏛️ 체험관까지 지으면 통행료가 쑥!');
         },
       },
       {
         title: '이기는 법',
-        html: '<p>한 명 빼고 모두 파산하면 승리! 수업 시간용으로 <b>정한 바퀴 수</b>(10·15·20)가 끝나면 <b>총자산(현금+땅값+건물값)</b> 1등이 이겨요.</p><p>🤖 봇과 연습, 👥 한 기기 여러 명, 🌐 온라인 방으로 해 보세요!</p>',
+        html: '<p><b>한 명이라도 파산하면 게임 끝!</b> 그때 남은 사람 중 <b>총자산(현금+땅값+건물값)</b> 1등이 이겨요. 체험관 위 <b>🏰 랜드마크</b>는 통행료가 확 오르고, 남의 실은 통행료를 낸 뒤 <b>🤝 인수</b>할 수 있어요.</p><p>🤖 봇과 연습, 👥 한 기기 여러 명, 🌐 온라인 방으로 해 보세요!</p>',
         enter: () => {
           st = fake();
           view.sync(st);

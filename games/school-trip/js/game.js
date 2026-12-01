@@ -1,6 +1,6 @@
-// 서라벌학교여행 — 서버 상태(온라인·봇 연습·한 기기 여러 명)를 받아 이벤트를 차례로 연출하고, 버튼으로 요청을 보냄
+// 우리학교여행 — 서버 상태(온라인·봇 연습·한 기기 여러 명)를 받아 이벤트를 차례로 연출하고, 버튼으로 요청을 보냄
 import { $, esc, banner, toast, modal, confetti } from '../../../shared/ui-core.js';
-import { CELLS, CARDS, BUILD_NAMES, BAIL, rentOf, rentTable, buildCost, assetsOf, hasMonopoly, won, isProp } from './rules.js';
+import { CELLS, CARDS, BUILD_NAMES, BAIL, MAX_LVL, rentOf, rentTable, buildCost, takeoverPrice, assetsOf, hasMonopoly, won, isProp } from './rules.js';
 import { PAWN_CSS } from './scene.js';
 
 const KIND_TEXT = {
@@ -84,7 +84,7 @@ export class SchoolGame {
         this.state = s;
         this.lastSeq = s.seq;
         this.view.sync(s.st);
-        if (restart) this.log(`🏫 서라벌학교여행 시작! (${s.st.maxRounds}바퀴)`);
+        if (restart) this.log('🏫 우리학교여행 시작! 한 명이라도 파산하면 끝나요');
         this.render();
         continue;
       }
@@ -170,7 +170,15 @@ export class SchoolGame {
         a.build();
         v.setOwner(e.cell, e.seat, e.lvl);
         this.log(`🔨 ${nm} ${CELLS[e.cell].name}에 ${BUILD_NAMES[e.lvl]}`);
+        if (e.lvl >= MAX_LVL) banner(`🏰 ${CELLS[e.cell].name} 랜드마크 완성! 통행료가 확 올라요`);
         await v.wait(0.5);
+        break;
+      case 'takeover':
+        a.buy();
+        v.setOwner(e.cell, e.seat, e.lvl);
+        banner(`🤝 ${CELLS[e.cell].name} 인수!`);
+        this.log(`🤝 ${nm} ${this.name(e.from)}의 ${CELLS[e.cell].name} 인수 (${won(e.price)})`);
+        await v.wait(0.6);
         break;
       case 'sell':
         v.setOwner(e.cell, e.what === 'land' ? -1 : e.seat, e.what === 'land' ? 0 : e.lvl);
@@ -293,7 +301,7 @@ export class SchoolGame {
     if (!s || !s.st || !$('#st-chips')) return;
     const st = s.st;
     this.renderChips(st);
-    $('#hud-round').textContent = `${st.round}/${st.maxRounds}바퀴 · 기부함 ${won(st.fund)}`;
+    $('#hud-round').textContent = `${st.round}바퀴 · 기부함 ${won(st.fund)}`;
     const seat = this.canActSeat();
     const acts = $('#st-actions');
     const turnName = this.name(st.turn);
@@ -320,7 +328,12 @@ export class SchoolGame {
       const i = st.pending;
       this.view.showHints([i]);
       this.flag(`${who}${CELLS[i].name}에 ${BUILD_NAMES[st.lvl[i] + 1]}을(를) 지을까요?`);
-      acts.innerHTML = btn('build', `🔨 짓기 ${won(buildCost(i))}`, true) + btn('skip', '넘기기');
+      acts.innerHTML = btn('build', `🔨 짓기 ${won(buildCost(i, st.lvl[i] + 1))}`, true) + btn('skip', '넘기기');
+    } else if (st.phase === 'takeover') {
+      const i = st.pending;
+      this.view.showHints([i]);
+      this.flag(`${who}${this.name(st.own[i])}의 ${CELLS[i].name}을(를) 인수할까요? (주인에게 ${won(takeoverPrice(st, i))})`);
+      acts.innerHTML = btn('takeover', `🤝 인수 ${won(takeoverPrice(st, i))}`, true) + btn('skip', '안 하기');
     } else if (p.elev) {
       this.view.showHints(CELLS.map((c) => c.i).filter((i) => i !== 30));
       this.flag(`${who}🛗 가고 싶은 칸을 눌러요!`);
@@ -375,7 +388,7 @@ export class SchoolGame {
     return `<div class="st-info">
       <p><b>${c.floor + 1}층</b> ${c.kind === 'mark' ? '· ⭐ 명소 (건물 못 지음)' : ''}</p>
       <p>주인: ${ownTxt}</p>
-      <p>땅값: <b>${won(c.price)}</b>${c.kind === 'room' ? ` · 짓기: 한 단계 ${won(buildCost(i))}` : ''}</p>
+      <p>땅값: <b>${won(c.price)}</b>${c.kind === 'room' ? ` · 짓기: 한 단계 ${won(buildCost(i))} (랜드마크 ${won(buildCost(i, 4))})` : ''}</p>
       <table class="st-rent"><tr><th>건물</th><th>통행료</th></tr>${rows}</table>
       ${c.kind === 'room' ? `<p class="note">같은 색 3칸을 모두 가지면 통행료 2배!${mono ? ' (지금 독점 중)' : ''}</p>` : ''}
       ${owner >= 0 ? `<p>지금 통행료: <b>${won(rentOf(st, i))}</b></p>` : ''}
@@ -402,7 +415,7 @@ export class SchoolGame {
     const host = s.hostId === s.me;
     const v = await modal({
       title: `🏆 ${s.players[w].emoji} ${s.players[w].name} 승리!`,
-      html: `<p class="note">${st.endReason === 'rounds' ? `${st.maxRounds}바퀴가 끝나 총자산(현금+땅값+건물값) 1등이 이겼어요.` : '마지막까지 파산하지 않고 남았어요!'}</p><ol class="st-rank">${rank}</ol>`,
+      html: `<p class="note">${st.endReason === 'bankrupt' ? '파산한 사람이 나와서 게임 끝! 남은 사람 중 총자산(현금+땅값+건물값) 1등이 이겼어요.' : '총자산(현금+땅값+건물값) 1등이 이겼어요.'}</p><ol class="st-rank">${rank}</ol>`,
       buttons: [{ label: '메뉴로', value: 'menu' }, ...(host ? [{ label: '🔁 한 판 더', value: 'again', primary: true }] : [{ label: '방장을 기다릴게요', value: 'wait', primary: true }])],
     });
     if (v === 'menu') return this.onMenu?.();

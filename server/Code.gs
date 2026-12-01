@@ -3628,20 +3628,26 @@ return { MENUS, MENU_NAME, MENU_EMOJI, COPIES, TARGET, CARDS_PER_MENU, DECK_SIZE
 
 // ==================== STRules (games/school-trip/js/rules.js) ====================
 const STRules = (() => {
-// 서라벌학교여행 — 규칙 엔진 + 봇 (브라우저와 앱스크립트 서버가 같이 씀)
-// 주사위 땅따먹기 보드게임 규칙을 참고해 독자적으로 만든 게임. 땅 = 서라벌여중의 실(교실).
+// 우리학교여행 — 규칙 엔진 + 봇 (브라우저와 앱스크립트 서버가 같이 씀)
+// 주사위 땅따먹기 보드게임 규칙을 참고해 독자적으로 만든 게임. 땅 = 우리 학교의 실(교실).
 // 돈 단위: 만 원. 은행(bank)·복지 기부함(fund)·모든 사람 현금의 합은 늘 처음과 같음(돈 보존).
 // 상태를 바꾸는 함수는 이벤트 배열을 돌려줌 → 서버가 pushEvent, 화면이 순서대로 연출.
 
 const START_MONEY = 1200;
-const SALARY = 200;
+const SALARY = 120;
 const BAIL = 50;
 const DONATION = 100;
 const JAIL_TURNS = 3;
 const BANK_START = 20000;
 const ROUND_CHOICES = [10, 15, 20];
-const BUILD_NAMES = ['', '🪑 책상', '📚 책장', '🏫 리모델링'];
-const RENT_MULT = [1, 5, 15, 30];
+const BUILD_NAMES = ['', '🎯 상징물', '🗿 동상', '🏛️ 체험관', '🏰 랜드마크'];
+/** 통행료 배수: 땅만 · 상징물 · 동상 · 체험관 · 랜드마크(크게!) */
+const RENT_MULT = [3, 12, 35, 70, 200];
+const MAX_LVL = 4;
+/** 인수 값 = 땅값+건물값의 이 배수 (주인에게 냄). 랜드마크는 인수 못 함 */
+const TAKEOVER_MULT = 2;
+/** 수업 시간용 안전장치: 아무도 파산하지 않고 이 바퀴가 지나면 총자산 1등으로 끝 */
+const SAFETY_ROUNDS = 30;
 const FLOOR_COLORS = ['#ff9db0', '#ffc46b', '#7fd6a4', '#8fb6ff'];
 const GROUP_COLORS = ['#ff8fa3', '#ffb3c6', '#ffb347', '#ffd77a', '#5fcf8f', '#a4e6b8', '#6f9dff', '#b49cff'];
 const BUILD_COST = [50, 100, 150, 200];
@@ -3666,7 +3672,12 @@ CELLS.forEach((c, i) => {
 });
 const GROUPS = [0, 1, 2, 3, 4, 5, 6, 7].map((g) => CELLS.filter((c) => c.group === g).map((c) => c.i));
 const isProp = (i) => CELLS[i].kind === 'room' || CELLS[i].kind === 'mark';
-const buildCost = (i) => BUILD_COST[CELLS[i].floor] || 50;
+/** 다음 단계(lvl) 짓는 값. 랜드마크는 두 배 */
+const buildCost = (i, lvl = 1) => (BUILD_COST[CELLS[i].floor] || 50) * (lvl >= MAX_LVL ? 2 : 1);
+/** 0~lvl단계까지 지은 건물값 합 */
+const builtValue = (i, lvl) => { let v = 0; for (let k = 1; k <= lvl; k++) v += buildCost(i, k); return v; };
+/** 인수 값 */
+const takeoverPrice = (g, i) => (CELLS[i].price + builtValue(i, g.lvl[i])) * TAKEOVER_MULT;
 const floorName = (i) => (CELLS[i].kind === 'room' || CELLS[i].kind === 'mark' || CELLS[i].kind === 'card' || CELLS[i].kind === 'fund' ? CELLS[i].floor + 1 + '층' : '');
 
 const CARDS = [
@@ -3736,7 +3747,7 @@ function rentOf(g, i) {
 }
 const hasMonopoly = (g, seat, group) => group >= 0 && GROUPS[group].every((k) => g.own[k] === seat);
 /** 한 실의 값어치 (땅값 + 지은 건물값) */
-const propValue = (g, i) => CELLS[i].price + g.lvl[i] * buildCost(i);
+const propValue = (g, i) => CELLS[i].price + builtValue(i, g.lvl[i]);
 function assetsOf(g, seat) {
   const p = g.players[seat];
   if (p.out) return 0;
@@ -3744,7 +3755,7 @@ function assetsOf(g, seat) {
   for (let i = 0; i < 40; i++) if (g.own[i] === seat) v += propValue(g, i);
   return v;
 }
-/** 통행료표: [기본, 책상, 책장, 리모델링] (독점 전) */
+/** 통행료표: [기본, 상징물, 동상, 체험관, 랜드마크] (독점 전) */
 function rentTable(i) {
   const c = CELLS[i];
   if (c.kind === 'mark') return [c.rent];
@@ -3770,7 +3781,7 @@ function liquidate(g, seat, need, evs) {
     let best = -1;
     for (let i = 0; i < 40; i++) if (g.own[i] === seat && g.lvl[i] > 0 && (best < 0 || g.lvl[i] > g.lvl[best] || (g.lvl[i] === g.lvl[best] && buildCost(i) < buildCost(best)))) best = i;
     if (best >= 0) {
-      const amt = Math.floor(buildCost(best) / 2);
+      const amt = Math.floor(buildCost(best, g.lvl[best]) / 2);
       g.lvl[best]--;
       g.bank -= amt;
       p.cash += amt;
@@ -3816,8 +3827,14 @@ function bankrupt(g, seat, evs, to) {
       g.lvl[i] = 0;
     }
   evs.push({ type: 'bankrupt', seat, to: typeof to === 'number' ? to : -1 });
-  const alive = g.players.map((q, k) => (q.out ? -1 : k)).filter((k) => k >= 0);
-  if (alive.length === 1) endGame(g, alive[0], 'last', evs);
+  // 한 사람이라도 파산하면 게임 끝 → 남은 사람 중 총자산(현금+땅값+건물값) 1등 승리
+  endGame(g, richest(g), 'bankrupt', evs);
+}
+
+function richest(g) {
+  let best = -1;
+  for (let s = 0; s < g.n; s++) if (!g.players[s].out && (best < 0 || assetsOf(g, s) > assetsOf(g, best))) best = s;
+  return best;
 }
 
 function endGame(g, winner, reason, evs) {
@@ -3869,7 +3886,7 @@ function land(g, seat, evs, depth = 0) {
         g.pending = i;
       } else evs.push({ type: 'poor', seat, cell: i });
     } else if (o === seat) {
-      if (c.kind === 'room' && g.lvl[i] < 3 && p.cash >= buildCost(i)) {
+      if (c.kind === 'room' && g.lvl[i] < MAX_LVL && p.cash >= buildCost(i, g.lvl[i] + 1)) {
         g.phase = 'build';
         g.pending = i;
       }
@@ -3881,6 +3898,11 @@ function land(g, seat, evs, depth = 0) {
       } else {
         const paid = pay(g, seat, amt, o, evs);
         evs.push({ type: 'rent', seat, to: o, cell: i, amount: paid });
+      }
+      // 인수: 통행료를 낸 뒤, 랜드마크가 아닌 실이면 인수 값을 내고 빼앗을 수 있음
+      if (g.phase !== 'over' && !p.out && c.kind === 'room' && g.lvl[i] < MAX_LVL && p.cash >= takeoverPrice(g, i)) {
+        g.phase = 'takeover';
+        g.pending = i;
       }
     }
   } else if (c.kind === 'card') drawCard(g, seat, evs, depth);
@@ -3960,7 +3982,7 @@ function check(g, seat) {
 /** 할 일이 끝나면 차례 넘기기 (더블이면 한 번 더) */
 function finishTurn(g, evs) {
   if (g.phase === 'over') return;
-  if (g.phase === 'buy' || g.phase === 'build') return;
+  if (g.phase === 'buy' || g.phase === 'build' || g.phase === 'takeover') return;
   const p = g.players[g.turn];
   g.pending = -1;
   if (!p.out && g.again) {
@@ -3975,11 +3997,9 @@ function finishTurn(g, evs) {
     if (!g.players[k].out) break;
   }
   if (k <= g.turn) g.round++;
-  if (g.round > g.maxRounds) {
-    g.round = g.maxRounds;
-    let best = -1;
-    for (let s = 0; s < g.n; s++) if (!g.players[s].out && (best < 0 || assetsOf(g, s) > assetsOf(g, best))) best = s;
-    endGame(g, best, 'rounds', evs);
+  if (g.round > SAFETY_ROUNDS) {
+    g.round = SAFETY_ROUNDS;
+    endGame(g, richest(g), 'rounds', evs);
     return;
   }
   g.turn = k;
@@ -4068,8 +4088,13 @@ function buy(g, seat) {
   p.cash -= price;
   g.bank += price;
   g.own[i] = seat;
-  g.phase = 'roll';
   const evs = [{ type: 'buy', seat, cell: i, price }];
+  // 사자마자 한 단계 지을 수 있음 (돈이 있으면)
+  if (CELLS[i].kind === 'room' && p.cash >= buildCost(i, 1)) {
+    g.phase = 'build';
+    return evs;
+  }
+  g.phase = 'roll';
   finishTurn(g, evs);
   return evs;
 }
@@ -4079,9 +4104,9 @@ function build(g, seat) {
   if (g.phase !== 'build') throw new Error('지금은 지을 수 없어요.');
   const i = g.pending;
   const p = g.players[seat];
-  const cost = buildCost(i);
+  if (g.lvl[i] >= MAX_LVL) throw new Error('더 지을 수 없어요.');
+  const cost = buildCost(i, g.lvl[i] + 1);
   if (p.cash < cost) throw new Error('돈이 모자라요.');
-  if (g.lvl[i] >= 3) throw new Error('더 지을 수 없어요.');
   p.cash -= cost;
   g.bank += cost;
   g.lvl[i]++;
@@ -4091,10 +4116,33 @@ function build(g, seat) {
   return evs;
 }
 
-/** 안 사기 / 안 짓기 */
+/** 인수: 인수 값을 주인에게 내고 실(건물 그대로)을 가져옴. 더 지을 수 있으면 이어서 짓기 */
+function takeover(g, seat) {
+  check(g, seat);
+  if (g.phase !== 'takeover') throw new Error('지금은 인수할 수 없어요.');
+  const i = g.pending;
+  const p = g.players[seat];
+  const from = g.own[i];
+  const price = takeoverPrice(g, i);
+  if (g.lvl[i] >= MAX_LVL) throw new Error('랜드마크는 인수할 수 없어요.');
+  if (p.cash < price) throw new Error('돈이 모자라요.');
+  p.cash -= price;
+  g.players[from].cash += price;
+  g.own[i] = seat;
+  const evs = [{ type: 'takeover', seat, from, cell: i, price, lvl: g.lvl[i] }];
+  if (g.lvl[i] < MAX_LVL && p.cash >= buildCost(i, g.lvl[i] + 1)) {
+    g.phase = 'build';
+    return evs;
+  }
+  g.phase = 'roll';
+  finishTurn(g, evs);
+  return evs;
+}
+
+/** 안 사기 / 안 짓기 / 인수 안 하기 */
 function skip(g, seat) {
   check(g, seat);
-  if (g.phase !== 'buy' && g.phase !== 'build') throw new Error('지금은 넘길 게 없어요.');
+  if (g.phase !== 'buy' && g.phase !== 'build' && g.phase !== 'takeover') throw new Error('지금은 넘길 게 없어요.');
   const evs = [{ type: 'skip', seat, cell: g.pending, what: g.phase }];
   g.phase = 'roll';
   finishTurn(g, evs);
@@ -4121,10 +4169,23 @@ function wantsBuy(g, seat, i, diff) {
 }
 function wantsBuild(g, seat, i, diff) {
   const p = g.players[seat];
+  const cost = buildCost(i, g.lvl[i] + 1);
   if (diff === 'away') return false;
-  if (diff === 'easy') return Math.random() < 0.5 && p.cash - buildCost(i) >= 50;
+  if (diff === 'easy') return Math.random() < 0.5 && p.cash - cost >= 50;
   const reserve = diff === 'hard' ? (hasMonopoly(g, seat, CELLS[i].group) ? 100 : 180) : 220;
-  return p.cash - buildCost(i) >= reserve;
+  return p.cash - cost >= reserve;
+}
+/** 인수할까: 남는 돈이 넉넉하고, 독점을 완성하거나 통행료가 큰 실이면 */
+function wantsTakeover(g, seat, i, diff) {
+  const p = g.players[seat];
+  if (diff === 'away') return false;
+  const left = p.cash - takeoverPrice(g, i);
+  if (diff === 'easy') return left >= 100 && Math.random() < 0.3;
+  const c = CELLS[i];
+  const mine = c.group >= 0 ? GROUPS[c.group].filter((k) => k !== i && g.own[k] === seat).length : 0;
+  const completes = c.group >= 0 && mine === GROUPS[c.group].length - 1;
+  const need = diff === 'hard' ? (completes ? 150 : 400) : 500;
+  return left >= need && (completes || g.lvl[i] >= 2 || diff === 'hard');
 }
 
 /** 엘리베이터로 갈 칸 점수 */
@@ -4135,7 +4196,7 @@ function flyScore(g, seat, to) {
   if (isProp(to)) {
     const o = g.own[to];
     if (o < 0) s += p.cash >= c.price ? 120 + c.price * 0.3 + (c.group >= 0 && GROUPS[c.group].filter((k) => g.own[k] === seat).length * 80) : 0;
-    else if (o === seat) s += c.kind === 'room' && g.lvl[to] < 3 && p.cash >= buildCost(to) ? 90 + rentOf(g, to) : 10;
+    else if (o === seat) s += c.kind === 'room' && g.lvl[to] < MAX_LVL && p.cash >= buildCost(to, g.lvl[to] + 1) ? 90 + rentOf(g, to) : 10;
     else s -= g.players[o].out ? 0 : rentOf(g, to) * (p.pass ? 0 : 1);
   } else if (c.kind === 'welfare') s += g.fund;
   else if (c.kind === 'fund') s -= DONATION;
@@ -4163,8 +4224,9 @@ function botStep(g, seat, diff = 'normal') {
   const p = g.players[seat];
   if (g.phase === 'buy') return wantsBuy(g, seat, g.pending, diff) ? buy(g, seat) : skip(g, seat);
   if (g.phase === 'build') return wantsBuild(g, seat, g.pending, diff) ? build(g, seat) : skip(g, seat);
+  if (g.phase === 'takeover') return wantsTakeover(g, seat, g.pending, diff) ? takeover(g, seat) : skip(g, seat);
   if (p.elev) return fly(g, seat, bestFly(g, seat, diff));
-  if (p.jail > 0 && diff !== 'away' && diff !== 'easy' && p.cash >= BAIL + 300 && g.round < g.maxRounds * 0.6) {
+  if (p.jail > 0 && diff !== 'away' && diff !== 'easy' && p.cash >= BAIL + 300) {
     const evs = payBail(g, seat);
     return evs.concat(roll(g, seat));
   }
@@ -4219,9 +4281,13 @@ function runSelfTests(n) {
   }
   ok('남의 차례에는 못 굴림', threw);
   buy(g, 0);
-  ok('사면 내 땅, 차례 넘어감', g.own[3] === 0 && g.turn === 1 && g.players[0].cash === START_MONEY - 60);
+  ok('사면 내 땅, 바로 한 단계 지을지 물음', g.own[3] === 0 && g.phase === 'build' && g.players[0].cash === START_MONEY - 60);
+  skip(g, 0);
+  ok('안 지으면 차례 넘어감', g.turn === 1 && g.phase === 'roll');
   roll(g, 1, [1, 2]);
-  ok('남의 실이면 통행료 자동', g.players[1].cash === START_MONEY - 6 && g.players[0].cash === START_MONEY - 54);
+  const R0 = 6 * RENT_MULT[0];
+  ok('남의 실이면 통행료 자동, 이어서 인수 기회', g.players[1].cash === START_MONEY - R0 && g.players[0].cash === START_MONEY - 60 + R0 && g.phase === 'takeover');
+  skip(g, 1);
   ok('돈 보존', totalMoney(g) === T0);
   // 더블은 한 번 더, 세 번이면 숙직실
   g = newGame(2);
@@ -4271,9 +4337,9 @@ function runSelfTests(n) {
   // 독점 2배 + 건물
   g = newGame(2);
   GROUPS[0].forEach((k) => (g.own[k] = 1));
-  ok('독점하면 통행료 2배', rentOf(g, 1) === 12);
+  ok('독점하면 통행료 2배', rentOf(g, 1) === 6 * RENT_MULT[0] * 2);
   g.lvl[1] = 3;
-  ok('리모델링 통행료', rentOf(g, 1) === 6 * 30 * 2);
+  ok('체험관 통행료', rentOf(g, 1) === 6 * RENT_MULT[3] * 2);
   // 파산: 건물→땅 팔고도 못 내면 탈락
   g = newGame(2);
   g.own[39] = 1;
@@ -4298,11 +4364,44 @@ function runSelfTests(n) {
   const c1 = g.players[0].cash;
   roll(g, 0, [1, 1]);
   ok('복지실에 멈추면 기부금을 받음', g.players[0].cash === c1 + DONATION && g.fund === 0);
-  // 라운드 제한
-  g = newGame(2, 10);
-  let guard = 0;
-  while (g.phase !== 'over' && guard++ < 5000) botStep(g, g.turn, 'away');
-  ok('라운드 제한으로 끝남', g.phase === 'over' && (g.endReason === 'rounds' || g.endReason === 'last') && g.round <= 10);
+  // 랜드마크: 체험관 다음 4단계, 통행료가 크게 오름
+  g = newGame(2);
+  g.own[1] = 0;
+  g.lvl[1] = 3;
+  g.players[0].pos = 0;
+  g.players[0].cash = 5000;
+  roll(g, 0, [1, 0]);
+  ok('체험관 위에 랜드마크를 지을 수 있음', g.phase === 'build' && g.pending === 1);
+  build(g, 0);
+  ok('랜드마크 통행료 = 땅값/10 × 200', g.lvl[1] === MAX_LVL && rentOf(g, 1) === Math.round(CELLS[1].price / 10) * RENT_MULT[4]);
+  // 인수: 통행료 낸 뒤 인수 값(땅+건물 × 2)을 주인에게 내고 가져옴, 랜드마크는 못 함
+  g = newGame(2);
+  g.own[3] = 1;
+  g.lvl[3] = 1;
+  g.players[0].pos = 1;
+  g.players[0].cash = 3000;
+  const price = takeoverPrice(g, 3);
+  roll(g, 0, [1, 1]);
+  ok('통행료 낸 뒤 인수 기회', g.phase === 'takeover' && g.pending === 3 && price === (CELLS[3].price + buildCost(3, 1)) * TAKEOVER_MULT);
+  const ownerCash = g.players[1].cash;
+  takeover(g, 0);
+  ok('인수하면 내 실(건물 그대로), 주인이 인수 값을 받음', g.own[3] === 0 && g.lvl[3] === 1 && g.players[1].cash === ownerCash + price);
+  g = newGame(2);
+  g.own[3] = 1;
+  g.lvl[3] = MAX_LVL;
+  g.players[0].pos = 1;
+  g.players[0].cash = 9000;
+  roll(g, 0, [1, 1]);
+  ok('랜드마크는 인수 못 함', g.phase !== 'takeover' && g.own[3] === 1);
+  // 한 사람이라도 파산하면 끝, 남은 사람 중 총자산 1등
+  g = newGame(3);
+  g.own[3] = 1;
+  g.lvl[3] = MAX_LVL;
+  g.players[0].pos = 1;
+  g.players[0].cash = 1;
+  g.players[2].cash = 5000;
+  roll(g, 0, [1, 1]);
+  ok('한 명 파산하면 바로 끝, 남은 사람 중 총자산 1등 승리', g.phase === 'over' && g.endReason === 'bankrupt' && g.winner === 2);
   // 무작위 봇 대전
   let errors = 0;
   let leaks = 0;
@@ -4339,7 +4438,7 @@ function runSelfTests(n) {
   return { passed, total: results.length, results };
 }
 
-return { START_MONEY, SALARY, BAIL, DONATION, JAIL_TURNS, BANK_START, ROUND_CHOICES, BUILD_NAMES, RENT_MULT, FLOOR_COLORS, GROUP_COLORS, BUILD_COST, CELLS, GROUPS, isProp, buildCost, floorName, CARDS, newGame, totalMoney, rentOf, hasMonopoly, propValue, assetsOf, rentTable, roll, payBail, fly, buy, build, skip, flyScore, bestFly, botStep, publicView, won, runSelfTests };
+return { START_MONEY, SALARY, BAIL, DONATION, JAIL_TURNS, BANK_START, ROUND_CHOICES, BUILD_NAMES, RENT_MULT, MAX_LVL, TAKEOVER_MULT, SAFETY_ROUNDS, FLOOR_COLORS, GROUP_COLORS, BUILD_COST, CELLS, GROUPS, isProp, buildCost, takeoverPrice, floorName, CARDS, newGame, totalMoney, rentOf, hasMonopoly, propValue, assetsOf, rentTable, roll, payBail, fly, buy, build, takeover, skip, flyScore, bestFly, botStep, publicView, won, runSelfTests };
 })();
 
 // ==================== OCRules (games/one-card/js/rules.js) ====================
@@ -7680,13 +7779,13 @@ function lfAfter(room, outs) {
 }
 
 // ==================== server/games/school-trip.js ====================
-// ===== 게임 모듈: 서라벌학교여행 (2~4인) =====
+// ===== 게임 모듈: 우리학교여행 (2~4인) =====
 // STRules(games/school-trip/js/rules.js)는 build-gs.mjs가 이름공간으로 감싸 넣어 줌
 // 숨긴 정보가 거의 없어서(다음 행운 쪽지 순서만 숨김) 오프라인 테이블 대신 '한 기기 여러 명'을 씀
 // 이동·카드·통행료는 모두 여기서 계산하고 이벤트로 보내 화면이 순서대로 연출
 
 registerGame('school-trip', {
-  title: '서라벌학교여행',
+  title: '우리학교여행',
   minPlayers: 2,
   maxPlayers: 4,
   bots: [
@@ -7719,6 +7818,7 @@ registerGame('school-trip', {
     else if (a === 'buy') stApply(room, () => STRules.buy(g, seat));
     else if (a === 'build') stApply(room, () => STRules.build(g, seat));
     else if (a === 'skip') stApply(room, () => STRules.skip(g, seat));
+    else if (a === 'takeover') stApply(room, () => STRules.takeover(g, seat));
     else if (a === 'bail') stApply(room, () => STRules.payBail(g, seat));
     else if (a === 'fly') stApply(room, () => STRules.fly(g, seat, Number(req.to)));
     else fail('알 수 없는 요청이에요.');
@@ -7729,7 +7829,7 @@ registerGame('school-trip', {
   },
   botDelay(room) {
     const g = room.st;
-    return g && (g.phase === 'buy' || g.phase === 'build') ? 900 : 1300;
+    return g && (g.phase === 'buy' || g.phase === 'build' || g.phase === 'takeover') ? 900 : 1300;
   },
   botMove(room, seat) {
     const p = room.players[seat];
@@ -7762,7 +7862,7 @@ function stApply(room, fn) {
   const g = room.st;
   if (g.phase === 'over' && room.status === 'playing') {
     room.status = 'finished';
-    room.resultText = '승리: ' + room.players[g.winner].name + (g.endReason === 'rounds' ? ' (' + g.maxRounds + '바퀴 끝, 총자산 1등)' : ' (마지막까지 남음)');
+    room.resultText = '승리: ' + room.players[g.winner].name + (g.endReason === 'bankrupt' ? ' (파산자가 나와 총자산 1등)' : ' (총자산 1등)');
   }
 }
 

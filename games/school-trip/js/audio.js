@@ -1,4 +1,4 @@
-// 서라벌학교여행 소리: 주사위 달그락, 말 톡톡, 구입 짤랑, 통행료, 카드, 파산, 승리 + 경쾌한 소풍 배경음
+// 우리학교여행 소리: 주사위 달그락, 말 톡톡, 구입 짤랑, 통행료, 카드, 파산, 승리 + 경쾌한 소풍 배경음
 import { AudioCore } from '../../../shared/audio-core.js';
 
 class SchoolAudio extends AudioCore {
