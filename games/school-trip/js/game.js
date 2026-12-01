@@ -12,6 +12,12 @@ const KIND_TEXT = {
   card: '행운 쪽지: 좋은 일 또는 깜짝 일이 적힌 쪽지를 한 장 뽑아요.',
 };
 
+/** 끝나는 조건 안내 */
+export function limitText(st) {
+  const lim = [st.maxRounds ? `${st.maxRounds}바퀴` : '', st.maxTurns ? `한 사람당 ${st.maxTurns}턴` : ''].filter(Boolean);
+  return lim.length ? `${lim.join(' · ')}이 끝나거나 누가 파산하면 끝나요` : '한 명이라도 파산하면 끝나요';
+}
+
 export class SchoolGame {
   constructor(view, lobby, shell, audio) {
     this.view = view;
@@ -91,7 +97,7 @@ export class SchoolGame {
         this.state = s;
         this.lastSeq = s.seq;
         this.view.sync(s.st);
-        if (restart) this.log('🏫 우리학교여행 시작! 한 명이라도 파산하면 끝나요');
+        if (restart) this.log(`🏫 우리학교여행 시작! ${limitText(s.st)}`);
         this.render();
         continue;
       }
@@ -312,7 +318,7 @@ export class SchoolGame {
     if (!s || !s.st || !$('#st-chips')) return;
     const st = s.st;
     this.renderChips(st);
-    $('#hud-round').textContent = `${st.round}바퀴 · 기부함 ${won(st.fund)}`;
+    $('#hud-round').textContent = `${st.maxRounds ? `${st.round}/${st.maxRounds}` : st.round}바퀴${st.maxTurns ? ` · ${Math.min(st.maxTurns, Math.floor((st.turnsDone || 0) / st.n) + 1)}/${st.maxTurns}턴` : ''} · 기부함 ${won(st.fund)}`;
     const seat = this.canActSeat();
     const acts = $('#st-actions');
     const turnName = this.name(st.turn);
@@ -426,7 +432,7 @@ export class SchoolGame {
     const host = s.hostId === s.me;
     const v = await modal({
       title: `🏆 ${s.players[w].emoji} ${s.players[w].name} 승리!`,
-      html: `<p class="note">${st.endReason === 'bankrupt' ? '파산한 사람이 나와서 게임 끝! 남은 사람 중 총자산(현금+땅값+건물값) 1등이 이겼어요.' : '총자산(현금+땅값+건물값) 1등이 이겼어요.'}</p><ol class="st-rank">${rank}</ol>`,
+      html: `<p class="note">${st.endReason === 'bankrupt' ? '파산한 사람이 나와서 게임 끝! 남은 사람 중 총자산(현금+땅값+건물값) 1등이 이겼어요.' : st.endReason === 'turns' ? `${st.maxTurns}턴이 끝나 총자산(현금+땅값+건물값) 1등이 이겼어요.` : `${st.round}바퀴가 끝나 총자산(현금+땅값+건물값) 1등이 이겼어요.`}</p><ol class="st-rank">${rank}</ol>`,
       buttons: [{ label: '메뉴로', value: 'menu' }, ...(host ? [{ label: '🔁 한 판 더', value: 'again', primary: true }] : [{ label: '방장을 기다릴게요', value: 'wait', primary: true }])],
     });
     if (v === 'menu') return this.onMenu?.();
