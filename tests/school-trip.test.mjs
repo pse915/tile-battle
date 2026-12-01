@@ -39,6 +39,7 @@ while (s.status === 'playing' && guard++ < 20000) {
     r = srv.must(bought++ % 2 ? 'skip' : 'buy', { code: a.code, pid });
   } else if (s.st.phase === 'build') r = srv.must('build', { code: a.code, pid });
   else if (s.st.phase === 'takeover') r = srv.must(bought++ % 2 ? 'skip' : 'takeover', { code: a.code, pid });
+  else if (s.st.phase === 'festival') r = srv.must('festival', { code: a.code, pid, cell: s.st.own.findIndex((o, k) => o === t && k % 10 && s.st.lvl[k] >= 0 && [5, 15, 25, 35].indexOf(k) < 0) });
   else if (me.elev) {
     assert.equal(srv.req('roll', { code: a.code, pid }).ok, false, '엘리베이터면 굴리기 대신 칸 고르기');
     assert.equal(srv.req('fly', { code: a.code, pid, to: 30 }).ok, false, '엘리베이터 칸으로는 못 감');
@@ -104,7 +105,7 @@ for (let k = 0; k < 30 && s.status === 'playing'; k++) {
   const t = s.st.turn;
   const pid = hp[t];
   const ph = s.st.phase;
-  s = srv.must(ph === 'buy' ? 'buy' : ph === 'build' || ph === 'takeover' ? 'skip' : s.st.players[t].elev ? 'fly' : 'roll', { code: h.code, pid, to: 5 });
+  s = srv.must(ph === 'buy' ? 'buy' : ph === 'build' || ph === 'takeover' || ph === 'festival' ? 'skip' : s.st.players[t].elev ? 'fly' : 'roll', { code: h.code, pid, to: 5 });
 }
 assert.ok(s.st.moves > 10, 'hotseat 진행');
 assert.equal(srv.must('create', { game: G, name: 'x', mode: 'offline' }).mode, 'online', '오프라인 모드 없음');

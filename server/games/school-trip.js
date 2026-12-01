@@ -36,9 +36,11 @@ registerGame('school-trip', {
     if (room.status !== 'playing' || !room.st) fail('지금은 할 수 없어요.');
     const g = room.st;
     const a = req.action;
-    if (a === 'roll') stApply(room, () => STRules.roll(g, seat));
+    if (a === 'roll') stApply(room, () => STRules.roll(g, seat, null, ['odd', 'even', 'double'].includes(req.aim) ? req.aim : null));
     else if (a === 'buy') stApply(room, () => STRules.buy(g, seat));
-    else if (a === 'build') stApply(room, () => STRules.build(g, seat));
+    else if (a === 'build') stApply(room, () => STRules.build(g, seat, req.to));
+    else if (a === 'festival') stApply(room, () => STRules.festival(g, seat, req.cell));
+    else if (a === 'sell') stApply(room, () => STRules.sell(g, seat, req.cell));
     else if (a === 'skip') stApply(room, () => STRules.skip(g, seat));
     else if (a === 'takeover') stApply(room, () => STRules.takeover(g, seat));
     else if (a === 'bail') stApply(room, () => STRules.payBail(g, seat));
@@ -51,7 +53,7 @@ registerGame('school-trip', {
   },
   botDelay(room) {
     const g = room.st;
-    return g && (g.phase === 'buy' || g.phase === 'build' || g.phase === 'takeover') ? 900 : 1300;
+    return g && ['buy', 'build', 'takeover', 'festival'].includes(g.phase) ? 900 : 1300;
   },
   botMove(room, seat) {
     const p = room.players[seat];
@@ -84,6 +86,6 @@ function stApply(room, fn) {
   const g = room.st;
   if (g.phase === 'over' && room.status === 'playing') {
     room.status = 'finished';
-    room.resultText = '승리: ' + room.players[g.winner].name + (g.endReason === 'bankrupt' ? ' (파산자가 나와 총자산 1등)' : g.endReason === 'turns' ? ' (' + g.maxTurns + '턴 끝, 총자산 1등)' : ' (' + g.round + '바퀴 끝, 총자산 1등)');
+    room.resultText = '승리: ' + room.players[g.winner].name + (g.endReason === 'monopoly' ? ' (독점 승리)' : g.endReason === 'bankrupt' ? ' (파산자가 나와 총자산 1등)' : g.endReason === 'turns' ? ' (' + g.maxTurns + '턴 끝, 총자산 1등)' : ' (' + g.round + '바퀴 끝, 총자산 1등)');
   }
 }

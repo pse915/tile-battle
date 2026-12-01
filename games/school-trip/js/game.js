@@ -1,6 +1,9 @@
 // 우리학교여행 — 서버 상태(온라인·봇 연습·한 기기 여러 명)를 받아 이벤트를 차례로 연출하고, 버튼으로 요청을 보냄
 import { $, esc, banner, toast, modal, confetti } from '../../../shared/ui-core.js';
-import { CELLS, CARDS, BUILD_NAMES, BAIL, MAX_LVL, rentOf, rentTable, buildCost, takeoverPrice, assetsOf, hasMonopoly, won, isProp } from './rules.js';
+import { CELLS, CARDS, BUILD_NAMES, BAIL, MAX_LVL, rentOf, rentTable, buildCost, buildTop, buildCostTo, takeoverPrice, taxOf, assetsOf, hasMonopoly, won, isProp } from './rules.js';
+
+const MONO_TEXT = { line: '한 줄 독점', triple: '색 그룹 3개 독점', marks: '명소 4곳 독점' };
+const AIMS = [['', '그냥'], ['odd', '홀수'], ['even', '짝수'], ['double', '더블']];
 import { PAWN_CSS } from './scene.js';
 
 const KIND_TEXT = {
@@ -8,7 +11,8 @@ const KIND_TEXT = {
   jail: '숙직실: 여기로 보내지면 3턴 동안 쉬어요. 더블이 나오거나 50만 원을 내면 바로 나가요. (그냥 지나가면 구경만)',
   welfare: '복지실: 멈추면 복지 기부함에 쌓인 돈을 모두 받아요.',
   elev: '엘리베이터: 다음 차례에 주사위 대신 원하는 칸으로 이동해요. (교문을 지나면 용돈)',
-  fund: '복지 기부함: 100만 원을 내요. 낸 돈은 복지실에 쌓여요.',
+  fund: '복지 기부함: 내 총자산의 10%를 내요 (최소 50만). 낸 돈은 복지실에 쌓여요.',
+  festival: '학교 축제: 멈추면 내 실 하나를 골라 축제를 열어요. 그 실은 통행료 2배! (축제는 한 곳에만, 새로 열면 옮겨 가요)',
   card: '행운 쪽지: 좋은 일 또는 깜짝 일이 적힌 쪽지를 한 장 뽑아요.',
 };
 
@@ -38,7 +42,7 @@ export class SchoolGame {
     this.view.setTitleMode(false);
     $('#hud-body').innerHTML = `
       <div class="st-chips" id="st-chips"></div>
-      <div class="k-log st-log" id="st-log"><button type="button" id="st-log-btn">📜 기록</button><ol id="st-log-list"></ol></div>
+      <div class="k-log st-log" id="st-log"><button type="button" id="st-log-btn" aria-label="기록">📜<span class="t"> 기록</span></button><ol id="st-log-list"></ol></div>
       <div class="st-cardfx" id="st-cardfx" hidden><div class="st-card"><div class="st-card-in"><div class="st-card-back">💌<b>행운 쪽지</b></div><div class="st-card-face" id="st-card-face"></div></div></div></div>
       <div class="k-bottom st-bottom">
         <div class="st-flag" id="st-flag"></div>
@@ -47,11 +51,27 @@ export class SchoolGame {
     $('#st-log-btn').addEventListener('click', () => $('#st-log').classList.toggle('open'));
     $('#st-cardfx').addEventListener('click', () => this.hideCard());
     $('#st-actions').addEventListener('click', (e) => {
+      const am = e.target.closest('[data-aim]');
+      if (am) {
+        this.aim = am.dataset.aim;
+        return this.render();
+      }
       const b = e.target.closest('[data-act]');
-      if (b) this.act(b.dataset.act);
+      if (!b) return;
+      if (b.dataset.act === 'roll' && this.aim) return this.act('roll', { aim: this.aim });
+      if (b.dataset.to) return this.act('build', { to: Number(b.dataset.to) });
+      this.act(b.dataset.act);
     });
     this.view.onCell = (i) => this.onCell(i);
     this.logs = [];
+    this.insetKey = '';
+    if (!this.onWinResize) {
+      this.onWinResize = () => {
+        this.insetKey = '';
+        setTimeout(() => this.fitBoard(), 60);
+      };
+      addEventListener('resize', this.onWinResize);
+    }
   }
 
   exit() {
@@ -60,6 +80,27 @@ export class SchoolGame {
     this.lastSeq = 0;
     this.view.onCell = null;
     this.view.showHints([]);
+    this.insetKey = '';
+    this.view.frame({ top: 0, bottom: 0, left: 0, right: 0 });
+  }
+
+  /** 판이 UI에 가리지 않게: 참가자 칩 아래 ~ 아래 버튼 위 (가로로 납작하면 칩은 왼쪽, 버튼은 오른쪽 기둥) */
+  fitBoard() {
+    const chips = $('#st-chips');
+    const bottom = document.querySelector('.st-bottom');
+    if (!chips || !bottom) return;
+    const H = innerHeight;
+    const W = innerWidth;
+    const c = chips.getBoundingClientRect();
+    const b = bottom.getBoundingClientRect();
+    const side = matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
+    const ins = side
+      ? { top: 8, bottom: 8, left: c.right + 6, right: W - b.left + 6 }
+      : { top: c.bottom + 6, bottom: H - b.top + 6, left: 6, right: 6 };
+    const key = JSON.stringify(ins) + W + 'x' + H;
+    if (key === this.insetKey) return;
+    this.insetKey = key;
+    this.view.frame(ins);
   }
 
   /** 이 자리가 이 화면의 '나'인가 (한 기기 여러 명이면 사람 자리 모두) */
@@ -234,7 +275,8 @@ export class SchoolGame {
         await v.wait(0.4);
         break;
       case 'free':
-        this.log(`🚪 ${nm} 숙직실 탈출${e.how === 'pay' ? ` (${won(BAIL)} 냄)` : e.how === 'double' ? ' (더블!)' : ' (3턴 다 쉼)'}`);
+        this.log(`🚪 ${nm} 숙직실 탈출${e.how === 'pay' ? ` (${won(BAIL)} 냄)` : e.how === 'double' ? ' (더블!)' : e.how === 'card' ? ' (탈출권!)' : ' (3턴 다 쉼)'}`);
+        if (e.how === 'card') toast(`🎟️ ${nm} 숙직실 탈출권 사용!`, 1800);
         break;
       case 'elev':
         a.elev();
@@ -248,6 +290,19 @@ export class SchoolGame {
         }
         this.log(`💝 ${nm} 복지실 ${e.amount ? '+' + won(e.amount) : '(쌓인 돈 없음)'}`);
         await v.wait(0.4);
+        break;
+      case 'festival':
+        if (e.cell >= 0) {
+          v.setFestival(e.cell);
+          banner(`🎉 ${CELLS[e.cell].name} 축제! 통행료 2배`);
+          this.log(`🎉 ${nm} ${CELLS[e.cell].name}에서 축제`);
+        } else this.log(`🎉 ${nm} 축제를 열 실이 없어요`);
+        await v.wait(0.5);
+        break;
+      case 'monopolyWin':
+        banner(`👑 ${nm} ${MONO_TEXT[e.kind]} 승리!`);
+        this.log(`👑 ${nm} ${MONO_TEXT[e.kind]}로 바로 승리`);
+        await v.wait(0.8);
         break;
       case 'donate':
         a.rent();
@@ -314,6 +369,7 @@ export class SchoolGame {
   }
 
   render() {
+    requestAnimationFrame(() => this.fitBoard());
     const s = this.state;
     if (!s || !s.st || !$('#st-chips')) return;
     const st = s.st;
@@ -345,7 +401,15 @@ export class SchoolGame {
       const i = st.pending;
       this.view.showHints([i]);
       this.flag(`${who}${CELLS[i].name}에 ${BUILD_NAMES[st.lvl[i] + 1]}을(를) 지을까요?`);
-      acts.innerHTML = btn('build', `🔨 짓기 ${won(buildCost(i, st.lvl[i] + 1))}`, true) + btn('skip', '넘기기');
+      const top = buildTop(st, seat, i);
+      let bs = '';
+      for (let to = st.lvl[i] + 1; to <= top; to++) bs += `<button class="btn${to === top ? ' primary' : ''}" data-act="build" data-to="${to}">${BUILD_NAMES[to]}까지 ${won(buildCostTo(st, i, to))}</button>`;
+      acts.innerHTML = bs + btn('skip', '넘기기');
+    } else if (st.phase === 'festival') {
+      const mine = CELLS.filter((x) => x.kind === 'room' && st.own[x.i] === seat).map((x) => x.i);
+      this.view.showHints(mine);
+      this.flag(`${who}🎉 학교 축제! 통행료를 2배로 올릴 내 실을 눌러요`);
+      acts.innerHTML = btn('skip', '안 열기');
     } else if (st.phase === 'takeover') {
       const i = st.pending;
       this.view.showHints([i]);
@@ -357,7 +421,9 @@ export class SchoolGame {
       acts.innerHTML = '';
     } else {
       this.flag(p.jail > 0 ? `${who}숙직실 (${p.jail}턴 남음) · 더블이 나오면 탈출` : `${who}주사위를 굴려요!${st.again ? ' (더블 한 번 더)' : ''}`);
-      acts.innerHTML = btn('roll', '🎲 주사위 굴리기', true) + (p.jail > 0 && p.cash >= BAIL ? btn('bail', `💸 ${won(BAIL)} 내고 나가기`) : '');
+      const aim = this.aim || '';
+      const aims = `<div class="st-aim" role="group" aria-label="주사위 노리기">${AIMS.map(([k, t]) => `<button class="btn small${aim === k ? ' primary' : ''}" data-aim="${k}">${t}</button>`).join('')}</div>`;
+      acts.innerHTML = aims + btn('roll', '🎲 주사위 굴리기', true) + (p.jail > 0 && p.cash >= BAIL ? btn('bail', `💸 ${won(BAIL)} 내고 나가기`) : '');
     }
   }
 
@@ -389,7 +455,18 @@ export class SchoolGame {
       if (v) this.act('fly', { to: i });
       return;
     }
-    await modal({ title: `${CELLS[i].icon || '🚪'} ${CELLS[i].name}`, html: this.cellInfo(i) });
+    if (seat >= 0 && s.st.phase === 'festival') {
+      if (CELLS[i].kind === 'room' && s.st.own[i] === seat) return this.act('festival', { cell: i });
+      return toast('내 실을 눌러 축제를 열어요.');
+    }
+    const canSell = seat >= 0 && s.st.phase === 'roll' && !s.st.players[seat].elev && s.st.own[i] === seat;
+    const what = canSell ? (s.st.lvl[i] > 0 ? `${BUILD_NAMES[s.st.lvl[i]]} 팔기 +${won(Math.floor(buildCost(i, s.st.lvl[i]) / 2))}` : `땅 팔기 +${won(Math.floor(CELLS[i].price / 2))}`) : '';
+    const v = await modal({
+      title: `${CELLS[i].icon || '🚪'} ${CELLS[i].name}`,
+      html: this.cellInfo(i) + (canSell ? '<p class="note">굴리기 전에 내 땅을 반값에 팔아 돈을 마련할 수 있어요.</p>' : ''),
+      buttons: canSell ? [{ label: '닫기', value: false }, { label: `💸 ${what}`, value: true }] : undefined,
+    });
+    if (v) this.act('sell', { cell: i });
   }
 
   cellInfo(i) {
@@ -408,7 +485,8 @@ export class SchoolGame {
       <p>땅값: <b>${won(c.price)}</b>${c.kind === 'room' ? ` · 짓기: 한 단계 ${won(buildCost(i))} (랜드마크 ${won(buildCost(i, 4))})` : ''}</p>
       <table class="st-rent"><tr><th>건물</th><th>통행료</th></tr>${rows}</table>
       ${c.kind === 'room' ? `<p class="note">같은 색 3칸을 모두 가지면 통행료 2배!${mono ? ' (지금 독점 중)' : ''}</p>` : ''}
-      ${owner >= 0 ? `<p>지금 통행료: <b>${won(rentOf(st, i))}</b></p>` : ''}
+      ${owner >= 0 ? `<p>지금 통행료: <b>${won(rentOf(st, i))}</b>${st.festival === i ? ' 🎉 축제 중 (2배)' : ''}</p>` : ''}
+      ${c.kind === 'mark' ? '<p class="note">명소를 여러 곳 가질수록 통행료가 그 수만큼 배로! 4곳을 모두 가지면 독점 승리.</p>' : ''}
     </div>`;
   }
 
@@ -432,7 +510,7 @@ export class SchoolGame {
     const host = s.hostId === s.me;
     const v = await modal({
       title: `🏆 ${s.players[w].emoji} ${s.players[w].name} 승리!`,
-      html: `<p class="note">${st.endReason === 'bankrupt' ? '파산한 사람이 나와서 게임 끝! 남은 사람 중 총자산(현금+땅값+건물값) 1등이 이겼어요.' : st.endReason === 'turns' ? `${st.maxTurns}턴이 끝나 총자산(현금+땅값+건물값) 1등이 이겼어요.` : `${st.round}바퀴가 끝나 총자산(현금+땅값+건물값) 1등이 이겼어요.`}</p><ol class="st-rank">${rank}</ol>`,
+      html: `<p class="note">${st.endReason === 'monopoly' ? `👑 ${MONO_TEXT[st.monopolyKind] || '독점'}으로 바로 이겼어요!` : st.endReason === 'bankrupt' ? '파산한 사람이 나와서 게임 끝! 남은 사람 중 총자산(현금+땅값+건물값) 1등이 이겼어요.' : st.endReason === 'turns' ? `${st.maxTurns}턴이 끝나 총자산(현금+땅값+건물값) 1등이 이겼어요.` : `${st.round}바퀴가 끝나 총자산(현금+땅값+건물값) 1등이 이겼어요.`}</p><ol class="st-rank">${rank}</ol>`,
       buttons: [{ label: '메뉴로', value: 'menu' }, ...(host ? [{ label: '🔁 한 판 더', value: 'again', primary: true }] : [{ label: '방장을 기다릴게요', value: 'wait', primary: true }])],
     });
     if (v === 'menu') return this.onMenu?.();
