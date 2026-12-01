@@ -116,7 +116,7 @@ function drawBoard(ctx, W, school) {
 function drawCell(ctx, i, u) {
   const c = CELLS[i];
   const h = u / 2;
-  ctx.fillStyle = c.kind === 'mark' ? '#fff0b8' : c.kind === 'card' ? '#ffe6f2' : i % 10 === 0 ? '#e8f4ff' : '#ffffff';
+  ctx.fillStyle = c.kind === 'mark' ? '#fff0b8' : c.kind === 'card' ? '#ffe6f2' : c.kind === 'festival' ? '#f3d9fa' : i % 10 === 0 ? '#e8f4ff' : '#ffffff';
   ctx.fillRect(-h, -h, u, u);
   ctx.strokeStyle = '#2d2f4a';
   ctx.lineWidth = 3;
@@ -354,6 +354,18 @@ export class SchoolStage {
       m.userData.pos = p.pos;
     });
     for (let i = 0; i < 40; i++) this.setOwner(i, st.own[i], st.lvl[i]);
+    this.setFestival(st.festival == null ? -1 : st.festival);
+  }
+
+  /** 축제 중인 칸: 보라 고리가 빙글빙글 */
+  setFestival(i) {
+    if (!this.festRing) {
+      this.festRing = new THREE.Mesh(new THREE.TorusGeometry(CELL * 0.42, 0.025, 6, 32), toonMat(0xcc5de8));
+      this.festRing.rotation.x = -Math.PI / 2;
+      this.s.group.add(this.festRing);
+    }
+    this.festRing.visible = i >= 0;
+    if (i >= 0) this.festRing.position.copy(cellPos(i, TOP + 0.03));
   }
 
   /** 한 칸씩 통통 뛰어 가기 */
