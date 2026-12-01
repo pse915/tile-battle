@@ -212,6 +212,8 @@ export class SchoolStage {
       camera: { land: [0, 13.2, 7.4], target: [0, 0, 0.5], port: [0, 13, 3.6], portTarget: [0, 0, 0.35] },
     });
     this.s = this.stage;
+    // 화면 크기가 바뀌면 판이 UI(참가자 칩·아래 버튼)를 피해 남는 곳에 꽉 차게
+    this.s.onResize = () => requestAnimationFrame(() => this.frame());
     this.onCell = null;
     this.pawns = [];
     this.blocks = new Array(40).fill(null);
@@ -226,6 +228,10 @@ export class SchoolStage {
   }
   setTitleMode(on) {
     this.s.setTitleMode(on);
+    if (on) {
+      this.s.camera.clearViewOffset();
+      this.s.camera.updateProjectionMatrix();
+    }
   }
 
   build() {
@@ -497,7 +503,7 @@ export class SchoolStage {
     pole.position.set(-0.22, 0.15, 0.1);
     flag.position.set(-0.185, 0.28, 0.1);
     grp.add(pole, flag);
-    if (lvl >= 4) grp.scale.setScalar(1.3); // 랜드마크는 크게
+    grp.scale.setScalar(lvl >= 4 ? 1.8 : 1.45); // 위에서 봐도 잘 보이게 크게 (랜드마크는 더 크게)
     if (this.s.outlinesOn === false) grp.traverse((m) => m.userData.outline && (m.visible = false));
     return grp;
   }
@@ -526,6 +532,47 @@ export class SchoolStage {
     const r = Math.max(14, Math.abs(q.x - p.x) * 1.4);
     return { left: p.x - r, top: p.y - r, width: r * 2, height: r * 2 };
   }
+  /**
+   * 판 맞추기: 위(참가자 칩)·아래(버튼)·옆 UI를 뺀 빈 곳에 판이 꽉 차도록 카메라 화면 일부를 확대·이동 (setViewOffset).
+   * 카메라 자리는 그대로라 기울기·연출은 같고, 화면에 보이는 범위만 바뀜
+   */
+  frame(insets) {
+    const s = this.s;
+    const cam = s.camera;
+    const el = s.renderer?.domElement;
+    if (!el) return;
+    const W = el.clientWidth;
+    const H = el.clientHeight;
+    if (!W || !H) return;
+    if (insets) this.insets = insets;
+    if (s.titleMode) return; // 제목 화면은 빙글빙글 도는 카메라라 맞추지 않음
+    const ins = this.insets || { top: 0, bottom: 0, left: 0, right: 0 };
+    // 오프셋 없이, 카메라가 자리 잡았을 때 기준으로 판 네 모서리를 화면에 투영
+    cam.clearViewOffset();
+    const tmp = cam.clone();
+    tmp.position.copy(s.camBase);
+    tmp.lookAt(s.camTarget);
+    tmp.updateMatrixWorld();
+    tmp.updateProjectionMatrix();
+    const h = BOARD / 2 + 0.15;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, z] of [[-h, -h], [h, -h], [-h, h], [h, h]]) {
+      const p = new THREE.Vector3(x, TOP + 0.3, z).project(tmp);
+      const sx = ((p.x + 1) / 2) * W;
+      const sy = ((1 - p.y) / 2) * H;
+      x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+    }
+    const fw = Math.max(80, W - ins.left - ins.right);
+    const fh = Math.max(80, H - ins.top - ins.bottom);
+    const z = Math.min(fw / (x1 - x0), fh / (y1 - y0), 2.6);
+    const fx = ins.left + fw / 2;
+    const fy = ins.top + fh / 2;
+    const bx = (x0 + x1) / 2;
+    const by = (y0 + y1) / 2;
+    cam.setViewOffset(W, H, bx - fx / z, by - fy / z, W / z, H / z);
+    cam.updateProjectionMatrix();
+  }
+
   boardRect() {
     const a = this.s.project(new THREE.Vector3(-BOARD / 2, TOP, -BOARD / 2));
     const b = this.s.project(new THREE.Vector3(BOARD / 2, TOP, BOARD / 2));

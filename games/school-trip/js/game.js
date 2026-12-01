@@ -42,7 +42,7 @@ export class SchoolGame {
     this.view.setTitleMode(false);
     $('#hud-body').innerHTML = `
       <div class="st-chips" id="st-chips"></div>
-      <div class="k-log st-log" id="st-log"><button type="button" id="st-log-btn">📜 기록</button><ol id="st-log-list"></ol></div>
+      <div class="k-log st-log" id="st-log"><button type="button" id="st-log-btn" aria-label="기록">📜<span class="t"> 기록</span></button><ol id="st-log-list"></ol></div>
       <div class="st-cardfx" id="st-cardfx" hidden><div class="st-card"><div class="st-card-in"><div class="st-card-back">💌<b>행운 쪽지</b></div><div class="st-card-face" id="st-card-face"></div></div></div></div>
       <div class="k-bottom st-bottom">
         <div class="st-flag" id="st-flag"></div>
@@ -64,6 +64,14 @@ export class SchoolGame {
     });
     this.view.onCell = (i) => this.onCell(i);
     this.logs = [];
+    this.insetKey = '';
+    if (!this.onWinResize) {
+      this.onWinResize = () => {
+        this.insetKey = '';
+        setTimeout(() => this.fitBoard(), 60);
+      };
+      addEventListener('resize', this.onWinResize);
+    }
   }
 
   exit() {
@@ -72,6 +80,27 @@ export class SchoolGame {
     this.lastSeq = 0;
     this.view.onCell = null;
     this.view.showHints([]);
+    this.insetKey = '';
+    this.view.frame({ top: 0, bottom: 0, left: 0, right: 0 });
+  }
+
+  /** 판이 UI에 가리지 않게: 참가자 칩 아래 ~ 아래 버튼 위 (가로로 납작하면 칩은 왼쪽, 버튼은 오른쪽 기둥) */
+  fitBoard() {
+    const chips = $('#st-chips');
+    const bottom = document.querySelector('.st-bottom');
+    if (!chips || !bottom) return;
+    const H = innerHeight;
+    const W = innerWidth;
+    const c = chips.getBoundingClientRect();
+    const b = bottom.getBoundingClientRect();
+    const side = matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
+    const ins = side
+      ? { top: 8, bottom: 8, left: c.right + 6, right: W - b.left + 6 }
+      : { top: c.bottom + 6, bottom: H - b.top + 6, left: 6, right: 6 };
+    const key = JSON.stringify(ins) + W + 'x' + H;
+    if (key === this.insetKey) return;
+    this.insetKey = key;
+    this.view.frame(ins);
   }
 
   /** 이 자리가 이 화면의 '나'인가 (한 기기 여러 명이면 사람 자리 모두) */
@@ -340,6 +369,7 @@ export class SchoolGame {
   }
 
   render() {
+    requestAnimationFrame(() => this.fitBoard());
     const s = this.state;
     if (!s || !s.st || !$('#st-chips')) return;
     const st = s.st;
