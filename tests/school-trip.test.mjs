@@ -21,7 +21,7 @@ assert.equal(srv.req('teleport', { code: a.code, pid: a.me }).ok, false, '모르
 const pids = [a.me, b.me];
 let guard = 0;
 let bought = 0;
-while (s.status === 'playing' && guard++ < 3000) {
+while (s.status === 'playing' && guard++ < 20000) {
   const t = s.st.turn;
   if (t === 2) {
     srv.advance(1500);
@@ -34,6 +34,7 @@ while (s.status === 'playing' && guard++ < 3000) {
   if (s.st.phase === 'buy') {
     r = srv.must(bought++ % 2 ? 'skip' : 'buy', { code: a.code, pid });
   } else if (s.st.phase === 'build') r = srv.must('build', { code: a.code, pid });
+  else if (s.st.phase === 'takeover') r = srv.must(bought++ % 2 ? 'skip' : 'takeover', { code: a.code, pid });
   else if (me.elev) {
     assert.equal(srv.req('roll', { code: a.code, pid }).ok, false, '엘리베이터면 굴리기 대신 칸 고르기');
     assert.equal(srv.req('fly', { code: a.code, pid, to: 30 }).ok, false, '엘리베이터 칸으로는 못 감');
@@ -41,9 +42,9 @@ while (s.status === 'playing' && guard++ < 3000) {
   } else r = srv.must('roll', { code: a.code, pid });
   s = r;
 }
-assert.equal(s.status, 'finished', '라운드 제한으로 끝남');
+assert.equal(s.status, 'finished', '누군가 파산(또는 안전장치 바퀴)으로 끝남');
 assert.ok(s.events.some((e) => e.type === 'end'));
-assert.ok(['rounds', 'last'].includes(s.st.endReason));
+assert.ok(['bankrupt', 'rounds'].includes(s.st.endReason));
 assert.ok(JSON.stringify(srv.raw(a.code)).length < 60000, '방 상태가 작음');
 
 // 2) 돈 없는데 사기 → 거절, 파산 처리
@@ -98,7 +99,7 @@ for (let k = 0; k < 30 && s.status === 'playing'; k++) {
   const t = s.st.turn;
   const pid = hp[t];
   const ph = s.st.phase;
-  s = srv.must(ph === 'buy' ? 'buy' : ph === 'build' ? 'skip' : s.st.players[t].elev ? 'fly' : 'roll', { code: h.code, pid, to: 5 });
+  s = srv.must(ph === 'buy' ? 'buy' : ph === 'build' || ph === 'takeover' ? 'skip' : s.st.players[t].elev ? 'fly' : 'roll', { code: h.code, pid, to: 5 });
 }
 assert.ok(s.st.moves > 10, 'hotseat 진행');
 assert.equal(srv.must('create', { game: G, name: 'x', mode: 'offline' }).mode, 'online', '오프라인 모드 없음');

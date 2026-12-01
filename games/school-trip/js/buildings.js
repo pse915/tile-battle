@@ -136,9 +136,25 @@ Object.assign(SET, {
   '3학년 교무실': officeSet(0x3b5bdb),
 });
 
-/** 실 이름과 단계(1~3)로 조각 목록. 없는 실은 기본 꼴 */
+// 4단계 랜드마크: 그 실의 체험관을 금빛 받침 위에 올리고 꼭대기에 별, 양옆에 깃발 기둥
+const GOLD = 0xffd43b;
+const LANDMARK = [
+  ['c', [0.3, 0.06], GOLD, 0, 0.03, 0],
+  ['c', [0.012, 0.5], 0x868e96, -0.25, 0.25, 0.12],
+  ['c', [0.012, 0.5], 0x868e96, 0.25, 0.25, 0.12],
+  ['b', [0.08, 0.05, 0.01], 0xe03131, -0.21, 0.46, 0.12],
+  ['b', [0.08, 0.05, 0.01], 0x1c7ed6, 0.29, 0.46, 0.12],
+];
+const lift = (parts, dy) => parts.map((p) => [p[0], p[1], p[2], p[3] || 0, (p[4] || 0) + dy, p[5] || 0, p[6] || 0]);
+
+/** 실 이름과 단계(1~4)로 조각 목록. 없는 실은 기본 꼴 */
 export function buildingParts(name, lvl) {
   const set = SET[name] || classSet(0x868e96);
+  if (lvl >= 4) {
+    const hall = lift(set[2], 0.06);
+    const top = Math.max(...hall.map((p) => p[4] + (p[0] === 's' ? p[1][0] : (p[1][1] || 0) / 2)));
+    return [...LANDMARK, ...hall, ['k', [0.05, 0.1, 5], GOLD, 0, top + 0.05, 0], ['s', [0.035], GOLD, 0, top + 0.12, 0]];
+  }
   return set[Math.max(1, Math.min(3, lvl)) - 1];
 }
 

@@ -485,6 +485,7 @@ export class SchoolStage {
     pole.position.set(-0.22, 0.15, 0.1);
     flag.position.set(-0.185, 0.28, 0.1);
     grp.add(pole, flag);
+    if (lvl >= 4) grp.scale.setScalar(1.3); // 랜드마크는 크게
     if (this.s.outlinesOn === false) grp.traverse((m) => m.userData.outline && (m.visible = false));
     return grp;
   }
