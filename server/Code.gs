@@ -1,6 +1,6 @@
 // ⚠️ 자동 생성 파일입니다. 직접 고치지 말고 tools/build-gs.mjs를 다시 실행하세요.
 // 학교 게임 모음 — 공용 온라인 대기방 서버 (Google Apps Script)
-// 포함된 게임: tile-battle, deep-sea, flip-duel, color-rush, code-breaker, number-garden, lunch-five, school-trip, one-card, gem-workshop, scale-thirteen, palace-cards, spark-arena
+// 포함된 게임: tile-battle, deep-sea, flip-duel, color-rush, code-breaker, number-garden, lunch-five, school-trip, one-card, gem-workshop, scale-thirteen, palace-cards, spark-arena, history-quiz
 // 설정 방법은 README.md의 '온라인 대기방 설정'을 보세요.
 
 // ==================== server/core.js ====================
@@ -396,12 +396,30 @@ function needsAutoMove(room, seenMap) {
   return Date.now() - (room.lastActionAt || 0) >= (p.bot ? g.botDelay(room) : AWAY_MOVE_MS);
 }
 
+/** 시간으로 넘어가는 게임(퀴즈 등): due(room)이면 잠금 안에서 tick(room) 후 저장. 바뀐 방을 돌려줌 */
+function tickRoom(code, room) {
+  const g = modOf(room);
+  if (!g.tick || !g.due || !g.due(room)) return room;
+  return withLock(() => {
+    const r = loadRoom(code);
+    if (!r) return null;
+    const m = modOf(r);
+    if (m.due(r) && m.tick(r)) {
+      if (r.status === 'finished' && r.resultText) logRoom(r, '게임 끝', r.resultText);
+      saveRoom(r);
+    }
+    return r;
+  });
+}
+
 function pollRoom(code, req) {
   let room = loadRoom(code);
   if (!room) return { ok: false, gone: true, error: '방이 사라졌어요.' };
   const me = room.players.find((p) => p.id === req.pid);
   if (!me) return { ok: false, gone: true, error: '방에서 나가졌어요.' };
   markSeen(code, me.id);
+  room = tickRoom(code, room);
+  if (!room) return { ok: false, gone: true, error: '방이 사라졌어요.' };
   if (needsAutoMove(room, seenMapFor(room))) {
     room = withLock(() => {
       const r = loadRoom(code);
@@ -423,7 +441,9 @@ function pollRoom(code, req) {
 /** 각 참가자에게 보내는 화면용 상태 — 숨김 정보는 게임 모듈의 view가 걸러 냄 */
 /** 📺 테이블 화면: 참가하지 않고 공용 판만 보기 (숨김 정보 없음) */
 function watchRoom(code, req) {
-  const room = loadRoom(code);
+  let room = loadRoom(code);
+  if (!room) return { ok: false, gone: true, error: '방이 사라졌어요.' };
+  room = tickRoom(code, room);
   if (!room) return { ok: false, gone: true, error: '방이 사라졌어요.' };
   if (Number(req.since) === room.version) return { ok: true, same: true, version: room.version };
   return roomView(room, null);
@@ -7018,6 +7038,571 @@ function runSelfTests(log = true) {
 return { JOKER, RANKS, LOW, RANK_NAME, HANJA, COUNTS, DECK_SIZE, MIN_PLAYERS, MAX_PLAYERS, ROUNDS, SWAP_COUNT, SWAP_COUNT2, titlesFor, pointsFor, power, beats, setRank, makeDeck, newGame, declareRevolt, bestCards, swapBack, whyNot, play, pass, actorOf, publicView, legalPlays, chooseSwapBack, botStep, runSelfTests };
 })();
 
+// ==================== HQQuestions (games/history-quiz/js/questions.js) ====================
+const HQQuestions = (() => {
+// 역사왕중왕전-중학교 문제 은행: 조선 태조 ~ 철종 (고종 즉위 1863년 이전)
+// 중학교 역사 교과서 수준. answer는 choices의 번호(0~3), 판마다 서버가 보기 순서를 섞음.
+// era: 'early' = 태조~명종, 'late' = 선조~철종
+
+const QUESTIONS = [
+  // ---------- 태조 ----------
+  { id: 1, king: '태조', era: 'early', level: 1, q: '1392년 조선을 세우고 첫 번째 왕이 된 사람은?', choices: ['이성계', '정도전', '이방원', '최영'], answer: 0, explain: '이성계(태조)가 고려를 무너뜨리고 1392년 조선을 세웠어요.' },
+  { id: 2, king: '태조', era: 'early', level: 1, q: '태조가 새 도읍으로 정한 곳은?', choices: ['한양', '개경', '평양', '경주'], answer: 0, explain: '태조는 1394년 한양으로 도읍을 옮겼어요.' },
+  { id: 3, king: '태조', era: 'early', level: 2, q: '태조를 도와 조선의 기틀을 마련하고 『조선경국전』을 지은 사람은?', choices: ['정도전', '정몽주', '김종서', '신숙주'], answer: 0, explain: '정도전은 『조선경국전』을 지어 나라 다스림의 기본 방향을 제시했어요.' },
+  { id: 4, king: '태조', era: 'early', level: 2, q: '이성계가 요동 정벌에 나섰다가 군대를 돌려 권력을 잡은 사건은?', choices: ['위화도 회군', '계유정난', '중종반정', '인조반정'], answer: 0, explain: '1388년 위화도 회군으로 이성계가 정권을 잡았어요.' },
+
+  // ---------- 정종 ----------
+  { id: 5, king: '정종', era: 'early', level: 3, q: '태조의 뒤를 이었다가 2년 만에 동생 이방원에게 왕위를 물려준 왕은?', choices: ['정종', '태종', '문종', '예종'], answer: 0, explain: '정종은 왕자의 난 뒤 즉위했고, 동생 이방원(태종)에게 왕위를 넘겼어요.' },
+
+  // ---------- 태종 ----------
+  { id: 6, king: '태종', era: 'early', level: 2, q: '6조가 의정부를 거치지 않고 왕에게 직접 보고하게 한 6조 직계제를 처음 실시한 왕은?', choices: ['태종', '세종', '성종', '영조'], answer: 0, explain: '태종은 6조 직계제로 왕권을 강화했어요.' },
+  { id: 7, king: '태종', era: 'early', level: 1, q: '16세 이상 남자에게 신분증인 호패를 차게 한 호패법을 처음 실시한 왕은?', choices: ['태종', '세조', '숙종', '정조'], answer: 0, explain: '태종은 호패법을 실시해 인구를 파악하고 세금·군역을 매겼어요.' },
+  { id: 8, king: '태종', era: 'early', level: 2, q: '다음 중 태종이 한 일이 아닌 것은?', choices: ['훈민정음 창제', '6조 직계제 실시', '신문고 설치', '호패법 실시'], answer: 0, explain: '훈민정음은 세종 때 만들어졌어요. 나머지는 태종이 한 일이에요.' },
+  { id: 9, king: '태종', era: 'early', level: 2, q: '억울한 일을 당한 백성이 북을 쳐서 알리게 한 제도는?', choices: ['신문고', '상소', '격쟁', '향약'], answer: 0, explain: '태종은 대궐 밖에 신문고를 설치했어요.' },
+
+  // ---------- 세종 ----------
+  { id: 10, king: '세종', era: 'early', level: 1, q: '백성을 위해 훈민정음을 만든 왕은?', choices: ['세종', '태종', '세조', '성종'], answer: 0, explain: '세종은 1443년 훈민정음을 만들고 1446년 반포했어요.' },
+  { id: 11, king: '세종', era: 'early', level: 1, q: '세종이 학문 연구를 위해 궁궐 안에 두고 학자들을 키운 기관은?', choices: ['집현전', '규장각', '홍문관', '성균관'], answer: 0, explain: '집현전 학자들은 학문을 연구하고 훈민정음 창제 등에 참여했어요.' },
+  { id: 12, king: '세종', era: 'early', level: 1, q: '세종 때 장영실 등이 만든 비의 양을 재는 기구는?', choices: ['측우기', '자격루', '앙부일구', '혼천의'], answer: 0, explain: '측우기로 전국의 강우량을 재어 농사에 활용했어요.' },
+  { id: 13, king: '세종', era: 'early', level: 2, q: '세종 때 최윤덕과 김종서가 여진을 몰아내고 설치해 오늘날 국경선의 바탕이 된 것은?', choices: ['4군 6진', '3포 개항', '9성', '6조'], answer: 0, explain: '4군 6진 개척으로 압록강·두만강 국경선이 만들어졌어요.' },
+  { id: 14, king: '세종', era: 'early', level: 2, q: '우리 땅에 맞는 농사법을 정리해 세종 때 펴낸 책은?', choices: ['농사직설', '동의보감', '경국대전', '목민심서'], answer: 0, explain: '『농사직설』은 우리 농민의 경험을 바탕으로 한 농서예요.' },
+  { id: 15, king: '세종', era: 'early', level: 3, q: '한양을 기준으로 해와 달의 움직임을 계산해 세종 때 만든 역법서는?', choices: ['칠정산', '대동여지도', '향약집성방', '삼강행실도'], answer: 0, explain: '『칠정산』은 우리 실정에 맞게 만든 역법서예요.' },
+  { id: 16, king: '세종', era: 'early', level: 2, q: '저절로 시각을 알려 주는 물시계로, 세종 때 장영실이 만든 것은?', choices: ['자격루', '측우기', '거중기', '혼일강리역대국도지도'], answer: 0, explain: '자격루는 정해진 시각에 종·북·징이 저절로 울리는 물시계예요.' },
+  { id: 17, king: '세종', era: 'early', level: 3, q: '다음 중 세종 때의 일이 아닌 것은?', choices: ['규장각 설치', '4군 6진 개척', '『농사직설』 편찬', '측우기 제작'], answer: 0, explain: '규장각은 정조 때 설치되었어요.' },
+
+  // ---------- 문종 ----------
+  { id: 18, king: '문종', era: 'early', level: 3, q: '세종의 뒤를 이었으나 몸이 약해 2년여 만에 세상을 떠나고 어린 아들에게 왕위를 남긴 왕은?', choices: ['문종', '예종', '인종', '경종'], answer: 0, explain: '문종이 일찍 죽자 열두 살의 단종이 왕위에 올랐어요.' },
+
+  // ---------- 단종 ----------
+  { id: 19, king: '단종', era: 'early', level: 2, q: '어린 단종 때 수양대군이 김종서 등을 없애고 권력을 잡은 사건은?', choices: ['계유정난', '중종반정', '기묘사화', '이괄의 난'], answer: 0, explain: '1453년 계유정난으로 수양대군이 실권을 잡고 뒤에 왕(세조)이 되었어요.' },
+  { id: 20, king: '단종', era: 'early', level: 2, q: '숙부 수양대군에게 왕위를 빼앗기고 영월로 유배된 왕은?', choices: ['단종', '연산군', '광해군', '문종'], answer: 0, explain: '단종은 왕위를 빼앗긴 뒤 강원도 영월로 유배되었어요.' },
+
+  // ---------- 세조 ----------
+  { id: 21, king: '세조', era: 'early', level: 2, q: '왕권을 강화하려고 집현전을 없애고 6조 직계제를 다시 실시한 왕은?', choices: ['세조', '태종', '성종', '연산군'], answer: 0, explain: '세조는 단종 복위 운동 이후 집현전을 없애고 왕권을 강화했어요.' },
+  { id: 22, king: '세조', era: 'early', level: 3, q: '관리에게 현직에 있는 동안만 수조권을 준 직전법을 실시한 왕은?', choices: ['세조', '세종', '태조', '성종'], answer: 0, explain: '세조는 과전이 부족해지자 현직 관리에게만 땅을 주는 직전법을 실시했어요.' },
+  { id: 23, king: '세조', era: 'early', level: 2, q: '조선의 기본 법전인 『경국대전』을 편찬하기 시작한 왕은?', choices: ['세조', '태조', '영조', '정조'], answer: 0, explain: '『경국대전』은 세조 때 편찬을 시작해 성종 때 완성되었어요.' },
+  { id: 24, king: '세조', era: 'early', level: 3, q: '세조 때 함경도에서 일어난 반란은?', choices: ['이시애의 난', '이괄의 난', '홍경래의 난', '임꺽정의 난'], answer: 0, explain: '1467년 함경도에서 이시애의 난이 일어났어요.' },
+
+  // ---------- 예종 ----------
+  { id: 25, king: '예종', era: 'early', level: 3, q: '세조의 뒤를 이었으나 1년여 만에 세상을 떠나 성종에게 왕위가 넘어가게 된 왕은?', choices: ['예종', '문종', '인종', '정종'], answer: 0, explain: '예종이 일찍 죽자 조카인 성종이 왕위에 올랐어요.' },
+
+  // ---------- 성종 ----------
+  { id: 26, king: '성종', era: 'early', level: 1, q: '『경국대전』을 완성해 반포한 왕은?', choices: ['성종', '세조', '세종', '숙종'], answer: 0, explain: '성종 때 『경국대전』이 완성·반포되어 통치 체제가 갖추어졌어요.' },
+  { id: 27, king: '성종', era: 'early', level: 2, q: '성종이 설치해 왕의 자문과 경연을 맡게 한 기관은?', choices: ['홍문관', '집현전', '비변사', '장용영'], answer: 0, explain: '홍문관은 사헌부·사간원과 함께 3사로 불렸어요.' },
+  { id: 28, king: '성종', era: 'early', level: 3, q: '김종직 등 사림을 중앙 정치에 등용하기 시작한 왕은?', choices: ['성종', '연산군', '중종', '명종'], answer: 0, explain: '성종은 훈구 세력을 견제하려고 사림을 등용했어요.' },
+  { id: 29, king: '성종', era: 'early', level: 3, q: '다음 중 성종 때 편찬된 책이 아닌 것은?', choices: ['『농사직설』', '『국조오례의』', '『동국통감』', '『악학궤범』'], answer: 0, explain: '『농사직설』은 세종 때 책이에요.' },
+
+  // ---------- 연산군 ----------
+  { id: 30, king: '연산군', era: 'early', level: 2, q: '두 차례 사화를 일으키고 폭정을 하다가 반정으로 쫓겨난 왕은?', choices: ['연산군', '광해군', '단종', '명종'], answer: 0, explain: '연산군은 무오사화·갑자사화를 일으켰고 중종반정으로 쫓겨났어요.' },
+  { id: 31, king: '연산군', era: 'early', level: 3, q: '김종직이 쓴 「조의제문」이 문제가 되어 연산군 때 일어난 사화는?', choices: ['무오사화', '갑자사화', '기묘사화', '을사사화'], answer: 0, explain: '1498년 무오사화로 많은 사림이 화를 입었어요.' },
+  { id: 32, king: '연산군', era: 'early', level: 3, q: '연산군의 어머니 폐비 윤씨 사건이 원인이 되어 일어난 사화는?', choices: ['갑자사화', '무오사화', '기묘사화', '을사사화'], answer: 0, explain: '1504년 갑자사화는 폐비 윤씨 사건과 관련되어 일어났어요.' },
+
+  // ---------- 중종 ----------
+  { id: 33, king: '중종', era: 'early', level: 2, q: '연산군을 몰아내고 신하들이 새 왕을 세운 사건은?', choices: ['중종반정', '인조반정', '계유정난', '위화도 회군'], answer: 0, explain: '1506년 중종반정으로 중종이 왕위에 올랐어요.' },
+  { id: 34, king: '중종', era: 'early', level: 2, q: '중종 때 현량과 실시, 소격서 폐지 등 개혁을 추진한 사림은?', choices: ['조광조', '김종직', '이황', '송시열'], answer: 0, explain: '조광조의 급격한 개혁은 훈구 세력의 반발을 샀어요.' },
+  { id: 35, king: '중종', era: 'early', level: 2, q: '조광조 등 사림이 화를 입은 중종 때의 사화는?', choices: ['기묘사화', '무오사화', '갑자사화', '을사사화'], answer: 0, explain: '1519년 기묘사화로 조광조 등이 쫓겨나거나 죽임을 당했어요.' },
+  { id: 36, king: '중종', era: 'early', level: 3, q: '중종 때 주세붕이 세운 우리나라 최초의 서원은?', choices: ['백운동 서원', '도산 서원', '향교', '성균관'], answer: 0, explain: '백운동 서원은 뒤에 명종에게 이름을 받아 소수 서원이 되었어요.' },
+  { id: 37, king: '중종', era: 'early', level: 3, q: '중종 때 3포에 살던 일본인들이 일으킨 난은?', choices: ['삼포왜란', '을묘왜변', '임진왜란', '정유재란'], answer: 0, explain: '1510년 삼포왜란 이후 일본과의 교류가 크게 줄었어요.' },
+
+  // ---------- 인종 ----------
+  { id: 38, king: '인종', era: 'early', level: 3, q: '중종의 뒤를 이었으나 1년도 안 되어 세상을 떠나 명종이 즉위하게 된 왕은?', choices: ['인종', '예종', '문종', '경종'], answer: 0, explain: '인종이 일찍 죽고 어린 명종이 왕위에 올랐어요.' },
+
+  // ---------- 명종 ----------
+  { id: 39, king: '명종', era: 'early', level: 3, q: '명종이 즉위한 해에 외척 사이의 다툼으로 일어난 사화는?', choices: ['을사사화', '기묘사화', '갑자사화', '무오사화'], answer: 0, explain: '1545년 을사사화는 외척 사이의 권력 다툼에서 비롯되었어요.' },
+  { id: 40, king: '명종', era: 'early', level: 3, q: '명종 때 을묘왜변을 계기로 상설 기구가 된, 국방 문제를 의논하던 기구는?', choices: ['비변사', '의정부', '홍문관', '훈련도감'], answer: 0, explain: '비변사는 을묘왜변 뒤 상설 기구가 되었고, 임진왜란 뒤 권한이 더 커졌어요.' },
+  { id: 41, king: '명종', era: 'early', level: 2, q: '명종 때 황해도 일대에서 활동한 도적으로, 백성의 어려운 처지를 보여 주는 인물은?', choices: ['임꺽정', '홍경래', '홍길동', '장길산'], answer: 0, explain: '임꺽정은 명종 때 황해도 지역에서 활동했어요.' },
+
+  // ---------- 선조 ----------
+  { id: 42, king: '선조', era: 'late', level: 1, q: '1592년 일본이 조선을 침략해 일어난 전쟁은?', choices: ['임진왜란', '병자호란', '정묘호란', '삼포왜란'], answer: 0, explain: '임진왜란은 선조 때인 1592년에 일어났어요.' },
+  { id: 43, king: '선조', era: 'late', level: 1, q: '임진왜란 때 한산도 대첩에서 학익진으로 일본 수군을 크게 무찌른 장수는?', choices: ['이순신', '권율', '김시민', '곽재우'], answer: 0, explain: '이순신은 한산도 대첩 등에서 승리해 바다를 지켰어요.' },
+  { id: 44, king: '선조', era: 'late', level: 2, q: '임진왜란 때 권율이 큰 승리를 거둔 싸움은?', choices: ['행주 대첩', '진주 대첩', '명량 해전', '살수 대첩'], answer: 0, explain: '권율은 1593년 행주산성에서 일본군을 크게 물리쳤어요.' },
+  { id: 45, king: '선조', era: 'late', level: 2, q: '임진왜란 중 포수·사수·살수의 삼수병으로 새로 만든 군대는?', choices: ['훈련도감', '장용영', '별무반', '어영청'], answer: 0, explain: '훈련도감은 임진왜란 중인 1593년 선조 때 설치되었어요.' },
+  { id: 46, king: '선조', era: 'late', level: 2, q: '선조 때 사림이 둘로 나뉘어 생긴 붕당은?', choices: ['동인과 서인', '남인과 북인', '노론과 소론', '훈구와 사림'], answer: 0, explain: '선조 때 이조 전랑 자리를 두고 사림이 동인과 서인으로 나뉘었어요.' },
+  { id: 47, king: '선조', era: 'late', level: 2, q: '임진왜란 때 각지에서 스스로 일어나 싸운 곽재우·고경명 같은 사람들을 무엇이라 하나?', choices: ['의병', '승군', '별기군', '광군'], answer: 0, explain: '의병은 익숙한 지형을 이용해 일본군을 괴롭혔어요.' },
+  { id: 48, king: '선조', era: 'late', level: 3, q: '정유재란 때 이순신이 13척의 배로 일본 수군을 물리친 싸움은?', choices: ['명량 해전', '한산도 대첩', '옥포 해전', '노량 해전'], answer: 0, explain: '1597년 명량 해전에서 적은 배로 크게 이겼어요.' },
+
+  // ---------- 광해군 ----------
+  { id: 49, king: '광해군', era: 'late', level: 2, q: '명과 후금 사이에서 실리를 따지는 중립 외교를 펼친 왕은?', choices: ['광해군', '인조', '효종', '선조'], answer: 0, explain: '광해군은 명과 후금 사이에서 중립 외교를 펼쳤어요.' },
+  { id: 50, king: '광해군', era: 'late', level: 2, q: '특산물 대신 쌀 등으로 세금을 내게 한 대동법을 경기도에서 처음 실시한 왕은?', choices: ['광해군', '숙종', '영조', '선조'], answer: 0, explain: '대동법은 1608년 광해군 때 경기도에서 처음 실시되었어요.' },
+  { id: 51, king: '광해군', era: 'late', level: 2, q: '광해군 때 허준이 완성한 의학책은?', choices: ['동의보감', '향약집성방', '의방유취', '마과회통'], answer: 0, explain: '허준의 『동의보감』은 광해군 때 완성·간행되었어요.' },
+  { id: 52, king: '광해군', era: 'late', level: 2, q: '광해군을 몰아내고 서인이 새 왕을 세운 사건은?', choices: ['인조반정', '중종반정', '계유정난', '갑술환국'], answer: 0, explain: '1623년 인조반정으로 인조가 왕위에 올랐어요.' },
+
+  // ---------- 인조 ----------
+  { id: 53, king: '인조', era: 'late', level: 1, q: '1636년 청이 쳐들어와 인조가 남한산성으로 피란한 전쟁은?', choices: ['병자호란', '정묘호란', '임진왜란', '정유재란'], answer: 0, explain: '병자호란 때 인조는 남한산성에서 버티다가 삼전도에서 항복했어요.' },
+  { id: 54, king: '인조', era: 'late', level: 2, q: '인조 때인 1627년 후금이 쳐들어온 전쟁은?', choices: ['정묘호란', '병자호란', '임진왜란', '삼포왜란'], answer: 0, explain: '정묘호란 뒤 조선은 후금과 형제 관계를 맺었어요.' },
+  { id: 55, king: '인조', era: 'late', level: 2, q: '인조반정의 공신 대우에 불만을 품고 일으켜 한때 한양을 점령한 반란은?', choices: ['이괄의 난', '이시애의 난', '홍경래의 난', '이인좌의 난'], answer: 0, explain: '1624년 이괄의 난으로 인조가 공주로 피란했어요.' },
+  { id: 56, king: '인조', era: 'late', level: 3, q: '풍년이든 흉년이든 토지 1결당 쌀 4~6두로 전세를 고정한 법은?', choices: ['영정법', '균역법', '대동법', '공법'], answer: 0, explain: '영정법은 인조 때인 1635년에 실시되었어요.' },
+  { id: 57, king: '인조', era: 'late', level: 2, q: '병자호란 때 인조가 청에 항복한 곳은?', choices: ['삼전도', '강화도', '행주산성', '위화도'], answer: 0, explain: '인조는 1637년 삼전도에서 청 태종에게 항복했어요.' },
+
+  // ---------- 효종 ----------
+  { id: 58, king: '효종', era: 'late', level: 2, q: '청에 볼모로 갔다 돌아와 청을 치자는 북벌을 추진한 왕은?', choices: ['효종', '인조', '현종', '숙종'], answer: 0, explain: '효종은 군대를 키우며 북벌을 준비했어요.' },
+  { id: 59, king: '효종', era: 'late', level: 3, q: '효종 때 청의 요청으로 조총 부대를 보내 러시아군과 싸운 일은?', choices: ['나선 정벌', '쓰시마 정벌', '4군 6진 개척', '요동 정벌'], answer: 0, explain: '나선 정벌에서 조선 조총 부대가 활약했어요.' },
+
+  // ---------- 현종 ----------
+  { id: 60, king: '현종', era: 'late', level: 3, q: '현종 때 왕실의 상복을 입는 기간을 두고 서인과 남인이 다툰 일은?', choices: ['예송', '환국', '사화', '탕평'], answer: 0, explain: '두 차례 예송은 효종과 효종비의 장례 때 일어났어요.' },
+
+  // ---------- 숙종 ----------
+  { id: 61, king: '숙종', era: 'late', level: 2, q: '집권 붕당을 한꺼번에 바꾸는 환국이 여러 번 일어난 왕은?', choices: ['숙종', '현종', '영조', '정조'], answer: 0, explain: '숙종 때 경신환국·기사환국·갑술환국이 일어났어요.' },
+  { id: 62, king: '숙종', era: 'late', level: 2, q: '숙종 때 전국적으로 쓰이게 된 화폐는?', choices: ['상평통보', '건원중보', '해동통보', '당백전'], answer: 0, explain: '상평통보는 숙종 때 널리 쓰이기 시작했어요.' },
+  { id: 63, king: '숙종', era: 'late', level: 3, q: '숙종 때 청과의 경계를 정하려고 백두산에 세운 비석은?', choices: ['백두산정계비', '척화비', '탕평비', '순수비'], answer: 0, explain: '1712년 백두산정계비를 세웠어요.' },
+  { id: 64, king: '숙종', era: 'late', level: 3, q: '숙종 때 일본에 건너가 울릉도와 독도가 조선 땅임을 확인받고 온 사람은?', choices: ['안용복', '이종무', '박위', '김정호'], answer: 0, explain: '안용복은 울릉도와 독도가 조선 땅임을 주장했어요.' },
+
+  // ---------- 경종 ----------
+  { id: 65, king: '경종', era: 'late', level: 3, q: '숙종과 영조 사이에 4년 남짓 왕위에 있었던 왕은?', choices: ['경종', '현종', '효종', '헌종'], answer: 0, explain: '숙종 다음 경종, 그다음 동생 영조가 왕위에 올랐어요.' },
+
+  // ---------- 영조 ----------
+  { id: 66, king: '영조', era: 'late', level: 1, q: '붕당의 다툼을 줄이려고 탕평책을 펴고 성균관 앞에 탕평비를 세운 왕은?', choices: ['영조', '정조', '숙종', '세종'], answer: 0, explain: '영조는 탕평책으로 붕당 정치의 폐단을 줄이려 했어요.' },
+  { id: 67, king: '영조', era: 'late', level: 2, q: '농민이 내던 군포를 2필에서 1필로 줄인 법은?', choices: ['균역법', '대동법', '영정법', '호패법'], answer: 0, explain: '영조는 1750년 균역법을 실시해 군역 부담을 줄였어요.' },
+  { id: 68, king: '영조', era: 'late', level: 3, q: '영조 때 한양의 홍수를 막으려고 크게 정비한 하천은?', choices: ['청계천', '한강', '대동강', '낙동강'], answer: 0, explain: '영조는 청계천 준설 사업을 벌였어요.' },
+  { id: 69, king: '영조', era: 'late', level: 3, q: '다음 중 영조가 한 일이 아닌 것은?', choices: ['수원 화성 건설', '균역법 실시', '탕평비 건립', '신문고 부활'], answer: 0, explain: '수원 화성은 정조 때 지었어요.' },
+
+  // ---------- 정조 ----------
+  { id: 70, king: '정조', era: 'late', level: 1, q: '왕실 도서관이자 학문 연구 기관인 규장각을 세운 왕은?', choices: ['정조', '세종', '영조', '성종'], answer: 0, explain: '정조는 규장각에서 능력 있는 인재를 키웠어요.' },
+  { id: 71, king: '정조', era: 'late', level: 1, q: '정조가 정약용의 거중기 등을 이용해 쌓은 성은?', choices: ['수원 화성', '남한산성', '행주산성', '한양 도성'], answer: 0, explain: '수원 화성은 정조의 개혁 의지를 보여 주는 성이에요.' },
+  { id: 72, king: '정조', era: 'late', level: 2, q: '정조가 왕권을 뒷받침하려고 만든 국왕 친위 부대는?', choices: ['장용영', '훈련도감', '별기군', '어영청'], answer: 0, explain: '장용영은 정조가 설치한 친위 부대예요.' },
+  { id: 73, king: '정조', era: 'late', level: 3, q: '정조 때 육의전을 뺀 시전 상인의 특권(금난전권)을 없앤 조치는?', choices: ['신해통공', '균역법', '대동법', '공노비 해방'], answer: 0, explain: '1791년 신해통공으로 일반 상인의 자유로운 장사가 넓어졌어요.' },
+  { id: 74, king: '정조', era: 'late', level: 2, q: '정조가 젊은 관리를 다시 교육한 제도는?', choices: ['초계문신제', '과거제', '현량과', '음서제'], answer: 0, explain: '초계문신제로 규장각에서 젊은 관리를 다시 가르쳤어요.' },
+
+  // ---------- 순조 ----------
+  { id: 75, king: '순조', era: 'late', level: 2, q: '순조 때부터 왕의 외척 몇몇 가문이 권력을 독차지한 정치는?', choices: ['세도 정치', '붕당 정치', '탕평 정치', '수렴청정'], answer: 0, explain: '순조 때 안동 김씨를 중심으로 세도 정치가 시작되었어요.' },
+  { id: 76, king: '순조', era: 'late', level: 2, q: '1811년 평안도 차별에 맞서 일어난 봉기는?', choices: ['홍경래의 난', '임술 농민 봉기', '이시애의 난', '이괄의 난'], answer: 0, explain: '홍경래의 난은 순조 때 평안도에서 일어났어요.' },
+  { id: 77, king: '순조', era: 'late', level: 3, q: '순조 즉위 초인 1801년 천주교 신자들을 크게 탄압한 사건은?', choices: ['신유박해', '기해박해', '병인박해', '을사사화'], answer: 0, explain: '신유박해 때 정약용 형제 등이 화를 입었어요.' },
+  { id: 78, king: '순조', era: 'late', level: 3, q: '순조 때인 1801년 관청에 속한 노비 6만여 명을 풀어 준 일은?', choices: ['공노비 해방', '노비안검법', '신해통공', '균역법'], answer: 0, explain: '1801년 중앙 관청의 공노비를 해방했어요.' },
+
+  // ---------- 헌종 ----------
+  { id: 79, king: '헌종', era: 'late', level: 3, q: '순조의 손자로 여덟 살에 즉위해 세도 정치가 이어진 왕은?', choices: ['헌종', '철종', '경종', '단종'], answer: 0, explain: '헌종 때도 외척의 세도 정치가 계속되었어요.' },
+  { id: 80, king: '헌종', era: 'late', level: 3, q: '헌종 때인 1839년 일어난 천주교 박해는?', choices: ['기해박해', '신유박해', '병인박해', '신해박해'], answer: 0, explain: '기해박해 때 프랑스 선교사들도 처형되었어요.' },
+
+  // ---------- 철종 ----------
+  { id: 81, king: '철종', era: 'late', level: 2, q: '1862년 진주에서 시작되어 전국으로 번진 농민 봉기는?', choices: ['임술 농민 봉기', '홍경래의 난', '동학 농민 운동', '이시애의 난'], answer: 0, explain: '임술 농민 봉기는 철종 때 삼정의 문란에 맞서 일어났어요.' },
+  { id: 82, king: '철종', era: 'late', level: 3, q: '임술 농민 봉기 뒤 철종 때 삼정의 문란을 바로잡으려고 설치한 임시 기구는?', choices: ['삼정이정청', '비변사', '규장각', '홍문관'], answer: 0, explain: '삼정이정청을 설치했지만 큰 효과를 보지 못했어요.' },
+  { id: 83, king: '철종', era: 'late', level: 2, q: '철종 때인 1860년 최제우가 창시한 종교는?', choices: ['동학', '천주교', '대종교', '원불교'], answer: 0, explain: '동학은 "사람이 곧 하늘"이라는 평등 사상을 내세웠어요.' },
+  { id: 84, king: '철종', era: 'late', level: 2, q: '전정·군정·환곡, 세 가지 세금 제도가 어지러워진 것을 무엇이라 하나?', choices: ['삼정의 문란', '세도 정치', '환국', '사화'], answer: 0, explain: '삼정의 문란은 19세기 농민 봉기의 큰 원인이었어요.' },
+
+  // ---------- 순서·종합 ----------
+  { id: 85, king: '종합', era: 'early', level: 3, q: '다음 사화를 일어난 순서대로 바르게 놓은 것은?', choices: ['무오 → 갑자 → 기묘 → 을사', '갑자 → 무오 → 을사 → 기묘', '무오 → 기묘 → 갑자 → 을사', '기묘 → 무오 → 갑자 → 을사'], answer: 0, explain: '무오(1498) → 갑자(1504) → 기묘(1519) → 을사(1545) 사화 순이에요.' },
+  { id: 86, king: '종합', era: 'late', level: 2, q: '다음 전쟁을 일어난 순서대로 바르게 놓은 것은?', choices: ['임진왜란 → 정묘호란 → 병자호란', '정묘호란 → 임진왜란 → 병자호란', '병자호란 → 정묘호란 → 임진왜란', '임진왜란 → 병자호란 → 정묘호란'], answer: 0, explain: '임진왜란(1592) → 정묘호란(1627) → 병자호란(1636) 순이에요.' },
+  { id: 87, king: '종합', era: 'early', level: 2, q: '조선 전기의 다음 왕을 왕위에 오른 순서대로 바르게 놓은 것은?', choices: ['태조 → 태종 → 세종 → 세조', '태조 → 세종 → 태종 → 세조', '태종 → 태조 → 세종 → 세조', '태조 → 태종 → 세조 → 세종'], answer: 0, explain: '태조 → (정종) → 태종 → 세종 → (문종·단종) → 세조 순이에요.' },
+  { id: 88, king: '종합', era: 'late', level: 2, q: '조선 후기의 다음 왕을 왕위에 오른 순서대로 바르게 놓은 것은?', choices: ['숙종 → 영조 → 정조 → 순조', '영조 → 숙종 → 정조 → 순조', '숙종 → 정조 → 영조 → 순조', '정조 → 영조 → 숙종 → 순조'], answer: 0, explain: '숙종 → (경종) → 영조 → 정조 → 순조 순이에요.' },
+  { id: 89, king: '종합', era: 'late', level: 3, q: '다음 일을 일어난 순서대로 바르게 놓은 것은?', choices: ['예송 → 환국 → 탕평비 건립', '환국 → 예송 → 탕평비 건립', '탕평비 건립 → 예송 → 환국', '예송 → 탕평비 건립 → 환국'], answer: 0, explain: '현종 때 예송 → 숙종 때 환국 → 영조 때 탕평비 순이에요.' },
+  { id: 90, king: '종합', era: 'late', level: 2, q: '다음 봉기를 일어난 순서대로 바르게 놓은 것은?', choices: ['홍경래의 난 → 임술 농민 봉기', '임술 농민 봉기 → 홍경래의 난', '이괄의 난 → 이시애의 난', '임술 농민 봉기 → 이괄의 난'], answer: 0, explain: '홍경래의 난(1811, 순조) → 임술 농민 봉기(1862, 철종) 순이에요.' },
+];
+
+const KINGS = ['태조', '정종', '태종', '세종', '문종', '단종', '세조', '예종', '성종', '연산군', '중종', '인종', '명종', '선조', '광해군', '인조', '효종', '현종', '숙종', '경종', '영조', '정조', '순조', '헌종', '철종'];
+
+return { QUESTIONS, KINGS };
+})();
+
+// ==================== HQRules (games/history-quiz/js/rules.js) ====================
+const HQRules = (() => {
+// 역사왕중왕전-중학교 — 규칙 엔진 (브라우저·서버 공용, 화면 없음)
+// 시간은 모두 서버 시각(ms)으로 받음: 클라이언트 시계는 믿지 않음.
+// 진행: read(문제 읽기 3초, 못 누름) → answer(20초) → reveal(정답·해설) → rank(점수·순위) → 다음 문제 … → over
+const { QUESTIONS, KINGS } = HQQuestions;
+const READ_MS = 3000;
+const ANSWER_MS = 20000;
+const SOLO_ANSWER_MS = 30000;
+const REVEAL_MS = 5000;
+const RANK_MS = 4000;
+/** 속도 판정 여유: 보기가 열린 뒤 이 시간 안에 도착한 답은 속도 보너스 만점 (폴링 지연 1~2초 흡수) */
+const GRACE_MS = 1500;
+/** 마감 뒤에도 이만큼은 받아 줌 (늦게 화면이 열린 사람 보호, 보너스는 0) */
+const LATE_MS = 1500;
+const BASE = 500;
+const SPEED = 500;
+const STREAK_FROM = 3;
+const STREAK_BONUS = 100;
+const COUNTS = [5, 10, 15];
+const ERAS = ['all', 'early', 'late'];
+const ERA_NAMES = { all: '전체', early: '조선 전기 (태조~명종)', late: '조선 후기 (선조~철종)' };
+
+const BY_ID = {};
+QUESTIONS.forEach((q) => (BY_ID[q.id] = q));
+
+function rng(seed) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return (s >>> 0) / 4294967296;
+  };
+}
+function shuffle(a, r) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    const t = a[i];
+    a[i] = a[j];
+    a[j] = t;
+  }
+  return a;
+}
+
+/** 문제 고르기: 왕이 겹치지 않게 고루 (같은 왕은 되도록 한 번) */
+function pickQuestions(count, era, r) {
+  const pool = QUESTIONS.filter((q) => era === 'all' || q.era === era);
+  const groups = {};
+  shuffle(pool.slice(), r).forEach((q) => (groups[q.king] = groups[q.king] || []).push(q));
+  const kings = shuffle(Object.keys(groups), r);
+  const out = [];
+  while (out.length < count && kings.some((k) => groups[k].length)) {
+    for (const k of kings) {
+      if (out.length >= count) break;
+      if (groups[k].length) out.push(groups[k].pop());
+    }
+  }
+  return shuffle(out, r);
+}
+
+/**
+ * @param {{n:number, count?:number, era?:string, seed?:number, solo?:boolean, bots?:(string|null)[], now:number}} o
+ * bots[seat] = 'easy'|'normal'|'hard' 이면 봇, 아니면 사람
+ */
+function newGame(o) {
+  const r = rng(o.seed || Date.now());
+  const count = COUNTS.indexOf(o.count) >= 0 ? o.count : 10;
+  const era = ERAS.indexOf(o.era) >= 0 ? o.era : 'all';
+  const qs = pickQuestions(count, era, r).map((q) => ({ id: q.id, order: shuffle([0, 1, 2, 3], r) }));
+  const n = o.n;
+  return {
+    n,
+    count: qs.length,
+    era,
+    solo: !!o.solo,
+    bots: (o.bots || []).slice(0, n).concat(new Array(Math.max(0, n - (o.bots || []).length)).fill(null)),
+    seed: Math.floor(r() * 1e9),
+    qs,
+    i: 0,
+    phase: 'read',
+    t0: o.now,
+    openAt: 0,
+    answers: [], // answers[문제][자리] = { c: 보기(화면 순서), ms: 걸린 시간 } | null
+    plan: [], // 이번 문제 봇 계획 [{ at, c }]
+    gained: new Array(n).fill(0), // 이번 문제에서 얻은 점수
+    scores: new Array(n).fill(0),
+    correct: new Array(n).fill(0),
+    streak: new Array(n).fill(0),
+    msSum: new Array(n).fill(0),
+    msCount: new Array(n).fill(0),
+    prevRank: [],
+  };
+}
+
+const limitOf = (g) => (g.solo ? SOLO_ANSWER_MS : ANSWER_MS);
+const questionOf = (g, k = g.i) => BY_ID[g.qs[k].id];
+/** 화면에 보이는 보기 순서 */
+function choicesOf(g, k = g.i) {
+  const q = questionOf(g, k);
+  return g.qs[k].order.map((j) => q.choices[j]);
+}
+/** 화면 순서로 본 정답 번호 */
+function correctOf(g, k = g.i) {
+  return g.qs[k].order.indexOf(questionOf(g, k).answer);
+}
+
+/** 속도 보너스 포함 점수 (연속 보너스 제외) */
+function pointsFor(ms, limit = ANSWER_MS) {
+  const t = Math.max(0, ms - GRACE_MS);
+  const ratio = Math.max(0, Math.min(1, 1 - t / (limit - GRACE_MS)));
+  return BASE + Math.round(SPEED * ratio);
+}
+
+const BOT = {
+  easy: { acc: 0.5, t: [7000, 16000] },
+  normal: { acc: 0.68, t: [4500, 12000] },
+  hard: { acc: 0.86, t: [2200, 8000] },
+};
+
+function planBots(g) {
+  const r = rng(g.seed + g.i * 7919);
+  const q = questionOf(g);
+  const ok = correctOf(g);
+  g.plan = g.bots.map((d) => {
+    if (!d) return null;
+    const b = BOT[d] || BOT.normal;
+    const acc = Math.max(0.2, b.acc - (q.level - 1) * 0.08);
+    const right = r() < acc;
+    let c = ok;
+    if (!right) {
+      const wrong = [0, 1, 2, 3].filter((x) => x !== ok);
+      c = wrong[Math.floor(r() * 3)];
+    }
+    const at = Math.round(b.t[0] + (b.t[1] - b.t[0]) * (r() * 0.6 + r() * 0.4));
+    return { at: Math.min(at, limitOf(g) - 500), c };
+  });
+}
+
+/** 다음에 상태가 바뀌는 시각 (이 시각이 지나면 tick 필요) */
+function nextAt(g) {
+  if (g.phase === 'read') return g.t0 + READ_MS;
+  if (g.phase === 'answer') {
+    let t = g.openAt + limitOf(g) + LATE_MS;
+    const ans = g.answers[g.i] || [];
+    g.plan.forEach((p, s) => p && !ans[s] && (t = Math.min(t, g.openAt + p.at)));
+    return t;
+  }
+  if (g.phase === 'reveal') return g.solo ? Infinity : g.t0 + REVEAL_MS;
+  if (g.phase === 'rank') return g.t0 + RANK_MS;
+  return Infinity;
+}
+
+/** 시간이 흐른 만큼 진행. 바뀌었으면 true */
+function tick(g, now) {
+  let changed = false;
+  for (let guard = 0; guard < 20; guard++) {
+    if (g.phase === 'read' && now >= g.t0 + READ_MS) {
+      g.phase = 'answer';
+      g.openAt = g.t0 + READ_MS;
+      g.answers[g.i] = new Array(g.n).fill(null);
+      planBots(g);
+    } else if (g.phase === 'answer') {
+      const ans = g.answers[g.i];
+      let moved = false;
+      g.plan.forEach((p, s) => {
+        if (p && !ans[s] && now >= g.openAt + p.at) {
+          ans[s] = { c: p.c, ms: p.at };
+          moved = true;
+        }
+      });
+      const end = g.openAt + limitOf(g) + LATE_MS;
+      if (ans.every((a) => a) || now >= end) {
+        close(g, Math.min(now, end));
+      } else if (!moved) break;
+    } else if (g.phase === 'reveal' && !g.solo && now >= g.t0 + REVEAL_MS) {
+      g.phase = 'rank';
+      g.t0 += REVEAL_MS;
+    } else if (g.phase === 'rank' && now >= g.t0 + RANK_MS) {
+      next(g, g.t0 + RANK_MS);
+    } else break;
+    changed = true;
+  }
+  return changed;
+}
+
+function close(g, at) {
+  const ans = g.answers[g.i];
+  const ok = correctOf(g);
+  g.prevRank = ranking(g);
+  for (let s = 0; s < g.n; s++) {
+    const a = ans[s];
+    let pts = 0;
+    if (a) {
+      g.msSum[s] += a.ms;
+      g.msCount[s]++;
+    }
+    if (a && a.c === ok) {
+      g.streak[s]++;
+      g.correct[s]++;
+      pts = pointsFor(a.ms, limitOf(g)) + (g.streak[s] >= STREAK_FROM ? STREAK_BONUS : 0);
+    } else g.streak[s] = 0;
+    g.gained[s] = pts;
+    g.scores[s] += pts;
+  }
+  g.phase = 'reveal';
+  g.t0 = at;
+}
+
+function next(g, at) {
+  if (g.i + 1 >= g.count) {
+    g.phase = 'over';
+    g.t0 = at;
+    return;
+  }
+  g.i++;
+  g.phase = 'read';
+  g.t0 = at;
+  g.plan = [];
+}
+
+/** 혼자 풀기: 해설을 다 읽고 '다음 문제' */
+function soloNext(g, now) {
+  if (!g.solo || g.phase !== 'reveal') return false;
+  next(g, now);
+  return true;
+}
+
+/**
+ * 답 고르기 (한 번만). 시간은 서버가 받은 시각 기준
+ * @returns {{ok:boolean, error?:string}}
+ */
+function answer(g, seat, c, now) {
+  tick(g, now);
+  if (g.phase !== 'answer') return { ok: false, error: g.phase === 'read' ? '아직 보기가 열리지 않았어요.' : '이 문제는 끝났어요.' };
+  if (!(c >= 0 && c <= 3) || c !== Math.floor(c)) return { ok: false, error: '보기를 골라 주세요.' };
+  const ans = g.answers[g.i];
+  if (ans[seat]) return { ok: false, error: '이미 답했어요. 답은 바꿀 수 없어요.' };
+  if (now > g.openAt + limitOf(g) + LATE_MS) return { ok: false, error: '시간이 끝났어요.' };
+  ans[seat] = { c, ms: Math.max(0, Math.min(now - g.openAt, limitOf(g))) };
+  tick(g, now);
+  return { ok: true };
+}
+
+/** 순위: 점수 → 정답 수 → 평균 응답 시간 짧은 순 */
+function ranking(g) {
+  const avg = (s) => (g.msCount[s] ? g.msSum[s] / g.msCount[s] : Infinity);
+  return [...Array(g.n).keys()].sort((a, b) => g.scores[b] - g.scores[a] || g.correct[b] - g.correct[a] || avg(a) - avg(b) || a - b);
+}
+
+/**
+ * 한 사람에게 보낼 상태. 정답·남의 답은 문제가 끝나기 전(read/answer)에는 절대 넣지 않음
+ * @param {number} seat  -1이면 구경꾼(📺 테이블 화면)
+ */
+function publicView(g, seat, now) {
+  const done = g.phase === 'reveal' || g.phase === 'rank' || g.phase === 'over';
+  const q = g.phase === 'over' ? null : questionOf(g);
+  const ans = g.answers[g.i] || [];
+  const v = {
+    phase: g.phase,
+    i: g.i,
+    count: g.count,
+    era: g.era,
+    solo: g.solo,
+    now,
+    t0: g.t0,
+    readAt: g.phase === 'read' ? g.t0 : 0,
+    openAt: g.phase === 'read' ? g.t0 + READ_MS : g.openAt,
+    endsAt: (g.phase === 'read' ? g.t0 + READ_MS : g.openAt) + limitOf(g),
+    nextAt: nextAt(g) === Infinity ? 0 : nextAt(g),
+    limit: limitOf(g),
+    q: q ? { text: q.q, king: q.king, level: q.level } : null,
+    choices: g.phase === 'read' || g.phase === 'over' ? null : choicesOf(g),
+    answered: ans.filter((a) => a).length,
+    mine: seat >= 0 && ans[seat] ? ans[seat].c : -1,
+    scores: g.scores.slice(),
+    correctCount: g.correct.slice(),
+    streak: g.streak.slice(),
+    rank: ranking(g),
+    prevRank: g.prevRank.slice(),
+    gained: done ? g.gained.slice() : null,
+    correct: -1,
+    explain: '',
+    tally: null,
+    picks: null,
+  };
+  // 읽기 단계에는 보기도 숨김 (먼저 본 사람이 유리하지 않게)
+  if (done && q) {
+    v.correct = correctOf(g);
+    v.explain = q.explain;
+    v.tally = [0, 1, 2, 3].map((c) => ans.filter((a) => a && a.c === c).length);
+    v.picks = ans.map((a) => (a ? a.c : -1));
+    v.myMs = seat >= 0 && ans[seat] ? ans[seat].ms : -1;
+  }
+  if (g.phase === 'over' && seat >= 0) v.review = reviewOf(g, seat);
+  return v;
+}
+
+/** 끝난 뒤 다시 보기: 내 답과 정답, 해설 */
+function reviewOf(g, seat) {
+  return g.qs.map((_, k) => {
+    const q = questionOf(g, k);
+    const a = (g.answers[k] || [])[seat];
+    return { q: q.q, king: q.king, choices: choicesOf(g, k), correct: correctOf(g, k), mine: a ? a.c : -1, explain: q.explain };
+  });
+}
+
+// ---------- 자가 테스트 ----------
+function runSelfTests() {
+  const results = [];
+  const ok = (name, pass) => results.push({ name, pass: !!pass });
+  // 문제 은행 형식
+  const ids = new Set();
+  const texts = new Set();
+  let bad = 0;
+  for (const q of QUESTIONS) {
+    if (ids.has(q.id) || texts.has(q.q)) bad++;
+    ids.add(q.id);
+    texts.add(q.q);
+    if (!Array.isArray(q.choices) || q.choices.length !== 4 || new Set(q.choices).size !== 4) bad++;
+    if (!(q.answer >= 0 && q.answer <= 3)) bad++;
+    if (!q.explain || !q.q || [1, 2, 3].indexOf(q.level) < 0 || ['early', 'late'].indexOf(q.era) < 0) bad++;
+    if (q.king !== '종합' && KINGS.indexOf(q.king) < 0) bad++;
+  }
+  ok('문제 은행 80문제 이상', QUESTIONS.length >= 80);
+  ok('문제 형식(보기 4개·정답 범위·중복 없음)', bad === 0);
+  ok('모든 왕이 문제 은행에 있음', KINGS.every((k) => QUESTIONS.some((q) => q.king === k)));
+  ok('조선 전기·후기 모두 15문제 이상', QUESTIONS.filter((q) => q.era === 'early').length >= 15 && QUESTIONS.filter((q) => q.era === 'late').length >= 15);
+
+  // 점수 계산
+  ok('여유 시간 안이면 만점 1000', pointsFor(0) === 1000 && pointsFor(GRACE_MS) === 1000);
+  ok('마감에 맞으면 500', pointsFor(ANSWER_MS) === 500);
+  ok('빠를수록 점수가 큼', pointsFor(5000) > pointsFor(10000));
+
+  // 진행
+  let now = 1000000;
+  const g = newGame({ n: 3, count: 5, seed: 7, now, bots: [null, null, 'hard'] });
+  ok('5문제', g.qs.length === 5);
+  ok('읽기 단계에는 못 누름', !answer(g, 0, 0, now + 100).ok);
+  let v = publicView(g, 0, now + 100);
+  ok('읽기 단계에는 보기도 정답도 없음', v.choices === null && v.correct === -1 && !JSON.stringify(v).includes('"answer"'));
+  now += READ_MS;
+  tick(g, now);
+  ok('3초 뒤 보기 공개', g.phase === 'answer');
+  v = publicView(g, 1, now);
+  ok('답 받는 중에는 정답이 view에 없음', v.correct === -1 && v.tally === null && v.picks === null && v.gained === null);
+  const right = correctOf(g);
+  ok('정답 고르기', answer(g, 0, right, now + 1000).ok);
+  ok('답 바꾸기 금지', !answer(g, 0, (right + 1) % 4, now + 1200).ok);
+  v = publicView(g, 1, now + 1300);
+  ok('남이 고른 답은 숫자만', v.answered >= 1 && v.mine === -1 && v.picks === null);
+  ok('사람 한 명 남으면 계속 기다림', g.phase === 'answer');
+  // 시간 초과
+  tick(g, now + ANSWER_MS + LATE_MS + 10);
+  ok('시간 끝나면 공개', g.phase === 'reveal');
+  ok('시간 초과는 0점', g.gained[1] === 0);
+  ok('여유 안 정답은 1000점', g.gained[0] === 1000);
+  v = publicView(g, 1, now + ANSWER_MS + LATE_MS + 20);
+  ok('공개 뒤에는 정답·해설·집계', v.correct === right && v.explain && v.tally.reduce((a, b) => a + b, 0) === v.answered);
+  // 끝까지
+  let t = now + ANSWER_MS + LATE_MS + 20;
+  for (let k = 0; k < 200 && g.phase !== 'over'; k++) {
+    t += 700;
+    if (g.phase === 'answer') {
+      answer(g, 0, correctOf(g), t);
+      answer(g, 1, (correctOf(g) + 1) % 4, t);
+    }
+    tick(g, t);
+  }
+  ok('끝까지 진행', g.phase === 'over');
+  ok('연속 정답 보너스', g.correct[0] === 5 && g.scores[0] > 5 * 900 + STREAK_BONUS * 2);
+  ok('틀린 사람 0점', g.scores[1] === 0);
+  ok('다시 보기 5문제', reviewOf(g, 0).length === 5 && reviewOf(g, 0).every((x) => x.mine === x.correct));
+
+  // 동점: 정답 수 → 평균 시간
+  const h = newGame({ n: 3, count: 5, seed: 3, now: 0 });
+  h.scores = [1000, 1000, 1000];
+  h.correct = [1, 2, 2];
+  h.msSum = [0, 9000, 3000];
+  h.msCount = [1, 1, 1];
+  ok('동점이면 정답 수, 그다음 평균 시간', ranking(h).join() === '2,1,0');
+
+  // 봇끼리 많이
+  let errs = 0;
+  for (let k = 0; k < 60; k++) {
+    let tt = 0;
+    const b = newGame({ n: 4, count: [5, 10, 15][k % 3], era: ERAS[k % 3], seed: k + 1, now: tt, bots: ['easy', 'normal', 'hard', 'hard'] });
+    for (let s = 0; s < 500 && b.phase !== 'over'; s++) {
+      tt = Math.max(tt + 50, nextAt(b));
+      tick(b, tt);
+    }
+    if (b.phase !== 'over') errs++;
+    if (b.scores.some((x) => x < 0 || x > b.count * (SPEED + BASE + STREAK_BONUS))) errs++;
+    if (b.qs.length !== [5, 10, 15][k % 3]) errs++;
+  }
+  ok('봇끼리 60판 모두 끝남', errs === 0);
+  // 혼자 풀기: 공개 뒤 '다음'을 눌러야 넘어감
+  const so = newGame({ n: 1, count: 5, seed: 9, now: 0, solo: true });
+  tick(so, READ_MS);
+  answer(so, 0, 0, READ_MS + 500);
+  tick(so, READ_MS + 600000);
+  ok('혼자 풀기는 해설에서 기다림', so.phase === 'reveal');
+  ok('다음 문제', soloNext(so, READ_MS + 600001) && so.phase === 'read' && so.i === 1);
+  const passed = results.filter((x) => x.pass).length;
+  return { passed, total: results.length, results };
+}
+
+return { READ_MS, ANSWER_MS, SOLO_ANSWER_MS, REVEAL_MS, RANK_MS, GRACE_MS, LATE_MS, BASE, SPEED, STREAK_FROM, STREAK_BONUS, COUNTS, ERAS, ERA_NAMES, rng, newGame, limitOf, questionOf, choicesOf, correctOf, pointsFor, nextAt, tick, soloNext, answer, ranking, publicView, reviewOf, runSelfTests };
+})();
+
 // ==================== server/games/tile-battle.js ====================
 // ===== 게임 모듈: 시험 끝! 타일 배틀 =====
 // TileRules(games/tile-battle/js/rules.js), TileAI(…/ai.js)는 build-gs.mjs가 이름공간으로 감싸 넣어 줌
@@ -8501,3 +9086,111 @@ registerGame('spark-arena', {
     return { sa: room.sa || null };
   },
 });
+
+// ==================== server/games/history-quiz.js ====================
+// ===== 게임 모듈: 역사왕중왕전-중학교 (1~30명, 4지선다 실시간 퀴즈) =====
+// HQRules(games/history-quiz/js/rules.js)는 build-gs.mjs가 이름공간으로 감싸 넣어 줌
+// 시간으로 넘어가는 게임: core.js가 poll/watch 때 tick(room)을 불러 단계를 넘김 (봇 답도 이때 들어감)
+// 속도 점수는 서버가 받은 시각 기준. 정답·남의 답은 문제가 끝나기 전에는 view에 넣지 않음
+
+registerGame('history-quiz', {
+  title: '역사왕중왕전-중학교',
+  minPlayers: 1,
+  maxPlayers: 30,
+  bots: [
+    { name: '선비 봇', emoji: '🧑‍🎓' },
+    { name: '장군 봇', emoji: '🛡️' },
+    { name: '화원 봇', emoji: '🎨' },
+    { name: '의원 봇', emoji: '🌿' },
+    { name: '상인 봇', emoji: '🪙' },
+  ],
+
+  config(room, req) {
+    if (req.count != null && HQRules.COUNTS.indexOf(Number(req.count)) >= 0) room.hqCount = Number(req.count);
+    if (req.era != null && HQRules.ERAS.indexOf(req.era) >= 0) room.hqEra = req.era;
+    if (req.solo != null) room.hqSolo = !!req.solo;
+  },
+
+  reset(room) {
+    room.hq = null;
+    if (HQRules.COUNTS.indexOf(room.hqCount) < 0) room.hqCount = 10;
+    if (HQRules.ERAS.indexOf(room.hqEra) < 0) room.hqEra = 'all';
+    room.hqSolo = !!room.hqSolo;
+  },
+
+  start(room) {
+    const solo = !!room.hqSolo && room.players.length === 1;
+    room.hq = HQRules.newGame({
+      n: room.players.length,
+      count: room.hqCount,
+      era: room.hqEra,
+      solo,
+      seed: Math.floor(Math.random() * 1e9) + 1,
+      bots: room.players.map((p) => (p.bot ? p.difficulty || 'normal' : null)),
+      now: Date.now(),
+    });
+    room.status = 'playing';
+    pushEvent(room, { type: 'start', count: room.hq.count, era: room.hq.era, solo });
+  },
+
+  act(room, seat, req) {
+    if (room.status !== 'playing' || !room.hq) fail('지금은 할 수 없어요.');
+    const g = room.hq;
+    const now = Date.now();
+    if (req.action === 'answer') {
+      const r = HQRules.answer(g, seat, Number(req.choice), now);
+      if (!r.ok) fail(r.error);
+    } else if (req.action === 'next') {
+      HQRules.tick(g, now);
+      if (!HQRules.soloNext(g, now)) fail('지금은 넘어갈 수 없어요.');
+    } else fail('알 수 없는 요청이에요.');
+    hqAfter(room);
+  },
+
+  /** 시간이 되어 넘길 일이 있는지 (잠금 없이 가볍게) */
+  due(room) {
+    return room.status === 'playing' && !!room.hq && Date.now() >= HQRules.nextAt(room.hq);
+  },
+
+  /** 시간 흐른 만큼 진행 (core.js가 잠금 안에서 부름) */
+  tick(room) {
+    if (room.status !== 'playing' || !room.hq) return false;
+    const changed = HQRules.tick(room.hq, Date.now());
+    if (changed) hqAfter(room);
+    return changed;
+  },
+
+  actor() {
+    return -1; // 봇 답은 tick에서 들어감
+  },
+  botDelay() {
+    return 1000;
+  },
+  botMove() {},
+
+  view(room, seat) {
+    return {
+      hq: room.hq ? HQRules.publicView(room.hq, seat, Date.now()) : null,
+      hqCount: room.hqCount,
+      hqEra: room.hqEra,
+      hqSolo: !!room.hqSolo,
+      serverNow: Date.now(),
+    };
+  },
+
+  playerView(room, p, i) {
+    return { score: room.hq ? room.hq.scores[i] : 0 };
+  },
+
+  onLeave() {},
+});
+
+function hqAfter(room) {
+  const g = room.hq;
+  if (g.phase === 'over' && room.status === 'playing') {
+    room.status = 'finished';
+    const top = HQRules.ranking(g)[0];
+    room.resultText = '1등: ' + room.players[top].name + ' (' + g.scores[top] + '점, ' + g.correct[top] + '/' + g.count + ')';
+    pushEvent(room, { type: 'end', winner: top });
+  }
+}

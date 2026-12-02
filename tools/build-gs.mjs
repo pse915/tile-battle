@@ -27,6 +27,8 @@ const LIBS = [
   { file: 'games/gem-workshop/js/rules.js', ns: 'GWRules' },
   { file: 'games/scale-thirteen/js/rules.js', ns: 'SCRules' },
   { file: 'games/palace-cards/js/rules.js', ns: 'PCRules' },
+  { file: 'games/history-quiz/js/questions.js', ns: 'HQQuestions' },
+  { file: 'games/history-quiz/js/rules.js', ns: 'HQRules' },
 ];
 const MODULES = [
   'server/games/tile-battle.js',
@@ -42,6 +44,7 @@ const MODULES = [
   'server/games/scale-thirteen.js',
   'server/games/palace-cards.js',
   'server/games/spark-arena.js',
+  'server/games/history-quiz.js',
 ];
 
 function wrap({ file, ns }) {
