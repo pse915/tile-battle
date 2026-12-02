@@ -217,9 +217,10 @@ export class Lobby {
   }
 
   /** 봇과 연습: 이 기기 안의 서버에 방을 만들고 봇을 채운 뒤 바로 시작 (인터넷 없어도 됨) */
-  async practice(name, bots, difficulty = 'normal') {
+  async practice(name, bots, difficulty = 'normal', config = null) {
     this.local = true;
     const s = await this.call('create', { game: this.game, name });
+    if (config) await this.call('config', { code: s.code, pid: s.me, ...config });
     for (let i = 0; i < bots; i++) await this.call('addBot', { code: s.code, pid: s.me, difficulty });
     this.begin(await this.call('start', { code: s.code, pid: s.me }));
   }
@@ -229,6 +230,7 @@ export class Lobby {
     this.local = true;
     const s = await this.call('create', { game: this.game, name: names[0] });
     const pids = [s.me];
+    if (extra.config) await this.call('config', { code: s.code, pid: s.me, ...extra.config });
     for (const n of names.slice(1)) pids.push((await this.call('join', { game: this.game, code: s.code, name: n })).me);
     for (let i = 0; i < (extra.bots || 0); i++) await this.call('addBot', { code: s.code, pid: s.me, difficulty: extra.difficulty || 'normal' });
     this.seatPids = pids;

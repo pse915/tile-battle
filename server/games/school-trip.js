@@ -18,6 +18,7 @@ registerGame('school-trip', {
   config(room, req) {
     if (req.rounds != null && STRules.ROUND_CHOICES.indexOf(Number(req.rounds)) >= 0) room.rounds = Number(req.rounds);
     if (req.turns != null && STRules.TURN_CHOICES.indexOf(Number(req.turns)) >= 0) room.turns = Number(req.turns);
+    if (req.survival != null) room.survival = !!req.survival;
   },
 
   reset(room) {
@@ -27,7 +28,7 @@ registerGame('school-trip', {
   },
 
   start(room) {
-    room.st = STRules.newGame(room.players.length, { rounds: room.rounds || 0, turns: room.turns || 0 });
+    room.st = STRules.newGame(room.players.length, { rounds: room.rounds || 0, turns: room.turns || 0, survival: !!room.survival });
     room.status = 'playing';
     pushEvent(room, { type: 'start', rounds: room.st.maxRounds, turns: room.st.maxTurns });
   },
@@ -67,7 +68,7 @@ registerGame('school-trip', {
   },
 
   view(room) {
-    return { st: room.st ? STRules.publicView(room.st) : null, rounds: room.rounds || 0, turns: room.turns || 0 };
+    return { st: room.st ? STRules.publicView(room.st) : null, rounds: room.rounds || 0, turns: room.turns || 0, survival: !!room.survival };
   },
 
   onLeave(room, p) {
@@ -86,6 +87,6 @@ function stApply(room, fn) {
   const g = room.st;
   if (g.phase === 'over' && room.status === 'playing') {
     room.status = 'finished';
-    room.resultText = '승리: ' + room.players[g.winner].name + (g.endReason === 'monopoly' ? ' (독점 승리)' : g.endReason === 'bankrupt' ? ' (파산자가 나와 총자산 1등)' : g.endReason === 'turns' ? ' (' + g.maxTurns + '턴 끝, 총자산 1등)' : ' (' + g.round + '바퀴 끝, 총자산 1등)');
+    room.resultText = '승리: ' + room.players[g.winner].name + (g.endReason === 'monopoly' ? ' (독점 승리)' : g.endReason === 'survival' ? ' (최후의 1명)' : g.endReason === 'bankrupt' ? ' (파산자가 나와 총자산 1등)' : g.endReason === 'turns' ? ' (' + g.maxTurns + '턴 끝, 총자산 1등)' : ' (' + g.round + '바퀴 끝, 총자산 1등)');
   }
 }

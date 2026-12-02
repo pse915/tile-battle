@@ -118,4 +118,37 @@ srv.ctx.CacheService.getScriptCache().remove('seen_' + w.code + '_' + w.me);
 srv.advance(4000);
 s = srv.must('poll', { code: w.code, pid: w2.me, since: -1 });
 assert.ok(s.st.moves >= 1 && s.st.own.every((o) => o !== 0), '자리 비운 사람 대신 굴리고 사지 않음');
+
+// 5) 30턴 · 최후의 1명 설정이 방에 저장되고 화면 상태로 돌아옴
+{
+  const r = srv.must('create', { game: G, name: '설정' });
+  let v = srv.must('config', { code: r.code, pid: r.me, turns: 30 });
+  assert.equal(v.turns, 30, '30턴 선택');
+  v = srv.must('config', { code: r.code, pid: r.me, survival: true });
+  assert.equal(v.survival, true, '최후의 1명 선택');
+  assert.equal(v.turns, 30, '다른 설정은 유지');
+  srv.must('addBot', { code: r.code, pid: r.me, difficulty: 'hard' });
+  srv.must('addBot', { code: r.code, pid: r.me, difficulty: 'easy' });
+  v = srv.must('start', { code: r.code, pid: r.me });
+  assert.equal(v.st.survival, true);
+  assert.equal(v.st.maxTurns, 30);
+}
+// 6) 최후의 1명 모드: 규칙만으로 봇끼리 끝까지
+{
+  const R = srv.ns('STRules');
+  let ends = 0, oneLeft = 0;
+  for (let k = 0; k < 40; k++) {
+    const g = R.newGame(4, { survival: true });
+    let guard = 0;
+    while (g.phase !== 'over' && guard++ < 20000) R.botStep(g, g.turn, ['easy', 'normal', 'hard'][k % 3]);
+    assert.equal(g.phase, 'over', '끝남');
+    ends++;
+    const alive = g.players.filter((p) => !p.out).length;
+    if (g.endReason === 'survival') { oneLeft++; assert.equal(alive, 1, '한 명만 남음'); assert.ok(!g.players[g.winner].out); }
+    else assert.ok(['monopoly', 'rounds'].includes(g.endReason), g.endReason);
+    if (g.players.some((p) => p.out) && g.endReason !== 'survival') assert.notEqual(g.endReason, 'bankrupt', '파산해도 바로 안 끝남');
+  }
+  console.log('최후의 1명:', oneLeft, '/', ends);
+  assert.ok(oneLeft > 0, '최후의 1명으로 끝나는 판이 있음');
+}
 console.log('school-trip 서버 테스트 통과');

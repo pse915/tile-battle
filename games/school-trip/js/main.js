@@ -11,7 +11,7 @@ import { startTutorial } from './tutorial.js';
 import { runSelfTests, START_MONEY, SALARY, ROUND_CHOICES, TURN_CHOICES } from './rules.js';
 
 const RULES = `
-  <h3>목표</h3><p>우리 학교의 실(교실)을 사 모아 친구들에게 통행료를 받아요. <b>한 명이라도 파산하면 게임 끝</b>! 그때 남은 사람 중 <b>총자산(현금+땅값+건물값) 1등</b>이 승리해요.</p>
+  <h3>목표</h3><p>우리 학교의 실(교실)을 사 모아 친구들에게 통행료를 받아요. 기본은 <b>한 명이라도 파산하면 게임 끝</b>! 그때 남은 사람 중 <b>총자산(현금+땅값+건물값) 1등</b>이 승리해요.</p><p>🏆 <b>최후의 1명 모드</b>: 파산한 사람은 빠지고 게임이 계속돼요. <b>마지막까지 남은 한 명</b>이 승리! (시작할 때 고를 수 있어요)</p>
   <h3>하는 법</h3>
   <ul>
     <li>모두 ${START_MONEY}만 원으로 시작. 주사위 2개를 굴려 시계 방향으로 가요. 더블이면 한 번 더 (세 번 연속이면 숙직실).</li>
@@ -111,15 +111,18 @@ function addLimitPicker() {
       .join('')}</div></div>`;
   host.insertAdjacentHTML(
     'afterbegin',
-    row('rounds', '바퀴 수 (끝나면 총자산 1등)', ROUND_CHOICES, '바퀴') + row('turns', '한 사람당 턴 수 (끝나면 총자산 1등)', TURN_CHOICES, '턴') + '<p class="note">둘 다 제한 없음이면 한 명이 파산할 때까지 해요.</p>',
+    `<div class="field st-limit"><label>끝나는 방식</label><div class="bot-row"><button class="btn small" data-surv="0">한 명 파산하면 끝</button><button class="btn small" data-surv="1">🏆 최후의 1명까지</button></div></div>` +
+    row('rounds', '바퀴 수 (끝나면 총자산 1등)', ROUND_CHOICES, '바퀴') + row('turns', '한 사람당 턴 수 (끝나면 총자산 1등)', TURN_CHOICES, '턴') + '<p class="note">바퀴·턴 둘 다 제한 없음이면 끝나는 방식대로 해요.</p>',
   );
   host.querySelectorAll('[data-rounds]').forEach((b) => b.addEventListener('click', () => lobby.send('config', { rounds: Number(b.dataset.rounds) })));
   host.querySelectorAll('[data-turns]').forEach((b) => b.addEventListener('click', () => lobby.send('config', { turns: Number(b.dataset.turns) })));
+  host.querySelectorAll('[data-surv]').forEach((b) => b.addEventListener('click', () => lobby.send('config', { survival: b.dataset.surv === '1' })));
   const orig = lobby.renderLobby.bind(lobby);
   lobby.renderLobby = (s) => {
     orig(s);
     host.querySelectorAll('[data-rounds]').forEach((b) => b.classList.toggle('primary', Number(b.dataset.rounds) === (s.rounds || 0)));
     host.querySelectorAll('[data-turns]').forEach((b) => b.classList.toggle('primary', Number(b.dataset.turns) === (s.turns || 0)));
+    host.querySelectorAll('[data-surv]').forEach((b) => b.classList.toggle('primary', (b.dataset.surv === '1') === !!s.survival));
   };
 }
 
@@ -157,8 +160,10 @@ async function practice() {
     ],
   });
   if (!difficulty) return;
+  const survival = await askSurvival();
+  if (survival == null) return;
   try {
-    await lobby.practice(common.load('nick', '') || '나', bots, difficulty);
+    await lobby.practice(common.load('nick', '') || '나', bots, difficulty, { survival });
   } catch (err) {
     audio.error();
     ui.toast(err.message, 2600);
@@ -190,12 +195,27 @@ async function hotseat() {
     ],
   }).then((v) => (v ? defaults.slice(0, n).map((d, k) => (document.getElementById(`st-name-${k}`)?.value || '').trim() || d) : null));
   if (!names) return;
+  const survival = n > 2 ? await askSurvival() : false;
+  if (survival == null) return;
   try {
-    await lobby.hotseat(names);
+    await lobby.hotseat(names, { config: { survival } });
   } catch (err) {
     audio.error();
     ui.toast(err.message, 2600);
   }
+}
+
+/** 끝나는 방식: false = 한 명 파산하면 끝, true = 최후의 1명까지, null = 취소 */
+function askSurvival() {
+  return ui.modal({
+    title: '🏁 언제 끝낼까요?',
+    html: '<p><b>한 명 파산하면 끝</b>: 누가 파산하면 남은 사람 중 총자산 1등이 승리 (짧게).</p><p><b>최후의 1명까지</b>: 파산한 사람은 빠지고, 마지막까지 남은 한 명이 승리 (길게).</p>',
+    buttons: [
+      { label: '한 명 파산하면 끝', value: 'quick', primary: true },
+      { label: '🏆 최후의 1명까지', value: 'surv' },
+      { label: '취소', value: null },
+    ],
+  }).then((v) => (v == null ? null : v === 'surv'));
 }
 
 function runTutorial() {
