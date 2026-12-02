@@ -28,7 +28,7 @@ s = srv.must('start', { code: a.code, pid: a.me });
 assert.equal(s.status, 'playing');
 assert.equal(s.hq.count, 5);
 assert.equal(s.hq.phase, 'read');
-assert.equal(s.hq.choices, null, '읽기 단계에는 보기 숨김');
+assert.equal(s.hq.correct, -1, '읽기 단계에는 정답 없음');
 assert.throws(() => srv.must('answer', { code: a.code, pid: a.me, choice: 0 }), /아직/);
 
 const raw = () => srv.raw(a.code).hq;

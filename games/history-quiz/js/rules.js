@@ -269,7 +269,8 @@ export function publicView(g, seat, now) {
     nextAt: nextAt(g) === Infinity ? 0 : nextAt(g),
     limit: limitOf(g),
     q: q ? { text: q.q, king: q.king, level: q.level } : null,
-    choices: g.phase === 'read' || g.phase === 'over' ? null : choicesOf(g),
+    // 보기는 읽기 단계에도 미리 보내고, 화면은 openAt(서버 시각)에 맞춰 모두 동시에 띄움. 정답은 보내지 않음
+    choices: g.phase === 'over' ? null : choicesOf(g),
     answered: ans.filter((a) => a).length,
     mine: seat >= 0 && ans[seat] ? ans[seat].c : -1,
     scores: g.scores.slice(),
@@ -283,7 +284,6 @@ export function publicView(g, seat, now) {
     tally: null,
     picks: null,
   };
-  // 읽기 단계에는 보기도 숨김 (먼저 본 사람이 유리하지 않게)
   if (done && q) {
     v.correct = correctOf(g);
     v.explain = q.explain;
@@ -337,7 +337,7 @@ export function runSelfTests() {
   ok('5문제', g.qs.length === 5);
   ok('읽기 단계에는 못 누름', !answer(g, 0, 0, now + 100).ok);
   let v = publicView(g, 0, now + 100);
-  ok('읽기 단계에는 보기도 정답도 없음', v.choices === null && v.correct === -1 && !JSON.stringify(v).includes('"answer"'));
+  ok('읽기 단계에는 정답 없음', v.choices.length === 4 && v.correct === -1 && !JSON.stringify(v).includes('"answer"'));
   now += READ_MS;
   tick(g, now);
   ok('3초 뒤 보기 공개', g.phase === 'answer');
