@@ -149,3 +149,8 @@ body.hub {
 .eyetower .k { position: absolute; top: 22px; width: 76px; height: 76px; border-radius: 14px; background: #fffdf6; border: 4px solid #ffd84d; display: grid; place-items: center; font-size: 1.25rem; line-height: 1.25; text-align: center; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
 .eyetower .k1 { left: calc(50% - 96px); transform: rotate(-8deg); } .eyetower .k2 { left: calc(50% + 20px); transform: rotate(7deg); border-color: #ff6b8a; }
 .eyetower .eye { position: absolute; left: calc(50% - 18px); top: 92px; font-size: 2rem; }
+.hquiz .art { background: radial-gradient(circle at 50% 30%, #a3312b, #4a1612); }
+.hquiz .scroll { position: absolute; left: calc(50% - 84px); top: 18px; width: 168px; padding: 8px 0; border-radius: 6px; background: #f6ecd2; border-left: 8px solid #5a3a1c; border-right: 8px solid #5a3a1c; font-family: var(--display); color: #2a1a14; text-align: center; }
+.hquiz .o { position: absolute; top: 74px; width: 38px; height: 38px; border-radius: 9px; display: grid; place-items: center; color: #fff; font-size: 1.1rem; box-shadow: 0 4px 0 rgba(0,0,0,.3); }
+.hquiz .o0 { left: calc(50% - 90px); background: #c8323a; } .hquiz .o1 { left: calc(50% - 42px); background: #2458b8; } .hquiz .o2 { left: calc(50% + 6px); background: #e3a812; } .hquiz .o3 { left: calc(50% + 54px); background: #1d8048; }
+.hquiz .crown { position: absolute; right: 14px; top: 8px; font-size: 1.6rem; }

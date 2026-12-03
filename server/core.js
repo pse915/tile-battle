@@ -390,12 +390,30 @@ function needsAutoMove(room, seenMap) {
   return Date.now() - (room.lastActionAt || 0) >= (p.bot ? g.botDelay(room) : AWAY_MOVE_MS);
 }
 
+/** 시간으로 넘어가는 게임(퀴즈 등): due(room)이면 잠금 안에서 tick(room) 후 저장. 바뀐 방을 돌려줌 */
+function tickRoom(code, room) {
+  const g = modOf(room);
+  if (!g.tick || !g.due || !g.due(room)) return room;
+  return withLock(() => {
+    const r = loadRoom(code);
+    if (!r) return null;
+    const m = modOf(r);
+    if (m.due(r) && m.tick(r)) {
+      if (r.status === 'finished' && r.resultText) logRoom(r, '게임 끝', r.resultText);
+      saveRoom(r);
+    }
+    return r;
+  });
+}
+
 function pollRoom(code, req) {
   let room = loadRoom(code);
   if (!room) return { ok: false, gone: true, error: '방이 사라졌어요.' };
   const me = room.players.find((p) => p.id === req.pid);
   if (!me) return { ok: false, gone: true, error: '방에서 나가졌어요.' };
   markSeen(code, me.id);
+  room = tickRoom(code, room);
+  if (!room) return { ok: false, gone: true, error: '방이 사라졌어요.' };
   if (needsAutoMove(room, seenMapFor(room))) {
     room = withLock(() => {
       const r = loadRoom(code);
@@ -417,7 +435,9 @@ function pollRoom(code, req) {
 /** 각 참가자에게 보내는 화면용 상태 — 숨김 정보는 게임 모듈의 view가 걸러 냄 */
 /** 📺 테이블 화면: 참가하지 않고 공용 판만 보기 (숨김 정보 없음) */
 function watchRoom(code, req) {
-  const room = loadRoom(code);
+  let room = loadRoom(code);
+  if (!room) return { ok: false, gone: true, error: '방이 사라졌어요.' };
+  room = tickRoom(code, room);
   if (!room) return { ok: false, gone: true, error: '방이 사라졌어요.' };
   if (Number(req.since) === room.version) return { ok: true, same: true, version: room.version };
   return roomView(room, null);
