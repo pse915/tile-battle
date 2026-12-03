@@ -111,6 +111,7 @@ export function newGame(n, opts = {}) {
     round: 1,
     maxRounds: lim(o.rounds),
     maxTurns: lim(o.turns),
+    survival: !!o.survival, // 최후의 1명까지: 파산해도 남은 사람끼리 계속
     turnsDone: 0, // 끝난 차례 수 (한 사람당 턴 수 = turnsDone / n)
     deck: shuffle(CARDS.map((c) => c.id)),
     deckPos: 0,
@@ -217,6 +218,11 @@ function bankrupt(g, seat, evs, to) {
       if (g.festival === i) g.festival = -1;
     }
   evs.push({ type: 'bankrupt', seat, to: typeof to === 'number' ? to : -1 });
+  // 최후의 1명 모드: 한 명만 남을 때까지 계속
+  if (g.survival) {
+    if (g.players.filter((q) => !q.out).length <= 1) endGame(g, richest(g), 'survival', evs);
+    return;
+  }
   // 한 사람이라도 파산하면 게임 끝 → 남은 사람 중 총자산(현금+땅값+건물값) 1등 승리
   endGame(g, richest(g), 'bankrupt', evs);
 }
@@ -772,6 +778,7 @@ export function publicView(g) {
     round: g.round,
     maxRounds: g.maxRounds,
     maxTurns: g.maxTurns,
+    survival: !!g.survival,
     festival: g.festival == null ? -1 : g.festival,
     monopolyKind: g.monopolyKind || '',
     turnsDone: g.turnsDone || 0,

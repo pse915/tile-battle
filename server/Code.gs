@@ -3761,6 +3761,7 @@ function newGame(n, opts = {}) {
     round: 1,
     maxRounds: lim(o.rounds),
     maxTurns: lim(o.turns),
+    survival: !!o.survival, // 최후의 1명까지: 파산해도 남은 사람끼리 계속
     turnsDone: 0, // 끝난 차례 수 (한 사람당 턴 수 = turnsDone / n)
     deck: shuffle(CARDS.map((c) => c.id)),
     deckPos: 0,
@@ -3867,6 +3868,11 @@ function bankrupt(g, seat, evs, to) {
       if (g.festival === i) g.festival = -1;
     }
   evs.push({ type: 'bankrupt', seat, to: typeof to === 'number' ? to : -1 });
+  // 최후의 1명 모드: 한 명만 남을 때까지 계속
+  if (g.survival) {
+    if (g.players.filter((q) => !q.out).length <= 1) endGame(g, richest(g), 'survival', evs);
+    return;
+  }
   // 한 사람이라도 파산하면 게임 끝 → 남은 사람 중 총자산(현금+땅값+건물값) 1등 승리
   endGame(g, richest(g), 'bankrupt', evs);
 }
@@ -4422,6 +4428,7 @@ function publicView(g) {
     round: g.round,
     maxRounds: g.maxRounds,
     maxTurns: g.maxTurns,
+    survival: !!g.survival,
     festival: g.festival == null ? -1 : g.festival,
     monopolyKind: g.monopolyKind || '',
     turnsDone: g.turnsDone || 0,
@@ -8589,6 +8596,7 @@ registerGame('school-trip', {
   config(room, req) {
     if (req.rounds != null && STRules.ROUND_CHOICES.indexOf(Number(req.rounds)) >= 0) room.rounds = Number(req.rounds);
     if (req.turns != null && STRules.TURN_CHOICES.indexOf(Number(req.turns)) >= 0) room.turns = Number(req.turns);
+    if (req.survival != null) room.survival = !!req.survival;
   },
 
   reset(room) {
@@ -8598,7 +8606,7 @@ registerGame('school-trip', {
   },
 
   start(room) {
-    room.st = STRules.newGame(room.players.length, { rounds: room.rounds || 0, turns: room.turns || 0 });
+    room.st = STRules.newGame(room.players.length, { rounds: room.rounds || 0, turns: room.turns || 0, survival: !!room.survival });
     room.status = 'playing';
     pushEvent(room, { type: 'start', rounds: room.st.maxRounds, turns: room.st.maxTurns });
   },
@@ -8638,7 +8646,7 @@ registerGame('school-trip', {
   },
 
   view(room) {
-    return { st: room.st ? STRules.publicView(room.st) : null, rounds: room.rounds || 0, turns: room.turns || 0 };
+    return { st: room.st ? STRules.publicView(room.st) : null, rounds: room.rounds || 0, turns: room.turns || 0, survival: !!room.survival };
   },
 
   onLeave(room, p) {
@@ -8657,7 +8665,7 @@ function stApply(room, fn) {
   const g = room.st;
   if (g.phase === 'over' && room.status === 'playing') {
     room.status = 'finished';
-    room.resultText = '승리: ' + room.players[g.winner].name + (g.endReason === 'monopoly' ? ' (독점 승리)' : g.endReason === 'bankrupt' ? ' (파산자가 나와 총자산 1등)' : g.endReason === 'turns' ? ' (' + g.maxTurns + '턴 끝, 총자산 1등)' : ' (' + g.round + '바퀴 끝, 총자산 1등)');
+    room.resultText = '승리: ' + room.players[g.winner].name + (g.endReason === 'monopoly' ? ' (독점 승리)' : g.endReason === 'survival' ? ' (최후의 1명)' : g.endReason === 'bankrupt' ? ' (파산자가 나와 총자산 1등)' : g.endReason === 'turns' ? ' (' + g.maxTurns + '턴 끝, 총자산 1등)' : ' (' + g.round + '바퀴 끝, 총자산 1등)');
   }
 }
 

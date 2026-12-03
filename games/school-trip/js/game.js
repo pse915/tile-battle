@@ -19,6 +19,7 @@ const KIND_TEXT = {
 /** 끝나는 조건 안내 */
 export function limitText(st) {
   const lim = [st.maxRounds ? `${st.maxRounds}바퀴` : '', st.maxTurns ? `한 사람당 ${st.maxTurns}턴` : ''].filter(Boolean);
+  if (st.survival) return lim.length ? `${lim.join(' · ')}이 끝나거나 한 명만 남으면 끝나요` : '최후의 1명이 남을 때까지!';
   return lim.length ? `${lim.join(' · ')}이 끝나거나 누가 파산하면 끝나요` : '한 명이라도 파산하면 끝나요';
 }
 
@@ -510,7 +511,7 @@ export class SchoolGame {
     const host = s.hostId === s.me;
     const v = await modal({
       title: `🏆 ${s.players[w].emoji} ${s.players[w].name} 승리!`,
-      html: `<p class="note">${st.endReason === 'monopoly' ? `👑 ${MONO_TEXT[st.monopolyKind] || '독점'}으로 바로 이겼어요!` : st.endReason === 'bankrupt' ? '파산한 사람이 나와서 게임 끝! 남은 사람 중 총자산(현금+땅값+건물값) 1등이 이겼어요.' : st.endReason === 'turns' ? `${st.maxTurns}턴이 끝나 총자산(현금+땅값+건물값) 1등이 이겼어요.` : `${st.round}바퀴가 끝나 총자산(현금+땅값+건물값) 1등이 이겼어요.`}</p><ol class="st-rank">${rank}</ol>`,
+      html: `<p class="note">${st.endReason === 'survival' ? '🏆 끝까지 살아남은 최후의 1명이에요!' : st.endReason === 'monopoly' ? `👑 ${MONO_TEXT[st.monopolyKind] || '독점'}으로 바로 이겼어요!` : st.endReason === 'bankrupt' ? '파산한 사람이 나와서 게임 끝! 남은 사람 중 총자산(현금+땅값+건물값) 1등이 이겼어요.' : st.endReason === 'turns' ? `${st.maxTurns}턴이 끝나 총자산(현금+땅값+건물값) 1등이 이겼어요.` : `${st.round}바퀴가 끝나 총자산(현금+땅값+건물값) 1등이 이겼어요.`}</p><ol class="st-rank">${rank}</ol>`,
       buttons: [{ label: '메뉴로', value: 'menu' }, ...(host ? [{ label: '🔁 한 판 더', value: 'again', primary: true }] : [{ label: '방장을 기다릴게요', value: 'wait', primary: true }])],
     });
     if (v === 'menu') return this.onMenu?.();
