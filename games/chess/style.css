@@ -1,0 +1,47 @@
+/* 체스 — 밤의 서재: 남색 배경, 나무 판, 상아·흑단 말 */
+:root {
+  --theme-bg: #1d2433;
+  --accent: #ffd36a;
+  --title-stroke: #3a2616;
+}
+.ch-chips {
+  position: absolute; top: calc(62px + var(--safe-t)); left: 10px; right: 10px;
+  display: flex; justify-content: space-between; gap: 8px; pointer-events: none !important;
+}
+.ch-chip {
+  display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 49%;
+  padding: 5px 12px 5px 8px; border-radius: 999px; border: 3px solid transparent;
+  background: rgba(255,255,255,.95); color: #222; box-shadow: 0 4px 12px rgba(0,0,0,.4);
+  font-family: var(--display);
+}
+.ch-chip .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-chip .pc { font-size: 1.3rem; line-height: 1; }
+.ch-chip .pc.w { color: #fff; -webkit-text-stroke: 1px #333; }
+.ch-chip .pc.b { color: #222; }
+.ch-chip .caps { font-size: .95rem; color: #555; letter-spacing: -1px; white-space: nowrap; overflow: hidden; }
+.ch-chip.turn { border-color: var(--accent); }
+/* 상대가 위, 내가 아래: 왼쪽 위 = 상대, 오른쪽 위 = 나 대신, 아래 칩은 화면 아래쪽에 */
+#ch-bot { position: fixed; left: 10px; bottom: calc(64px + var(--safe-b)); max-width: calc(100% - 20px); }
+#ch-top { margin-right: auto; }
+.ch-side {
+  position: absolute; right: 10px; top: calc(110px + var(--safe-t));
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px; width: 150px;
+}
+.ch-log {
+  width: 100%; max-height: 40vh; overflow-y: auto; margin: 0; padding: 8px 10px; list-style: none;
+  background: rgba(10,14,22,.72); color: #f3e9d2; border-radius: 12px; font-size: .9rem; line-height: 1.5;
+}
+.ch-log:empty { display: none; }
+.ch-log b { color: var(--accent); font-weight: 400; }
+.ch-flag { bottom: calc(14px + var(--safe-b)); }
+.ch-reason { font-family: var(--display); font-size: 1.3rem; text-align: center; margin: 6px 0; }
+/* 휴대폰 세로: 기보는 숨기고 기권 버튼만 */
+@media (max-width: 700px) and (orientation: portrait) {
+  .ch-side { top: auto; bottom: calc(110px + var(--safe-b)); width: auto; }
+  .ch-log { display: none; }
+  .ch-chip { font-size: .86rem; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .ch-log { max-height: 30vh; }
+  #ch-bot { bottom: calc(56px + var(--safe-b)); }
+}

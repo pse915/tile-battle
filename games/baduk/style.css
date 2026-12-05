@@ -1,0 +1,45 @@
+/* 바둑 — 마루방: 짙은 나무 바탕, 비자나무 판, 흑백 돌 */
+:root {
+  --theme-bg: #2b2016;
+  --accent: #f2c14e;
+  --title-stroke: #3a2616;
+}
+.bd-chips {
+  position: absolute; top: calc(62px + var(--safe-t)); left: 10px; right: 10px;
+  display: flex; justify-content: space-between; gap: 8px; pointer-events: none !important;
+}
+.bd-chip {
+  display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 49%;
+  padding: 5px 12px 5px 8px; border-radius: 999px; border: 3px solid transparent;
+  background: rgba(255,255,255,.95); color: #222; box-shadow: 0 4px 12px rgba(0,0,0,.4);
+  font-family: var(--display);
+}
+.bd-chip .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-chip b { font-weight: 400; margin-left: auto; white-space: nowrap; }
+.bd-chip small { color: #777; white-space: nowrap; }
+.bd-chip .stone { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-block; box-shadow: inset -3px -3px 0 rgba(0,0,0,.2); }
+.bd-chip.black .stone { background: #18181c; }
+.bd-chip.white .stone { background: #f6f3ea; border: 2px solid #999; }
+.bd-chip.turn { border-color: var(--accent); }
+.bd-bar {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(60px + var(--safe-b));
+  display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 20px);
+}
+.bd-bar .btn { min-height: 44px; }
+.bd-score {
+  position: absolute; left: 50%; transform: translateX(-50%); top: calc(110px + var(--safe-t));
+  padding: 6px 16px; border-radius: 14px; background: rgba(20,14,8,.85); color: #fff;
+  font-family: var(--display); font-size: 1.2rem; text-align: center; white-space: nowrap;
+}
+.bd-score b { color: var(--accent); font-weight: 400; }
+.bd-score small { display: block; font-size: .8rem; opacity: .85; }
+.bd-flag { bottom: calc(10px + var(--safe-b)); }
+.bd-end { font-family: var(--display); font-size: 1.8rem; text-align: center; margin: 6px 0; }
+@media (max-width: 560px) {
+  .bd-chip { font-size: .84rem; padding: 4px 8px 4px 6px; }
+  .bd-chip small { display: none; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .bd-bar { left: auto; right: 10px; transform: none; bottom: auto; top: calc(110px + var(--safe-t)); flex-direction: column; }
+  .bd-score { top: auto; bottom: calc(50px + var(--safe-b)); }
+}

@@ -1,6 +1,6 @@
 // ⚠️ 자동 생성 파일입니다. 직접 고치지 말고 tools/build-gs.mjs를 다시 실행하세요.
 // 학교 게임 모음 — 공용 온라인 대기방 서버 (Google Apps Script)
-// 포함된 게임: tile-battle, deep-sea, flip-duel, color-rush, code-breaker, number-garden, lunch-five, school-trip, one-card, gem-workshop, scale-thirteen, palace-cards, spark-arena, history-quiz
+// 포함된 게임: tile-battle, deep-sea, flip-duel, color-rush, code-breaker, number-garden, lunch-five, school-trip, one-card, gem-workshop, scale-thirteen, palace-cards, spark-arena, history-quiz, chess, baduk
 // 설정 방법은 README.md의 '온라인 대기방 설정'을 보세요.
 
 // ==================== server/core.js ====================
@@ -7610,6 +7610,914 @@ function runSelfTests() {
 return { READ_MS, ANSWER_MS, SOLO_ANSWER_MS, REVEAL_MS, RANK_MS, GRACE_MS, LATE_MS, BASE, SPEED, STREAK_FROM, STREAK_BONUS, COUNTS, ERAS, ERA_NAMES, rng, newGame, limitOf, questionOf, choicesOf, correctOf, pointsFor, nextAt, tick, soloNext, answer, ranking, publicView, reviewOf, runSelfTests };
 })();
 
+// ==================== CHRules (games/chess/js/rules.js) ====================
+const CHRules = (() => {
+// 체스 — 규칙 엔진 + 봇 (브라우저와 서버가 같이 씀)
+// 판: 길이 64 배열, 0번 = a8(위 왼쪽), 63번 = h1. 말: 'P N B R Q K'(백) / 소문자(흑), 빈칸 ''.
+// 기본 규칙 전부: 캐슬링, 앙파상, 승진(퀸·룩·비숍·나이트), 체크메이트, 스테일메이트,
+// 50수 규칙, 같은 판 3번, 말 부족 무승부. 백이 먼저.
+
+const WHITE = 1;
+const BLACK = 2;
+const COLOR_NAME = { 1: '백', 2: '흑' };
+const PIECE_NAME = { p: '폰', n: '나이트', b: '비숍', r: '룩', q: '퀸', k: '킹' };
+const VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+
+const START = 'rnbqkbnrpppppppp' + '.'.repeat(32) + 'PPPPPPPPRNBQKBNR';
+
+const colorOf = (pc) => (!pc ? 0 : pc === pc.toUpperCase() ? WHITE : BLACK);
+const sqName = (i) => 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8));
+const rc = (i) => [Math.floor(i / 8), i % 8];
+const on = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+
+function newGame() {
+  return {
+    board: START.split('').map((ch) => (ch === '.' ? '' : ch)),
+    turn: WHITE,
+    castle: { K: true, Q: true, k: true, q: true },
+    ep: -1, // 앙파상으로 잡을 수 있는 칸
+    half: 0, // 50수 규칙용
+    moves: 0,
+    last: null, // { from, to }
+    history: [], // 3번 반복 확인용
+    log: [], // 기보 (짧은 표기)
+    captured: { 1: [], 2: [] }, // 그 색이 잡은 말
+    check: false,
+    over: false,
+    winner: 0,
+    reason: '',
+  };
+}
+
+const KN = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+const KG = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+const DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+const ORTH = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+/** color 쪽 말이 칸 sq를 공격하는지 */
+function attacked(b, sq, color) {
+  const [r, c] = rc(sq);
+  const up = color === WHITE;
+  // 폰
+  const pr = r + (up ? 1 : -1);
+  for (const dc of [-1, 1]) if (on(pr, c + dc) && b[pr * 8 + c + dc] === (up ? 'P' : 'p')) return true;
+  for (const [dr, dc] of KN) if (on(r + dr, c + dc) && b[(r + dr) * 8 + c + dc] === (up ? 'N' : 'n')) return true;
+  for (const [dr, dc] of KG) if (on(r + dr, c + dc) && b[(r + dr) * 8 + c + dc] === (up ? 'K' : 'k')) return true;
+  const slide = (dirs, kinds) => {
+    for (const [dr, dc] of dirs) {
+      let y = r + dr;
+      let x = c + dc;
+      while (on(y, x)) {
+        const pc = b[y * 8 + x];
+        if (pc) {
+          if (colorOf(pc) === color && kinds.includes(pc.toLowerCase())) return true;
+          break;
+        }
+        y += dr;
+        x += dc;
+      }
+    }
+    return false;
+  };
+  return slide(DIAG, 'bq') || slide(ORTH, 'rq');
+}
+
+const kingSq = (b, color) => b.indexOf(color === WHITE ? 'K' : 'k');
+const inCheck = (b, color) => attacked(b, kingSq(b, color), 3 - color);
+
+/** 자기 킹 안전은 따지지 않은 움직임 목록 { from, to, promo?, ep?, castle? } */
+function pseudo(g, color) {
+  const b = g.board;
+  const out = [];
+  for (let i = 0; i < 64; i++) {
+    const pc = b[i];
+    if (colorOf(pc) !== color) continue;
+    const [r, c] = rc(i);
+    const t = pc.toLowerCase();
+    const add = (to, extra) => out.push({ from: i, to, ...extra });
+    if (t === 'p') {
+      const dir = color === WHITE ? -1 : 1;
+      const last = color === WHITE ? 0 : 7;
+      const push = (to, extra) => {
+        if (Math.floor(to / 8) === last) for (const promo of 'qrbn') add(to, { ...extra, promo });
+        else add(to, extra);
+      };
+      if (on(r + dir, c) && !b[(r + dir) * 8 + c]) {
+        push((r + dir) * 8 + c);
+        const startRow = color === WHITE ? 6 : 1;
+        if (r === startRow && !b[(r + 2 * dir) * 8 + c]) add((r + 2 * dir) * 8 + c, { double: true });
+      }
+      for (const dc of [-1, 1]) {
+        if (!on(r + dir, c + dc)) continue;
+        const to = (r + dir) * 8 + c + dc;
+        if (b[to] && colorOf(b[to]) !== color) push(to);
+        else if (to === g.ep) add(to, { ep: true });
+      }
+    } else if (t === 'n' || t === 'k') {
+      for (const [dr, dc] of t === 'n' ? KN : KG) {
+        if (!on(r + dr, c + dc)) continue;
+        const to = (r + dr) * 8 + c + dc;
+        if (colorOf(b[to]) !== color) add(to);
+      }
+      if (t === 'k') {
+        const home = color === WHITE ? 60 : 4;
+        const opp = 3 - color;
+        if (i === home && !attacked(b, home, opp)) {
+          const K = color === WHITE ? 'K' : 'k';
+          const Q = color === WHITE ? 'Q' : 'q';
+          const rook = color === WHITE ? 'R' : 'r';
+          if (g.castle[K] && b[home + 3] === rook && !b[home + 1] && !b[home + 2] && !attacked(b, home + 1, opp) && !attacked(b, home + 2, opp)) add(home + 2, { castle: 'K' });
+          if (g.castle[Q] && b[home - 4] === rook && !b[home - 1] && !b[home - 2] && !b[home - 3] && !attacked(b, home - 1, opp) && !attacked(b, home - 2, opp)) add(home - 2, { castle: 'Q' });
+        }
+      }
+    } else {
+      const dirs = t === 'b' ? DIAG : t === 'r' ? ORTH : DIAG.concat(ORTH);
+      for (const [dr, dc] of dirs) {
+        let y = r + dr;
+        let x = c + dc;
+        while (on(y, x)) {
+          const to = y * 8 + x;
+          if (b[to]) {
+            if (colorOf(b[to]) !== color) add(to);
+            break;
+          }
+          add(to);
+          y += dr;
+          x += dc;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** 판만 바꾼 새 판 (킹 안전 검사·봇용) */
+function applyBoard(b, m) {
+  const nb = b.slice();
+  const pc = nb[m.from];
+  nb[m.to] = m.promo ? (colorOf(pc) === WHITE ? m.promo.toUpperCase() : m.promo) : pc;
+  nb[m.from] = '';
+  if (m.ep) nb[m.to + (colorOf(pc) === WHITE ? 8 : -8)] = '';
+  if (m.castle === 'K') {
+    nb[m.to - 1] = nb[m.to + 1];
+    nb[m.to + 1] = '';
+  } else if (m.castle === 'Q') {
+    nb[m.to + 1] = nb[m.to - 2];
+    nb[m.to - 2] = '';
+  }
+  return nb;
+}
+
+/** 진짜 둘 수 있는 수 */
+function legalMoves(g, color = g.turn) {
+  return pseudo(g, color).filter((m) => !inCheck(applyBoard(g.board, m), color));
+}
+
+const posKey = (g) => g.board.map((p) => p || '.').join('') + g.turn + Object.keys(g.castle).filter((k) => g.castle[k]).join('') + g.ep;
+
+function insufficient(b) {
+  const rest = b.filter((p) => p && p.toLowerCase() !== 'k');
+  if (!rest.length) return true;
+  if (rest.length === 1 && 'nb'.includes(rest[0].toLowerCase())) return true;
+  return false;
+}
+
+function notation(g, m, legal) {
+  const pc = g.board[m.from];
+  const t = pc.toLowerCase();
+  if (m.castle) return m.castle === 'K' ? 'O-O' : 'O-O-O';
+  const cap = g.board[m.to] || m.ep;
+  let s = '';
+  if (t === 'p') s = (cap ? sqName(m.from)[0] + 'x' : '') + sqName(m.to) + (m.promo ? '=' + m.promo.toUpperCase() : '');
+  else {
+    const same = legal.filter((o) => o.to === m.to && o.from !== m.from && g.board[o.from] === pc);
+    let dis = '';
+    if (same.length) dis = same.some((o) => o.from % 8 === m.from % 8) ? sqName(m.from)[1] : sqName(m.from)[0];
+    if (same.length && same.some((o) => o.from % 8 === m.from % 8) && same.some((o) => Math.floor(o.from / 8) === Math.floor(m.from / 8))) dis = sqName(m.from);
+    s = t.toUpperCase() + dis + (cap ? 'x' : '') + sqName(m.to);
+  }
+  return s;
+}
+
+/**
+ * 두기: from → to (승진은 promo 'q'|'r'|'b'|'n', 없으면 퀸). 상태를 바꾸고 결과를 돌려줌
+ */
+function play(g, color, from, to, promo) {
+  if (g.over) throw new Error('이미 끝난 판이에요.');
+  if (color !== g.turn) throw new Error('지금은 상대 차례예요.');
+  const legal = legalMoves(g, color);
+  const cands = legal.filter((m) => m.from === from && m.to === to);
+  if (!cands.length) {
+    if (colorOf(g.board[from]) !== color) throw new Error('내 말을 골라 주세요.');
+    throw new Error('그 말은 거기로 갈 수 없어요.');
+  }
+  const m = cands.find((x) => x.promo === (promo || 'q')) || cands[0];
+  const pc = g.board[from];
+  const t = pc.toLowerCase();
+  const capturedPc = m.ep ? g.board[to + (color === WHITE ? 8 : -8)] : g.board[to];
+  let san = notation(g, m, legal);
+  g.board = applyBoard(g.board, m);
+  if (capturedPc) g.captured[color].push(capturedPc.toLowerCase());
+  // 캐슬링 권리
+  if (t === 'k') {
+    if (color === WHITE) g.castle.K = g.castle.Q = false;
+    else g.castle.k = g.castle.q = false;
+  }
+  for (const [sq, k] of [[63, 'K'], [56, 'Q'], [7, 'k'], [0, 'q']]) if (from === sq || to === sq) g.castle[k] = false;
+  g.ep = m.double ? (from + to) / 2 : -1;
+  g.half = t === 'p' || capturedPc ? 0 : g.half + 1;
+  g.moves++;
+  g.last = { from, to };
+  g.turn = 3 - color;
+  g.check = inCheck(g.board, g.turn);
+  const next = legalMoves(g);
+  if (!next.length) {
+    g.over = true;
+    if (g.check) {
+      g.winner = color;
+      g.reason = 'mate';
+      san += '#';
+    } else g.reason = 'stalemate';
+  } else if (g.check) san += '+';
+  g.log.push(san);
+  const key = posKey(g);
+  g.history.push(key);
+  if (!g.over) {
+    if (g.half >= 100) {
+      g.over = true;
+      g.reason = 'fifty';
+    } else if (g.history.filter((k) => k === key).length >= 3) {
+      g.over = true;
+      g.reason = 'repeat';
+    } else if (insufficient(g.board)) {
+      g.over = true;
+      g.reason = 'material';
+    }
+  }
+  return { move: m, san, captured: capturedPc || '', check: g.check, over: g.over };
+}
+
+function resign(g, color) {
+  if (g.over) throw new Error('이미 끝난 판이에요.');
+  g.over = true;
+  g.winner = 3 - color;
+  g.reason = 'resign';
+}
+
+const REASON = {
+  mate: '체크메이트',
+  stalemate: '스테일메이트 (둘 곳이 없어 무승부)',
+  fifty: '50수 동안 잡거나 폰을 움직이지 않아 무승부',
+  repeat: '같은 판이 3번 나와 무승부',
+  material: '양쪽 다 체크메이트할 말이 부족해 무승부',
+  resign: '기권',
+};
+
+// ---------- 봇 ----------
+// 자리 점수 (백 기준, 0 = a8). 흑은 뒤집어서 씀
+const PST = {
+  p: [0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10, 5, 5, 10, 25, 25, 10, 5, 5, 0, 0, 0, 20, 20, 0, 0, 0, 5, -5, -10, 0, 0, -10, -5, 5, 5, 10, 10, -20, -20, 10, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0],
+  n: [-50, -40, -30, -30, -30, -30, -40, -50, -40, -20, 0, 0, 0, 0, -20, -40, -30, 0, 10, 15, 15, 10, 0, -30, -30, 5, 15, 20, 20, 15, 5, -30, -30, 0, 15, 20, 20, 15, 0, -30, -30, 5, 10, 15, 15, 10, 5, -30, -40, -20, 0, 5, 5, 0, -20, -40, -50, -40, -30, -30, -30, -30, -40, -50],
+  b: [-20, -10, -10, -10, -10, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 10, 10, 5, 0, -10, -10, 5, 5, 10, 10, 5, 5, -10, -10, 0, 10, 10, 10, 10, 0, -10, -10, 10, 10, 10, 10, 10, 10, -10, -10, 5, 0, 0, 0, 0, 5, -10, -20, -10, -10, -10, -10, -10, -10, -20],
+  r: [0, 0, 0, 0, 0, 0, 0, 0, 5, 10, 10, 10, 10, 10, 10, 5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, 0, 0, 0, 5, 5, 0, 0, 0],
+  q: [-20, -10, -10, -5, -5, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 5, 5, 5, 0, -10, -5, 0, 5, 5, 5, 5, 0, -5, 0, 0, 5, 5, 5, 5, 0, -5, -10, 5, 5, 5, 5, 5, 0, -10, -10, 0, 5, 0, 0, 0, 0, -10, -20, -10, -10, -5, -5, -10, -10, -20],
+  k: [-30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -20, -30, -30, -40, -40, -30, -30, -20, -10, -20, -20, -20, -20, -20, -20, -10, 20, 20, 0, 0, 0, 0, 20, 20, 20, 30, 10, 0, 0, 10, 30, 20],
+};
+
+function evaluate(b, color) {
+  let s = 0;
+  for (let i = 0; i < 64; i++) {
+    const pc = b[i];
+    if (!pc) continue;
+    const t = pc.toLowerCase();
+    const w = colorOf(pc) === WHITE;
+    const v = VALUE[t] + PST[t][w ? i : (7 - Math.floor(i / 8)) * 8 + (i % 8)];
+    s += w ? v : -v;
+  }
+  return color === WHITE ? s : -s;
+}
+
+/** 봇이 탐색할 때 쓰는 가벼운 상태 복사 + 한 수 */
+function child(g, m) {
+  const color = g.turn;
+  const pc = g.board[m.from];
+  const castle = { ...g.castle };
+  if (pc.toLowerCase() === 'k') {
+    if (color === WHITE) castle.K = castle.Q = false;
+    else castle.k = castle.q = false;
+  }
+  for (const [sq, k] of [[63, 'K'], [56, 'Q'], [7, 'k'], [0, 'q']]) if (m.from === sq || m.to === sq) castle[k] = false;
+  return { board: applyBoard(g.board, m), turn: 3 - color, castle, ep: m.double ? (m.from + m.to) / 2 : -1 };
+}
+
+const order = (b, ms) => ms.map((m) => ({ m, k: (b[m.to] ? VALUE[b[m.to].toLowerCase()] * 10 - VALUE[b[m.from].toLowerCase()] : 0) + (m.promo === 'q' ? 800 : 0) })).sort((x, y) => y.k - x.k).map((x) => x.m);
+
+function quiesce(g, alpha, beta, depth) {
+  const stand = evaluate(g.board, g.turn);
+  if (stand >= beta || depth <= 0) return stand;
+  if (stand > alpha) alpha = stand;
+  const caps = order(g.board, legalMoves(g).filter((m) => g.board[m.to] || m.ep));
+  for (const m of caps) {
+    const v = -quiesce(child(g, m), -beta, -alpha, depth - 1);
+    if (v >= beta) return v;
+    if (v > alpha) alpha = v;
+  }
+  return alpha;
+}
+
+function negamax(g, depth, alpha, beta, ply) {
+  const ms = legalMoves(g);
+  if (!ms.length) return inCheck(g.board, g.turn) ? -100000 + ply : 0;
+  if (depth === 0) return quiesce(g, alpha, beta, 3);
+  let best = -Infinity;
+  for (const m of order(g.board, ms)) {
+    const v = -negamax(child(g, m), depth - 1, -beta, -alpha, ply + 1);
+    if (v > best) best = v;
+    if (best > alpha) alpha = best;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+
+const DEPTH = { easy: 1, normal: 2, hard: 3 };
+
+/** 봇의 수 { from, to, promo } */
+function bestMove(g, difficulty = 'normal') {
+  const ms = legalMoves(g);
+  if (!ms.length) return null;
+  if (difficulty === 'easy' && Math.random() < 0.3) return ms[Math.floor(Math.random() * ms.length)];
+  const depth = DEPTH[difficulty] || 2;
+  let best = ms[0];
+  let bestV = -Infinity;
+  for (const m of order(g.board, ms)) {
+    const v = -negamax(child(g, m), depth - 1, -Infinity, Infinity, 1) + (difficulty === 'easy' ? Math.random() * 120 : Math.random() * 4);
+    if (v > bestV) {
+      bestV = v;
+      best = m;
+    }
+  }
+  return best;
+}
+
+// ---------- 자가 테스트 ----------
+function perft(g, d) {
+  if (d === 0) return 1;
+  let n = 0;
+  for (const m of legalMoves(g)) n += perft(child(g, m), d - 1);
+  return n;
+}
+
+function runSelfTests() {
+  const results = [];
+  const ok = (name, cond) => results.push({ name, pass: !!cond });
+  const g = newGame();
+  ok('처음 백의 수 20개', legalMoves(g).length === 20);
+  ok('perft 3수 깊이 = 8902', perft(g, 3) === 8902);
+  // 바보 메이트
+  const f = newGame();
+  play(f, WHITE, 53, 45); // f3
+  play(f, BLACK, 12, 28); // e5
+  play(f, WHITE, 54, 38); // g4
+  const r = play(f, BLACK, 3, 39); // Qh4#
+  ok('바보 메이트는 흑 승리', f.over && f.winner === BLACK && f.reason === 'mate' && r.san === 'Qh4#');
+  let threw = false;
+  try {
+    play(newGame(), WHITE, 52, 28);
+    play(newGame(), WHITE, 52, 20);
+  } catch {
+    threw = true;
+  }
+  ok('폰은 세 칸 못 감', threw);
+  // 캐슬링
+  const c = newGame();
+  c.board = c.board.map((p, i) => ([61, 62].includes(i) ? '' : p));
+  ok('킹 쪽 캐슬링 가능', legalMoves(c).some((m) => m.castle === 'K'));
+  play(c, WHITE, 60, 62);
+  ok('캐슬링하면 룩이 f1로', c.board[61] === 'R' && c.board[62] === 'K' && !c.board[63]);
+  // 앙파상
+  const e = newGame();
+  play(e, WHITE, 52, 36); // e4
+  play(e, BLACK, 8, 16); // a6
+  play(e, WHITE, 36, 28); // e5
+  play(e, BLACK, 11, 27); // d5
+  ok('앙파상 가능', legalMoves(e).some((m) => m.ep && m.to === 19));
+  play(e, WHITE, 28, 19);
+  ok('앙파상으로 d5 폰이 사라짐', !e.board[27] && e.captured[WHITE].includes('p'));
+  // 승진
+  const p = newGame();
+  p.board = new Array(64).fill('');
+  p.board[8] = 'P';
+  p.board[60] = 'K';
+  p.board[7] = 'k';
+  p.castle = { K: false, Q: false, k: false, q: false };
+  play(p, WHITE, 8, 0, 'n');
+  ok('고른 말로 승진', p.board[0] === 'N');
+  // 스테일메이트
+  const s = newGame();
+  s.board = new Array(64).fill('');
+  s.board[0] = 'k';
+  s.board[17] = 'Q';
+  s.board[63] = 'K';
+  s.castle = { K: false, Q: false, k: false, q: false };
+  s.turn = WHITE;
+  play(s, WHITE, 17, 10); // Qc7 → 흑 킹 a8 둘 곳 없음
+  ok('스테일메이트 판정', s.over && s.reason === 'stalemate' && s.winner === 0);
+  // 봇: 공짜 퀸은 잡음
+  const q = newGame();
+  q.board = new Array(64).fill('');
+  q.board[60] = 'K';
+  q.board[4] = 'k';
+  q.board[35] = 'R';
+  q.board[27] = 'q';
+  q.castle = { K: false, Q: false, k: false, q: false };
+  const bm = bestMove(q, 'normal');
+  ok('보통 봇은 공짜 퀸을 잡음', bm && bm.from === 35 && bm.to === 27);
+  // 메이트 한 수
+  const m1 = newGame();
+  m1.board = new Array(64).fill('');
+  m1.board[6] = 'k';
+  m1.board[13] = 'p';
+  m1.board[14] = 'p';
+  m1.board[15] = 'p';
+  m1.board[56] = 'R';
+  m1.board[62] = 'K';
+  m1.castle = { K: false, Q: false, k: false, q: false };
+  const mm = bestMove(m1, 'normal');
+  ok('보통 봇은 한 수 메이트를 찾음', mm && mm.from === 56 && mm.to === 0);
+  // 무작위 판
+  let bad = 0;
+  for (let k = 0; k < 20; k++) {
+    const t = newGame();
+    let guard = 0;
+    while (!t.over && guard++ < 300) {
+      const ms = legalMoves(t);
+      const mv = ms[Math.floor(Math.random() * ms.length)];
+      play(t, t.turn, mv.from, mv.to, mv.promo);
+      if (t.board.filter((x) => x === 'K').length !== 1 || t.board.filter((x) => x === 'k').length !== 1) bad++;
+    }
+  }
+  ok('무작위 20판 오류 없음', bad === 0);
+  const passed = results.filter((x) => x.pass).length;
+  if (typeof console !== 'undefined') console.table?.(results);
+  return { passed, total: results.length, results };
+}
+
+return { WHITE, BLACK, COLOR_NAME, PIECE_NAME, VALUE, colorOf, sqName, newGame, attacked, inCheck, legalMoves, play, resign, REASON, evaluate, child, negamax, DEPTH, bestMove, runSelfTests };
+})();
+
+// ==================== BDRules (games/baduk/js/rules.js) ====================
+const BDRules = (() => {
+// 바둑 — 규칙 엔진 + 봇 (브라우저와 서버가 같이 씀)
+// 판: 길이 n*n 배열, 0 빈칸 · 1 흑 · 2 백. 흑이 먼저. 판 크기 9·13·19.
+// 기본 규칙: 따내기, 자충수 금지, 패(바로 되따내기 금지), 둘 다 연달아 쉬면 끝.
+// 계가: 중국식 집계산(내 돌 + 내 돌로만 둘러싼 빈 곳) + 백 덤 6.5집.
+//       끝난 뒤 죽은 돌은 서로 눌러 표시(사석 정리)하고 확정.
+
+const BLACK = 1;
+const WHITE = 2;
+const COLOR_NAME = { 1: '흑', 2: '백' };
+const SIZES = [9, 13, 19];
+const KOMI = 6.5;
+const other = (p) => 3 - p;
+
+function newGame(n = 9) {
+  if (!SIZES.includes(n)) n = 9;
+  return {
+    n,
+    board: new Array(n * n).fill(0),
+    turn: BLACK,
+    ko: -1, // 지금 둘 수 없는 패 자리
+    last: -1, // 마지막 수 (-1 = 쉼 또는 없음)
+    passes: 0,
+    moves: 0,
+    captures: { 1: 0, 2: 0 }, // 그 색이 따낸 돌 수
+    phase: 'play', // play → score(사석 정리) → over
+    dead: [], // 죽은 돌로 표시한 자리
+    agree: { 1: false, 2: false },
+    over: false,
+    winner: 0,
+    reason: '',
+    score: null,
+  };
+}
+
+function neighbors(n, i) {
+  const r = Math.floor(i / n);
+  const c = i % n;
+  const out = [];
+  if (r > 0) out.push(i - n);
+  if (r < n - 1) out.push(i + n);
+  if (c > 0) out.push(i - 1);
+  if (c < n - 1) out.push(i + 1);
+  return out;
+}
+
+/** i가 속한 돌 무리와 그 활로 */
+function group(b, n, i) {
+  const color = b[i];
+  const stones = [i];
+  const seen = new Set(stones);
+  const libs = new Set();
+  for (let k = 0; k < stones.length; k++) {
+    for (const j of neighbors(n, stones[k])) {
+      if (seen.has(j)) continue;
+      if (b[j] === 0) libs.add(j);
+      else if (b[j] === color) {
+        seen.add(j);
+        stones.push(j);
+      }
+    }
+  }
+  return { stones, libs };
+}
+
+/** 판에 p가 i에 두면 어떻게 되는지 (못 두면 null) → { board, captured: [...] } */
+function tryPlay(b, n, p, i, ko = -1) {
+  if (i < 0 || i >= n * n || b[i] !== 0 || i === ko) return null;
+  const nb = b.slice();
+  nb[i] = p;
+  const captured = [];
+  for (const j of neighbors(n, i)) {
+    if (nb[j] !== other(p)) continue;
+    const g = group(nb, n, j);
+    if (g.libs.size === 0) for (const s of g.stones) if (nb[s]) {
+      nb[s] = 0;
+      captured.push(s);
+    }
+  }
+  if (group(nb, n, i).libs.size === 0) return null; // 자충수
+  return { board: nb, captured };
+}
+
+function whyIllegal(g, i) {
+  if (g.board[i] !== 0) return '이미 돌이 있어요.';
+  if (i === g.ko) return '패예요. 다른 곳에 한 번 두고 와야 되따낼 수 있어요.';
+  return '스스로 활로가 없어지는 자리(자충수)에는 둘 수 없어요.';
+}
+
+function legalMoves(g, p = g.turn) {
+  const out = [];
+  for (let i = 0; i < g.n * g.n; i++) if (g.board[i] === 0 && tryPlay(g.board, g.n, p, i, g.ko)) out.push(i);
+  return out;
+}
+
+/** 두기 (i = -1 이면 쉼) */
+function play(g, p, i) {
+  if (g.over || g.phase !== 'play') throw new Error('지금은 둘 수 없어요.');
+  if (p !== g.turn) throw new Error('지금은 상대 차례예요.');
+  if (i < 0) {
+    g.passes++;
+    g.last = -1;
+    g.ko = -1;
+    g.moves++;
+    g.turn = other(p);
+    if (g.passes >= 2) {
+      g.phase = 'score';
+      g.dead = guessDead(g);
+      g.agree = { 1: false, 2: false };
+    }
+    return { pass: true, captured: [] };
+  }
+  const r = tryPlay(g.board, g.n, p, i, g.ko);
+  if (!r) throw new Error(whyIllegal(g, i));
+  g.board = r.board;
+  g.captures[p] += r.captured.length;
+  // 패: 한 점을 따내고 그 돌이 바로 한 점짜리로 단수면, 상대는 그 자리에 바로 못 둠
+  g.ko = -1;
+  if (r.captured.length === 1) {
+    const mine = group(g.board, g.n, i);
+    if (mine.stones.length === 1 && mine.libs.size === 1) g.ko = r.captured[0];
+  }
+  g.last = i;
+  g.passes = 0;
+  g.moves++;
+  g.turn = other(p);
+  return { pass: false, captured: r.captured };
+}
+
+function resign(g, p) {
+  if (g.over) throw new Error('이미 끝난 판이에요.');
+  g.over = true;
+  g.phase = 'over';
+  g.winner = other(p);
+  g.reason = 'resign';
+}
+
+// ---------- 계가 ----------
+/** 죽은 돌 표시 한 번 누르기: 그 무리 전체를 켜고 끄기 */
+function toggleDead(g, i) {
+  if (g.phase !== 'score') throw new Error('지금은 사석 정리 시간이 아니에요.');
+  if (!g.board[i]) return;
+  const { stones } = group(g.board, g.n, i);
+  const set = new Set(g.dead);
+  const turnOn = !set.has(i);
+  for (const s of stones) turnOn ? set.add(s) : set.delete(s);
+  g.dead = [...set];
+  g.agree = { 1: false, 2: false };
+}
+
+/** 계속 두기 (사석 정리 중 마음이 바뀌면) */
+function resume(g) {
+  if (g.phase !== 'score') return;
+  g.phase = 'play';
+  g.passes = 0;
+  g.dead = [];
+  g.agree = { 1: false, 2: false };
+}
+
+/** 집 계산: 죽은 돌을 빼고 빈 곳을 칠함 → { black, white, area: [] (0/1/2) } */
+function score(g, dead = g.dead) {
+  const n = g.n;
+  const b = g.board.slice();
+  const deadSet = new Set(dead);
+  for (const d of deadSet) b[d] = 0;
+  const area = new Array(n * n).fill(0);
+  const seen = new Uint8Array(n * n);
+  for (let i = 0; i < n * n; i++) {
+    if (b[i]) {
+      area[i] = b[i];
+      continue;
+    }
+    if (seen[i]) continue;
+    const region = [i];
+    seen[i] = 1;
+    const border = new Set();
+    for (let k = 0; k < region.length; k++)
+      for (const j of neighbors(n, region[k])) {
+        if (b[j]) border.add(b[j]);
+        else if (!seen[j]) {
+          seen[j] = 1;
+          region.push(j);
+        }
+      }
+    if (border.size === 1) {
+      const owner = [...border][0];
+      for (const r of region) area[r] = owner;
+    }
+  }
+  let black = 0;
+  let white = 0;
+  for (const a of area) {
+    if (a === 1) black++;
+    else if (a === 2) white++;
+  }
+  return { black, white: white + KOMI, area, deadBlack: dead.filter((d) => g.board[d] === 1).length, deadWhite: dead.filter((d) => g.board[d] === 2).length };
+}
+
+/** 사석 정리 확인. 둘 다 누르면 끝 */
+function agree(g, p) {
+  if (g.phase !== 'score') throw new Error('지금은 계가 시간이 아니에요.');
+  g.agree[p] = true;
+  if (g.agree[1] && g.agree[2]) finishScore(g);
+}
+
+function finishScore(g) {
+  const s = score(g);
+  g.score = { black: s.black, white: s.white };
+  g.winner = s.black > s.white ? BLACK : WHITE;
+  g.phase = 'over';
+  g.over = true;
+  g.reason = 'score';
+}
+
+/** 죽은 돌 짐작: 활로가 하나뿐이고, 상대 집 안에 갇힌 작은 무리 (봇·처음 제안용, 사람이 고칠 수 있음) */
+function guessDead(g) {
+  const n = g.n;
+  const b = g.board;
+  const dead = [];
+  const seen = new Set();
+  // 간단한 기준: 상대가 그 무리 주변 빈칸을 모두 둘러싸고 있고, 무리 크기가 작으며 눈이 없음
+  for (let i = 0; i < n * n; i++) {
+    if (!b[i] || seen.has(i)) continue;
+    const gr = group(b, n, i);
+    gr.stones.forEach((s) => seen.add(s));
+    if (gr.stones.length > 6) continue;
+    // 빈칸 쪽으로 퍼져 나가 만나는 돌 색
+    const reach = new Set();
+    const q = [...gr.libs];
+    const vis = new Set(q);
+    let room = 0;
+    for (let k = 0; k < q.length && room < 12; k++) {
+      room++;
+      for (const j of neighbors(n, q[k])) {
+        if (b[j]) {
+          if (b[j] !== b[i]) reach.add(j);
+        } else if (!vis.has(j)) {
+          vis.add(j);
+          q.push(j);
+        }
+      }
+    }
+    const enemyArea = room < 12 && vis.size <= 6 && gr.libs.size <= 2 && reach.size > 0;
+    if (enemyArea) {
+      // 주변 빈칸이 모두 상대 돌에만 닿을 때
+      let onlyEnemy = true;
+      for (const v of vis) for (const j of neighbors(n, v)) if (b[j] === b[i] && !gr.stones.includes(j)) onlyEnemy = false;
+      if (onlyEnemy) dead.push(...gr.stones);
+    }
+  }
+  return dead;
+}
+
+// ---------- 봇 ----------
+// easy: 따낼 수 있으면 따내고, 아니면 아무 데나 (자기 눈은 안 메움)
+// normal: 따내기·단수 피하기·단수 치기·자리 점수
+// hard: normal 점수로 고른 후보를 한 수 더 읽어 상대 대응까지 봄
+function isEye(b, n, i, p) {
+  if (b[i] !== 0) return false;
+  for (const j of neighbors(n, i)) if (b[j] !== p) return false;
+  const r = Math.floor(i / n);
+  const c = i % n;
+  let bad = 0;
+  let edge = false;
+  for (const [dr, dc] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+    const y = r + dr;
+    const x = c + dc;
+    if (y < 0 || y >= n || x < 0 || x >= n) {
+      edge = true;
+      continue;
+    }
+    if (b[y * n + x] === other(p)) bad++;
+  }
+  return edge ? bad === 0 : bad <= 1;
+}
+
+function posValue(n, i) {
+  const r = Math.floor(i / n);
+  const c = i % n;
+  const d = Math.min(r, c, n - 1 - r, n - 1 - c);
+  // 3선·4선이 좋고, 1선은 나쁨
+  return [-14, -4, 6, 5, 2][Math.min(d, 4)] + (n === 9 && d === 4 ? 3 : 0);
+}
+
+function moveScore(g, p, i, r) {
+  const n = g.n;
+  let s = posValue(n, i);
+  s += r.captured.length * 30;
+  const me = group(r.board, n, i);
+  if (me.libs.size === 1) s -= 40 + me.stones.length * 10; // 스스로 단수
+  else if (me.libs.size === 2) s -= 4;
+  // 원래 단수였던 내 무리를 살렸는지
+  for (const j of neighbors(n, i)) {
+    if (g.board[j] === p && group(g.board, n, j).libs.size === 1 && me.libs.size > 1) s += 25 + me.stones.length * 6;
+    if (r.board[j] === other(p)) {
+      const lib = group(r.board, n, j).libs.size;
+      if (lib === 1) s += 14; // 단수 치기
+      else if (lib === 2) s += 3;
+    }
+  }
+  // 이웃에 아무것도 없는 외딴 곳은 초반엔 좋고, 상대 돌에 붙이는 건 약간 적극적으로
+  const near = neighbors(n, i).filter((j) => g.board[j]).length;
+  if (g.moves < n && near) s -= 3;
+  return s;
+}
+
+function candidates(g, p) {
+  const out = [];
+  // 이미 내 집(내 돌로만 둘러싼 빈 곳)을 메우는 건 손해, 상대 집 깊숙이 들어가는 것도 대개 손해
+  const area = g.moves > g.n ? score(g, []).area : null;
+  for (let i = 0; i < g.n * g.n; i++) {
+    if (g.board[i] !== 0 || isEye(g.board, g.n, i, p)) continue;
+    const r = tryPlay(g.board, g.n, p, i, g.ko);
+    if (!r) continue;
+    let s = moveScore(g, p, i, r);
+    if (area && !r.captured.length) {
+      const atari = neighbors(g.n, i).some((j) => r.board[j] === other(p) && group(r.board, g.n, j).libs.size === 1);
+      if (area[i] === p && !atari) s -= 30;
+      else if (area[i] === other(p) && !atari) s -= 12;
+    }
+    out.push({ i, r, s });
+  }
+  return out.sort((a, b) => b.s - a.s);
+}
+
+/** 봇의 수 (-1 = 쉼) */
+function bestMove(g, difficulty = 'normal') {
+  const p = g.turn;
+  if (g.phase !== 'play') return -1;
+  // 상대가 쉬었고 둘 곳이 마땅치 않으면 같이 쉼
+  const cands = candidates(g, p);
+  if (!cands.length) return -1;
+  if (difficulty === 'easy') {
+    const cap = cands.find((c) => c.r.captured.length);
+    if (cap && Math.random() < 0.7) return cap.i;
+    const ok = cands.filter((c) => c.s > -30);
+    if (!ok.length) return -1;
+    return ok[Math.floor(Math.random() * ok.length)].i;
+  }
+  const top = cands[0];
+  if (top.s < -8 && g.passes > 0) return -1; // 좋은 수가 없으면 따라 쉼
+  if (top.s < -20) return -1;
+  if (difficulty === 'normal') {
+    const pool = cands.filter((c) => c.s >= top.s - 3).slice(0, 4);
+    return pool[Math.floor(Math.random() * pool.length)].i;
+  }
+  // hard: 상위 후보마다 상대의 가장 좋은 응수를 빼서 비교
+  let best = top.i;
+  let bestV = -Infinity;
+  for (const c of cands.slice(0, 10)) {
+    const ng = { ...g, board: c.r.board, ko: -1, moves: g.moves + 1 };
+    const opp = candidates(ng, other(p));
+    const reply = opp.length ? opp[0].s : 0;
+    const v = c.s - reply * 0.7 + Math.random();
+    if (v > bestV) {
+      bestV = v;
+      best = c.i;
+    }
+  }
+  return best;
+}
+
+const pointName = (n, i) => 'ABCDEFGHJKLMNOPQRST'[i % n] + (n - Math.floor(i / n));
+
+// ---------- 자가 테스트 ----------
+function runSelfTests() {
+  const results = [];
+  const ok = (name, cond) => results.push({ name, pass: !!cond });
+  const g = newGame(9);
+  ok('9줄 판 81칸', g.board.length === 81);
+  ok('처음엔 81곳 모두 둘 수 있음', legalMoves(g).length === 81);
+  // 따내기: 백 한 점(1,1)=10 을 흑 네 점으로 둘러쌈
+  const c = newGame(9);
+  play(c, BLACK, 1);
+  play(c, WHITE, 10);
+  play(c, BLACK, 9);
+  play(c, WHITE, 40);
+  play(c, BLACK, 11);
+  play(c, WHITE, 50);
+  const r = play(c, BLACK, 19);
+  ok('네 방향을 막으면 따냄', r.captured.length === 1 && c.board[10] === 0 && c.captures[BLACK] === 1);
+  // 자충수
+  ok('따낸 자리에 백이 다시 두는 건 자충수', !tryPlay(c.board, 9, WHITE, 10, -1));
+  // 귀의 자충수
+  const s = newGame(9);
+  s.board[1] = BLACK;
+  s.board[9] = BLACK;
+  ok('귀 자충수 금지', !tryPlay(s.board, 9, WHITE, 0, -1));
+  // 패
+  const k = newGame(9);
+  // 흑: 1, 9, 19(아래) 백: 2, 10의 오른쪽 11, 20 → 단순 패 모양 만들기
+  // 흑 (0,1)=1 (1,0)=9 (2,1)=19 ; 백 (0,2)=2 (1,3)=12 (2,2)=20 ; 백 (1,1)=10 ; 흑이 (1,2)=11 에 두어 10 따냄
+  k.board[1] = BLACK;
+  k.board[9] = BLACK;
+  k.board[19] = BLACK;
+  k.board[2] = WHITE;
+  k.board[12] = WHITE;
+  k.board[20] = WHITE;
+  k.board[10] = WHITE;
+  const kr = play(k, BLACK, 11);
+  ok('패 모양: 한 점 따냄', kr.captured.length === 1 && kr.captured[0] === 10);
+  ok('바로 되따낼 수 없음(패)', k.ko === 10 && !legalMoves(k).includes(10));
+  play(k, WHITE, 60);
+  play(k, BLACK, 70);
+  ok('한 수 쉬고 오면 되따낼 수 있음', legalMoves(k).includes(10));
+  // 두 번 쉬면 계가
+  const e = newGame(9);
+  play(e, BLACK, -1);
+  play(e, WHITE, -1);
+  ok('둘 다 쉬면 사석 정리', e.phase === 'score');
+  agree(e, BLACK);
+  agree(e, WHITE);
+  ok('빈 판은 덤으로 백 승', e.over && e.winner === WHITE && e.score.white === 6.5);
+  // 집 세기: 흑이 왼쪽 세 줄 벽
+  const t = newGame(9);
+  for (let rr = 0; rr < 9; rr++) t.board[rr * 9 + 2] = BLACK;
+  for (let rr = 0; rr < 9; rr++) t.board[rr * 9 + 3] = WHITE;
+  const sc = score(t, []);
+  ok('흑 27집(돌 9 + 빈 곳 18), 백 54 + 6.5', sc.black === 27 && sc.white === 60.5);
+  // 죽은 돌 표시
+  t.phase = 'score';
+  t.board[0] = WHITE;
+  toggleDead(t, 0);
+  ok('죽은 돌 표시하면 흑 집으로', score(t).black === 27);
+  // 봇: 단수 걸린 돌을 따냄
+  const b = newGame(9);
+  b.board[40] = WHITE;
+  b.board[31] = BLACK;
+  b.board[39] = BLACK;
+  b.board[41] = BLACK;
+  ok('보통 봇은 단수된 돌을 따냄', bestMove(b, 'normal') === 49);
+  // 무작위 판 끝까지
+  let bad = 0;
+  for (let rep = 0; rep < 20; rep++) {
+    const x = newGame(9);
+    let guard = 0;
+    while (x.phase === 'play' && guard++ < 300) {
+      const m = bestMove(x, ['easy', 'normal', 'hard'][rep % 3]);
+      if (m >= 0 && !legalMoves(x).includes(m)) bad++;
+      play(x, x.turn, m);
+    }
+    if (x.phase !== 'score') bad++;
+  }
+  ok('봇끼리 20판 끝까지 오류 없음', bad === 0);
+  const passed = results.filter((x) => x.pass).length;
+  if (typeof console !== 'undefined') console.table?.(results);
+  return { passed, total: results.length, results };
+}
+
+return { BLACK, WHITE, COLOR_NAME, SIZES, KOMI, other, newGame, neighbors, group, tryPlay, whyIllegal, legalMoves, play, resign, toggleDead, resume, score, agree, finishScore, guessDead, bestMove, pointName, runSelfTests };
+})();
+
 // ==================== server/games/tile-battle.js ====================
 // ===== 게임 모듈: 시험 끝! 타일 배틀 =====
 // TileRules(games/tile-battle/js/rules.js), TileAI(…/ai.js)는 build-gs.mjs가 이름공간으로 감싸 넣어 줌
@@ -9201,4 +10109,226 @@ function hqAfter(room) {
     room.resultText = '1등: ' + room.players[top].name + ' (' + g.scores[top] + '점, ' + g.correct[top] + '/' + g.count + ')';
     pushEvent(room, { type: 'end', winner: top });
   }
+}
+
+// ==================== server/games/chess.js ====================
+// ===== 게임 모듈: 체스 (2인) =====
+// CHRules(games/chess/js/rules.js)는 build-gs.mjs가 이름공간으로 감싸 넣어 줌
+
+registerGame('chess', {
+  title: '체스',
+  minPlayers: 2,
+  maxPlayers: 2,
+  bots: [
+    { name: '기사 봇', emoji: '🐴' },
+    { name: '성 봇', emoji: '🏰' },
+  ],
+
+  reset(room) {
+    room.ch = null;
+  },
+
+  start(room) {
+    room.ch = CHRules.newGame();
+    room.status = 'playing';
+    pushEvent(room, { type: 'start' });
+  },
+
+  act(room, seat, req) {
+    if (room.status !== 'playing') fail('지금은 둘 수 없어요.');
+    const color = seat + 1;
+    if (req.action === 'move') {
+      chMove(room, color, Number(req.from), Number(req.to), req.promo);
+    } else if (req.action === 'resign') {
+      CHRules.resign(room.ch, color);
+      chEnd(room);
+    } else fail('알 수 없는 요청이에요.');
+  },
+
+  actor(room) {
+    return room.status === 'playing' && room.ch && !room.ch.over ? room.ch.turn - 1 : -1;
+  },
+  botDelay() {
+    return 800;
+  },
+  botMove(room, seat) {
+    const p = room.players[seat];
+    const m = CHRules.bestMove(room.ch, p.bot ? p.difficulty : 'easy');
+    if (m) chMove(room, seat + 1, m.from, m.to, m.promo);
+  },
+
+  playerView(room, p, i) {
+    return { color: i + 1 };
+  },
+
+  view(room) {
+    const g = room.ch;
+    if (!g) return { ch: null };
+    return {
+      ch: {
+        board: g.board,
+        turn: g.turn,
+        last: g.last,
+        check: g.check,
+        over: g.over,
+        winner: g.winner,
+        reason: g.reason,
+        moves: g.moves,
+        log: g.log.slice(-40),
+        captured: g.captured,
+        legal: g.over ? [] : CHRules.legalMoves(g).map((m) => [m.from, m.to, m.promo || '']),
+      },
+    };
+  },
+});
+
+function chMove(room, color, from, to, promo) {
+  let res;
+  try {
+    res = CHRules.play(room.ch, color, from, to, promo);
+  } catch (e) {
+    fail(e.message);
+  }
+  pushEvent(room, { type: 'move', color, from, to, san: res.san, captured: res.captured, check: res.check });
+  if (res.over) chEnd(room);
+}
+
+function chEnd(room) {
+  const g = room.ch;
+  room.status = 'finished';
+  room.resultText = (g.winner ? '승리: ' + room.players[g.winner - 1].name + ' (' + CHRules.COLOR_NAME[g.winner] + ')' : '무승부') + ' / ' + CHRules.REASON[g.reason];
+  pushEvent(room, { type: 'end', winner: g.winner, reason: g.reason });
+}
+
+// ==================== server/games/baduk.js ====================
+// ===== 게임 모듈: 바둑 (2인) =====
+// BDRules(games/baduk/js/rules.js)는 build-gs.mjs가 이름공간으로 감싸 넣어 줌
+// 흐름: 두기(play) → 둘 다 쉬면 사석 정리(score: 죽은 돌 눌러 표시, 둘 다 '확인') → 끝
+
+registerGame('baduk', {
+  title: '바둑',
+  minPlayers: 2,
+  maxPlayers: 2,
+  bots: [
+    { name: '거북 봇', emoji: '🐢' },
+    { name: '두루미 봇', emoji: '🕊️' },
+  ],
+
+  config(room, req) {
+    if (req.size != null && BDRules.SIZES.indexOf(Number(req.size)) >= 0) room.bdSize = Number(req.size);
+  },
+
+  reset(room) {
+    room.bd = null;
+    if (BDRules.SIZES.indexOf(room.bdSize) < 0) room.bdSize = 9;
+  },
+
+  start(room) {
+    room.bd = BDRules.newGame(room.bdSize || 9);
+    room.status = 'playing';
+    pushEvent(room, { type: 'start' });
+  },
+
+  act(room, seat, req) {
+    if (room.status !== 'playing') fail('지금은 둘 수 없어요.');
+    const g = room.bd;
+    const color = seat + 1;
+    const a = req.action;
+    try {
+      if (a === 'place') bdPlay(room, color, Number(req.idx));
+      else if (a === 'pass') bdPlay(room, color, -1);
+      else if (a === 'resign') {
+        BDRules.resign(g, color);
+        bdEnd(room);
+      } else if (a === 'dead') {
+        BDRules.toggleDead(g, Number(req.idx));
+        pushEvent(room, { type: 'dead', seat });
+      } else if (a === 'agree') {
+        BDRules.agree(g, color);
+        pushEvent(room, { type: 'agree', seat });
+        if (g.over) bdEnd(room);
+      } else if (a === 'resume') {
+        BDRules.resume(g);
+        pushEvent(room, { type: 'resume', seat });
+      } else fail('알 수 없는 요청이에요.');
+    } catch (e) {
+      fail(e.message);
+    }
+  },
+
+  actor(room) {
+    const g = room.bd;
+    if (room.status !== 'playing' || !g || g.over) return -1;
+    if (g.phase === 'play') return g.turn - 1;
+    // 사석 정리: 아직 확인 안 한 봇(또는 자리 비운 사람)이 확인
+    for (let i = 0; i < 2; i++) if (!g.agree[i + 1] && room.players[i] && room.players[i].bot) return i;
+    for (let i = 0; i < 2; i++) if (!g.agree[i + 1]) return i;
+    return -1;
+  },
+  botDelay(room) {
+    return room.bd && room.bd.phase === 'score' ? 1200 : 700;
+  },
+  botMove(room, seat) {
+    const g = room.bd;
+    const p = room.players[seat];
+    if (g.phase === 'score') {
+      BDRules.agree(g, seat + 1);
+      pushEvent(room, { type: 'agree', seat });
+      if (g.over) bdEnd(room);
+      return;
+    }
+    bdPlay(room, seat + 1, BDRules.bestMove(g, p.bot ? p.difficulty : 'easy'));
+  },
+
+  playerView(room, p, i) {
+    return { color: i + 1, caps: room.bd ? room.bd.captures[i + 1] : 0 };
+  },
+
+  view(room) {
+    const g = room.bd;
+    if (!g) return { bd: null, bdSize: room.bdSize || 9 };
+    const sc = g.phase !== 'play' ? BDRules.score(g) : null;
+    return {
+      bdSize: room.bdSize || 9,
+      bd: {
+        n: g.n,
+        board: g.board,
+        turn: g.turn,
+        ko: g.ko,
+        last: g.last,
+        passes: g.passes,
+        moves: g.moves,
+        captures: g.captures,
+        phase: g.phase,
+        dead: g.dead,
+        agree: g.agree,
+        over: g.over,
+        winner: g.winner,
+        reason: g.reason,
+        score: g.score || (sc ? { black: sc.black, white: sc.white } : null),
+        area: sc ? sc.area : null,
+      },
+    };
+  },
+});
+
+function bdPlay(room, color, idx) {
+  let res;
+  try {
+    res = BDRules.play(room.bd, color, idx);
+  } catch (e) {
+    fail(e.message);
+  }
+  pushEvent(room, { type: res.pass ? 'pass' : 'place', color, idx, captured: res.captured.length });
+}
+
+function bdEnd(room) {
+  const g = room.bd;
+  room.status = 'finished';
+  const w = room.players[g.winner - 1];
+  room.resultText =
+    g.reason === 'resign'
+      ? '승리: ' + w.name + ' (' + BDRules.COLOR_NAME[g.winner] + ', 상대 기권)'
+      : '흑 ' + g.score.black + ' : 백 ' + g.score.white + ' / 승리: ' + w.name + ' (' + BDRules.COLOR_NAME[g.winner] + ' ' + Math.abs(g.score.black - g.score.white) + '집)';
+  pushEvent(room, { type: 'end', winner: g.winner, reason: g.reason });
 }

@@ -29,6 +29,8 @@ const LIBS = [
   { file: 'games/palace-cards/js/rules.js', ns: 'PCRules' },
   { file: 'games/history-quiz/js/questions.js', ns: 'HQQuestions' },
   { file: 'games/history-quiz/js/rules.js', ns: 'HQRules' },
+  { file: 'games/chess/js/rules.js', ns: 'CHRules' },
+  { file: 'games/baduk/js/rules.js', ns: 'BDRules' },
 ];
 const MODULES = [
   'server/games/tile-battle.js',
@@ -45,6 +47,8 @@ const MODULES = [
   'server/games/palace-cards.js',
   'server/games/spark-arena.js',
   'server/games/history-quiz.js',
+  'server/games/chess.js',
+  'server/games/baduk.js',
 ];
 
 function wrap({ file, ns }) {
