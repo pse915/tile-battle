@@ -154,3 +154,11 @@ body.hub {
 .hquiz .o { position: absolute; top: 74px; width: 38px; height: 38px; border-radius: 9px; display: grid; place-items: center; color: #fff; font-size: 1.1rem; box-shadow: 0 4px 0 rgba(0,0,0,.3); }
 .hquiz .o0 { left: calc(50% - 90px); background: #c8323a; } .hquiz .o1 { left: calc(50% - 42px); background: #2458b8; } .hquiz .o2 { left: calc(50% + 6px); background: #e3a812; } .hquiz .o3 { left: calc(50% + 54px); background: #1d8048; }
 .hquiz .crown { position: absolute; right: 14px; top: 8px; font-size: 1.6rem; }
+.chess .art { background: repeating-conic-gradient(#efd9b4 0 25%, #b07a4f 0 50%) 0 0 / 48px 48px; }
+.chess .pc { position: absolute; top: 40px; font-size: 3.2rem; line-height: 1; text-shadow: 0 4px 6px rgba(0,0,0,.45); }
+.chess .p1 { left: calc(50% - 110px); color: #2b2a33; } .chess .p2 { left: calc(50% - 52px); color: #fffaf0; top: 26px; -webkit-text-stroke: 1px #555; }
+.chess .p3 { left: calc(50% + 6px); color: #2b2a33; top: 48px; } .chess .p4 { left: calc(50% + 62px); color: #fffaf0; -webkit-text-stroke: 1px #555; }
+.baduk .art { background: #e3b66c linear-gradient(#2a1a0c 2px, transparent 2px) 0 0 / 32px 32px, #e3b66c; background-image: linear-gradient(#2a1a0c 2px, transparent 2px), linear-gradient(90deg, #2a1a0c 2px, transparent 2px); background-size: 32px 32px; }
+.baduk .st { position: absolute; width: 30px; height: 30px; border-radius: 50%; box-shadow: inset -4px -4px 0 rgba(0,0,0,.2), 0 4px 6px rgba(0,0,0,.35); }
+.baduk .b { background: #18181c; } .baduk .w { background: #f6f3ea; }
+.baduk .s1 { left: calc(50% - 47px); top: 49px; } .baduk .s2 { left: calc(50% - 15px); top: 49px; } .baduk .s3 { left: calc(50% - 15px); top: 81px; } .baduk .s4 { left: calc(50% + 17px); top: 17px; }
