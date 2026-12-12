@@ -1,0 +1,38 @@
+/* 프리셀 — 초록 누빔 천, 크림색 카드 */
+:root {
+  --theme-bg: #1d4a3a;
+  --accent: #ffd84d;
+  --title-stroke: #1f3550;
+}
+#stage { touch-action: none; }
+.title { text-shadow: 5px 6px 0 rgba(226, 56, 77, 0.75); }
+.hud-table { font-variant-numeric: tabular-nums; white-space: pre; }
+
+/* 아래쪽 버튼 4개 */
+.fc-bar {
+  position: absolute; left: 50%; bottom: calc(10px + var(--safe-b)); transform: translateX(-50%);
+  display: flex; gap: 8px; width: min(560px, calc(100% - 16px));
+}
+.fc-bar .btn { flex: 1; min-width: 0; min-height: 48px; padding: 4px 6px; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+
+@media (max-width: 560px) {
+  .fc-bar { gap: 6px; }
+  .fc-bar .btn { flex-direction: column; gap: 0; min-height: 54px; font-size: 1.05rem; line-height: 1.15; }
+  .fc-bar .btn span { font-size: 0.82rem; }
+}
+/* 가로로 누운 휴대폰: 버튼을 오른쪽에 세로로 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .fc-bar { left: auto; right: calc(10px + env(safe-area-inset-right, 0px)); top: 62px; bottom: 8px; transform: none; width: 84px; flex-direction: column; gap: 6px; }
+  .fc-bar .btn { flex-direction: column; gap: 0; min-height: 44px; font-size: 1rem; line-height: 1.1; }
+  .fc-bar .btn span { font-size: 0.8rem; }
+}
+
+.fc-result { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin: 0 0 12px; }
+.fc-result div { padding: 10px 8px; text-align: center; background: #fff; border: 2px solid var(--ink); border-radius: 10px; }
+.fc-result dt { font-size: 0.85rem; color: var(--ink-soft); }
+.fc-result dd { margin: 2px 0 0; font-family: var(--display); font-size: 1.4rem; }
+.fc-record { font-family: var(--display); font-size: 1.1rem; }
+.fc-no { width: 100%; min-height: 52px; padding: 6px 14px; border: 2.5px solid var(--ink); border-radius: 10px; background: #fff; font-family: var(--display); font-size: 1.5rem; }
+
+/* 튜토리얼: 강조할 곳이 따로 없으면 말풍선을 아래로 (위쪽 프리셀·홈을 가리지 않게) */
+.tut-spot.is-none + .tut-bubble { top: auto; bottom: calc(14px + var(--safe-b)); }

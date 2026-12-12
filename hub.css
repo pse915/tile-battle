@@ -145,6 +145,11 @@ body.hub {
 .trip .s3 { left: calc(50% + 62px); transform: rotate(12deg); animation: tripd 1.6s ease-in-out .3s infinite; }
 @keyframes tripd { 50% { margin-top: -10px; } }
 
+.freecell .art { background: radial-gradient(circle at 50% 30%, #4c9a77, #1d4a3a); }
+.freecell .cd { position: absolute; width: 72px; height: 100px; padding: 3px 8px; border-radius: 10px; background: #fffaf0; border: 3px solid #1f3550; color: #1f2a3a; font-family: var(--display); font-size: 1.6rem; line-height: 1.2; display: flex; justify-content: space-between; box-shadow: 0 4px 0 rgba(0,0,0,.22); }
+.freecell .cd.red { color: #e2384d; } .freecell .cd i { font-style: normal; }
+.freecell .c1 { left: calc(50% - 99px); top: 8px; } .freecell .c2 { left: calc(50% - 57px); top: 22px; } .freecell .c3 { left: calc(50% - 15px); top: 36px; } .freecell .c4 { left: calc(50% + 27px); top: 50px; }
+
 .eyetower .art { background: radial-gradient(circle at 50% 40%, #3fb3a6, #16564f); }
 .eyetower .k { position: absolute; top: 22px; width: 76px; height: 76px; border-radius: 14px; background: #fffdf6; border: 4px solid #ffd84d; display: grid; place-items: center; font-size: 1.25rem; line-height: 1.25; text-align: center; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
 .eyetower .k1 { left: calc(50% - 96px); transform: rotate(-8deg); } .eyetower .k2 { left: calc(50% + 20px); transform: rotate(7deg); border-color: #ff6b8a; }
