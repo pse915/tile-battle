@@ -1,0 +1,84 @@
+/* 스도쿠 — 남색 모눈 천, 나무 판 */
+:root {
+  --theme-bg: #26335f;
+  --accent: #ffd84d;
+  --title-stroke: #1f3550;
+}
+#stage { touch-action: none; }
+.title { text-shadow: 5px 6px 0 rgba(28, 98, 201, 0.8); }
+.hud-table { font-variant-numeric: tabular-nums; white-space: pre; }
+
+/* 조작판: 세로 화면은 아래, 가로 화면은 오른쪽 */
+.sd-panel {
+  position: absolute; left: 50%; bottom: calc(10px + var(--safe-b)); transform: translateX(-50%);
+  display: grid; gap: 8px; width: min(680px, calc(100% - 12px));
+}
+.sd-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.sd-tools .btn { min-width: 0; padding: 4px; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.sd-keys { display: grid; gap: 5px; grid-template-columns: repeat(9, 1fr); }
+.sd-keys.n4 { grid-template-columns: repeat(4, 1fr); }
+.sd-keys.n6 { grid-template-columns: repeat(6, 1fr); }
+.sd-key {
+  min-width: 0; min-height: 60px; padding: 2px 0; border: 2.5px solid var(--ink); border-radius: 10px;
+  background: #d8ecff; color: #1c62c9; font-family: var(--display); font-size: 1.8rem; line-height: 1; cursor: pointer;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35); touch-action: manipulation;
+}
+.sd-key small { display: block; margin-top: 2px; font-family: var(--body); font-size: 0.75rem; color: var(--ink); }
+.sd-key:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
+.sd-key:focus-visible { outline: 3px solid var(--hl); outline-offset: 2px; }
+.sd-key.is-off { opacity: 0.45; }
+.sd-keys.is-memo .sd-key { background: #fff6dc; color: #3c5272; border-style: dashed; }
+.sd-keys.is-memo .sd-key.is-noted { background: var(--hl); }
+
+/* 힌트: 조작판 자리에 겹쳐 떠서 판을 가리지 않음 */
+.sd-tip {
+  position: absolute; left: 0; right: 0; bottom: 0; min-height: 100%;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  padding: 12px; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 12px; line-height: 1.45;
+}
+.sd-tip[hidden] { display: none; }
+.sd-tip p { margin: 0; font-size: 1.08rem; }
+.sd-tip b { color: #1c62c9; }
+.sd-tip div { display: flex; gap: 8px; }
+.sd-tip .btn { flex: 1; white-space: nowrap; }
+
+@media (max-width: 560px) and (orientation: portrait) {
+  .sd-tools .btn { flex-direction: column; gap: 0; min-height: 52px; font-size: 1.05rem; line-height: 1.15; }
+  .sd-tools .btn span { font-size: 0.82rem; }
+  .sd-key { font-size: 1.6rem; }
+}
+@media (orientation: landscape) {
+  .sd-panel { left: auto; right: max(16px, env(safe-area-inset-right, 0px)); bottom: auto; top: calc(50% + 30px); transform: translateY(-50%); width: clamp(190px, 25vw, 300px); }
+  .sd-tools { grid-template-columns: 1fr 1fr; }
+  .sd-keys, .sd-keys.n6 { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .sd-keys.n4 { grid-template-columns: 1fr 1fr; }
+  .sd-key { min-height: clamp(48px, 10vh, 76px); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .sd-panel { gap: 6px; }
+  .sd-tools .btn { font-size: 0.85rem; gap: 3px; }
+  .sd-keys, .sd-keys.n6 { gap: 6px; }
+  .sd-tip { padding: 10px; }
+  .sd-tip p { font-size: 0.95rem; }
+}
+
+/* 문제 고르기 · 결과 · 기록 */
+.sd-levels { display: grid; grid-template-columns: repeat(3, 1fr); }
+.sd-levels label { min-width: 0; }
+.sd-levels span { flex-direction: column; gap: 0; border-radius: 12px; min-height: 56px; }
+.sd-levels span::before { display: none; }
+.sd-levels small { font-family: var(--body); font-size: 0.8rem; }
+.sd-no { width: 100%; min-height: 48px; padding: 6px 14px; border: 2.5px solid var(--ink); border-radius: 10px; background: #fff; font-family: var(--display); font-size: 1.3rem; }
+.sd-result { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; margin: 0 0 12px; }
+.sd-result div { padding: 10px 8px; text-align: center; background: #fff; border: 2px solid var(--ink); border-radius: 10px; }
+.sd-result dt { font-size: 0.85rem; color: var(--ink-soft); }
+.sd-result dd { margin: 2px 0 0; font-family: var(--display); font-size: 1.4rem; }
+.sd-record { font-family: var(--display); font-size: 1.1rem; }
+.sd-stats { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sd-stats th, .sd-stats td { padding: 8px 6px; text-align: left; font-weight: 400; border-bottom: 1.5px solid rgba(0, 0, 0, 0.15); }
+.sd-stats th { font-family: var(--display); }
+
+/* 튜토리얼 말풍선: 세로는 판 위쪽, 가로는 왼쪽 (숫자 버튼을 가리지 않게) */
+@media (orientation: landscape) {
+  .sd-tutorial .tut-bubble { left: 12px; transform: none; width: clamp(230px, 30vw, 380px); max-height: calc(100vh - 80px); }
+}

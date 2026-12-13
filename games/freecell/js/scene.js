@@ -1,6 +1,7 @@
 // 프리셀 3D: 위에서 내려다보는 초록 천 테이블. 윗줄 왼쪽 4칸 프리셀, 오른쪽 4칸 홈, 아래 세로 줄 8개
 // 화면 비율에 맞춰 판 깊이와 카메라 거리를 계산해서 휴대폰 세로·가로, 태블릿, PC에서 모두 꽉 차게 보여 줌
 import { TableStage, THREE, canvasTexture, roundRect, toonMat } from '../../../shared/table3d.js';
+import { fitBoard, snapCamera, groundPoint } from '../../../shared/board-fit.js';
 import { tween, ease } from '../../../shared/anim.js';
 import { suitIcon, SUIT_HEX } from '../../one-card/js/cards.js';
 import { RANKS, HOME, rankOf, suitOf, isRed } from './rules.js';
@@ -206,38 +207,8 @@ export class FreeCellStage extends TableStage {
     // 세로 화면은 거의 똑바로 내려다봄 (기울이면 윗줄이 좁아져 카드가 작아짐)
     const tilt = w < h ? 0.05 : 0.17;
     this.maxFan = w < h ? FAN_TALL : FAN;
-    const cam = this.camera;
-    const keep = cam.position.clone();
-    const keepQ = cam.quaternion.clone();
-    const target = new THREE.Vector3(0, 0, 0);
-    const v = new THREE.Vector3();
-    let d = 16;
-    for (let k = 0; k < 40; k++) {
-      cam.position.set(target.x, Math.cos(tilt) * d, target.z + Math.sin(tilt) * d);
-      cam.lookAt(target);
-      cam.updateMatrixWorld();
-      let x0 = 1e9;
-      let x1 = -1e9;
-      let y0 = 1e9;
-      let y1 = -1e9;
-      for (const sx of [-1, 1])
-        for (const sz of [-1, 1]) {
-          v.set((sx * BOARD_W) / 2, 0, (sz * this.depth) / 2).project(cam);
-          const px = (v.x * 0.5 + 0.5) * w;
-          const py = (-v.y * 0.5 + 0.5) * h;
-          x0 = Math.min(x0, px);
-          x1 = Math.max(x1, px);
-          y0 = Math.min(y0, py);
-          y1 = Math.max(y1, py);
-        }
-      target.x += (((x0 + x1) / 2 - (m.left + aw / 2)) * BOARD_W) / (x1 - x0);
-      target.z += ((y0 - m.top) * this.depth) / (y1 - y0); // 남는 자리는 아래로
-      d *= Math.max((x1 - x0) / aw, (y1 - y0) / ah);
-    }
-    this.camBase = new THREE.Vector3(target.x, Math.cos(tilt) * d, target.z + Math.sin(tilt) * d);
-    this.camTarget = target;
-    cam.position.copy(keep);
-    cam.quaternion.copy(keepQ);
+    // 남는 자리는 아래로
+    fitBoard(this, { w: BOARD_W, d: this.depth, tilt, margin: m, align: 0 });
     if (!this.titleMode) this.snapCamera();
     this.slots.forEach((s, i) => s.position.copy(this.slotPos(i)).setY(0.006));
     if (this.g) this.layout(this.g, { instant: true });
@@ -245,9 +216,7 @@ export class FreeCellStage extends TableStage {
 
   /** 게임 시작 때 카메라를 바로 제자리에 */
   snapCamera() {
-    this.camera.position.copy(this.camBase);
-    this.camera.lookAt(this.camTarget);
-    this.camera.updateMatrixWorld();
+    snapCamera(this);
   }
 
   get rowZ() {
@@ -369,10 +338,7 @@ export class FreeCellStage extends TableStage {
   // ---------- 누르기 · 끌기 ----------
   /** 화면 좌표 → 테이블 위 위치 */
   ground(e, y = 0) {
-    const r = this.container.getBoundingClientRect();
-    this.pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    this.raycaster.setFromCamera(this.pointer, this.camera);
-    return this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+    return groundPoint(this, e, y);
   }
 
   /** 위치 → { place, n: 누른 카드부터 끝까지 장수 } (판 밖이면 null) */
