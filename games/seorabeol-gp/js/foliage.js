@@ -175,10 +175,11 @@ export function buildFoliage(scene, renderer, world, onStep) {
   const grass = buildGrass(scene, world, map), petals = buildPetals(scene), lamps = buildLamps(scene, world);
   onStep(1);
   let last = null, R = 110; const dir = new THREE.Vector2();
+  let leafAll = false;
   const api = {
     dispose() { rt.dispose(); },
     trees: T, far, near, hash, HC, lamps, grass, petals,
-    setSeason(S) { S.leaves.forEach((c, i) => tint[i].set(c)); bake(); petals.set(S.fall); last = null; },
+    setSeason(S) { leafAll = /가을/.test(S.name); S.leaves.forEach((c, i) => tint[i].set(c)); bake(); petals.set(S.fall); last = null; },
     setQuality(q) { R = [60, 95, 140][q]; U.uNearR.value = R; grass.set([0, 5000, 11000][q]); last = null; },
     /** fx, fz: 보는 방향. 등 뒤의 나무는 그림자에 필요한 것만 남김 */
     update(cam, fx = 0, fz = 0) {
@@ -193,7 +194,7 @@ export function buildFoliage(scene, renderer, world, onStep) {
         for (const t of L) {
           const q = (t.x - cam.x) ** 2 + (t.y - cam.y) ** 2 + (t.z - cam.z) ** 2;
           if (q >= R * R || cnt[t.k] >= NEAR_MAX || (q > 2500 && (t.x - cam.x) * fx + (t.z - cam.z) * fz < 0.35 * Math.sqrt(q) - 12)) continue;
-          if (t.k !== 1 && q < 3600) pink++;
+          if ((t.k === 0 || (leafAll && t.k !== 1)) && q < 3600) pink++; // 봄 꽃잎은 벚나무에서만, 가을 낙엽은 소나무 빼고 모두
           o.position.set(t.x, t.y, t.z); o.rotation.y = t.a; o.scale.setScalar(t.s); o.updateMatrix();
           near[t.k].setMatrixAt(cnt[t.k], o.matrix); near[t.k].setColorAt(cnt[t.k]++, col.copy(tint[t.k]).multiplyScalar(t.c));
         }
