@@ -48,7 +48,7 @@ export function coastMap(J) {
 
   for (const q of J.places) if (q.id === 'hs-turtle') for (let d = 0; d < 600; d += 5) { const a = d * 0.7, x = q.x - d * 0.2 + Math.cos(a) * d, z = q.z + Math.sin(a) * d; if (shore(x, z) < -20) { q.x = x; q.z = z; break; } } // 등대는 물 위 암초에
   const map = {
-    id: J.id, data: J, coast: true, bounds: B, places: J.places, spots: J.spots, houses, streets, rivers: rv, spans: J.spans, sea: SEA, scale, quay: true, urban, street, river,
+    id: J.id, data: J, coast: true, bounds: B, places: J.places, spots: J.spots, houses, streets, rivers: rv, spans: J.spans, sea: SEA, scale, quay: true, urban, street, river, busy,
     tex: { data: tex, w: tw, h: th }, demAt,
     waters: [{ y: SEA, box: [x0, z0, x1, z1], st: cell * 2, sea: true }],
     layout: () => ({ paths: [path], roads: [{ path, from: 0, to: path.open ? path.n - 1 : path.n, closed: !path.open }] }),
@@ -84,9 +84,10 @@ export function coastMap(J) {
     plant(w) {
       const r = rng(77), T = [[], [], [], []], put = (k, x, z, sc = 1) => T[k].push({ x, z, y: w.heightAt(x, z) - 0.15, s: sc * (0.82 + r() * 0.4), a: r() * 6.28, c: 0.78 + r() * 0.42 });
       const free = (x, z, pad) => w.roadDist(x, z) > 9.8 && shore(x, z) > 2.5 && street(x, z) > 1 && !busy(x, z) && river(x, z) > 2 && !J.places.some((q) => q.r && Math.hypot(q.x - x, q.z - z) < q.r * scale + pad);
-      const main = { tongyeong: 0, jungnim: 0, hansando: 0, gohyeon: 3, geoga: 1, sadeung: 0 }[J.id], alt = { tongyeong: 1, jungnim: 2, hansando: 1, gohyeon: 0, geoga: 2, sadeung: 2 }[J.id];
+      // 로드뷰에서 본 가로수: 시내는 은행나무·느티나무가 드문드문, 섬과 바닷길은 소나무, 벚나무는 가끔
+      const main = { tongyeong: 3, jungnim: 2, hansando: 1, gohyeon: 3, geoga: 1, sadeung: 1 }[J.id], alt = { tongyeong: 2, jungnim: 3, hansando: 2, gohyeon: 2, geoga: 2, sadeung: 0 }[J.id];
       for (let i = 3; i < path.n - 3; i++) for (const g of [-1, 1]) {
-        if (kind[i] || (i + (g > 0 ? 2 : 0)) % (urban(path.x[i], path.z[i]) > 0.3 ? 6 : 5)) continue;
+        if (kind[i] || (i + (g > 0 ? 2 : 0)) % (urban(path.x[i], path.z[i]) > 0.3 ? 14 : 6)) continue;
         const l = g * (10.5 + r() * 0.7), x = path.x[i] + path.nx[i] * l, z = path.z[i] + path.nz[i] * l;
         if (w.roadDist(x, z) > 9.8 && shore(x, z) > 2.5 && street(x, z) > 0.6 && !houses.some((h) => Math.hypot(h.x - x, h.z - z) < h.r * 0.75 + 1.2)) put(Math.floor(i / 220) % 3 === 2 ? alt : main, x, z, 0.82);
       }

@@ -193,3 +193,45 @@ export function buildTunnels(scene, world, K) {
     K.at(p.x[i], p.y[i], p.z[i], Math.atan2(p.tx[i] * q.s, p.tz[i] * q.s)); K.add('conc', new THREE.ExtrudeGeometry(s, { depth: 11, bevelEnabled: false, curveSegments: 4 })); K.box('conc', 24, 0.9, 1, 0, 8.6, -0.5);
   }
 }
+
+/** 전봇대와 전선: 로드뷰에서 본 한국 시내·시골길의 콘크리트 전주와 처진 전선. 다리·굴 위에는 세우지 않음 */
+export function buildPoles(scene, world) {
+  const { map } = world, r = rng(23), GAP = 34, OFF = 9.4, spots = [], wires = [];
+  const box = (w, h, d, x, y, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const geo = mergeAll([new THREE.CylinderGeometry(0.13, 0.2, 10.6, 8).translate(0, 5.3, 0), box(0.11, 0.11, 2.3, 0, 9.7, 0), box(0.1, 0.1, 1.5, 0, 8.7, 0), box(0.16, 0.5, 0.16, 0, 10.5, 0)]);
+  const can = new THREE.CylinderGeometry(0.26, 0.26, 0.9, 10).translate(0.36, 7.6, 0);
+  // 전선이 걸리는 곳(전봇대 기준): 위 가로대 양 끝과 가운데, 아래 가로대 양 끝, 통신선 두 가닥
+  const HOOK = [[-1.05, 9.78], [1.05, 9.78], [0, 10.72], [-0.7, 8.78], [0.7, 8.78], [0.2, 6.3], [-0.2, 5.9]];
+  for (const rd of world.roads) {
+    const p = rd.path, sg = rd.from % 2 ? -1 : 1; let prev = null;
+    for (let s = rd.from * p.ds + 7; s < rd.to * p.ds; s += GAP) {
+      const i = p.at(Math.round(s / p.ds)), x = p.x[i] + p.nx[i] * sg * OFF, z = p.z[i] + p.nz[i] * sg * OFF;
+      const ok = !p.kind?.[i] && world.roadDist(x, z) > 7.4 && (!map.shore || map.shore(x, z) > 1.5) && !(map.busy && map.busy(x, z));
+      if (!ok) { prev = null; continue; }
+      const y = world.ground(x, z, world.near(x, z, {})), q = { x, y, z, nx: p.nx[i], nz: p.nz[i], a: Math.atan2(p.nx[i], p.nz[i]), t: r() < 0.22 };
+      spots.push(q);
+      if (prev && Math.hypot(prev.x - x, prev.z - z) < GAP * 1.6) wires.push([prev, q]);
+      prev = q;
+    }
+  }
+  const W = [], hook = (q, h) => [q.x + q.nx * h[0], q.y + h[1], q.z + q.nz * h[0]];
+  for (const [a, b] of wires) for (const h of HOOK) {
+    const A = hook(a, h), B = hook(b, h), sag = 0.35 + Math.hypot(A[0] - B[0], A[2] - B[2]) * 0.012;
+    for (let k = 0; k < 8; k++) for (const t of [k / 8, (k + 1) / 8]) W.push(lerp(A[0], B[0], t), lerp(A[1], B[1], t) - sag * 4 * t * (1 - t), lerp(A[2], B[2], t));
+  }
+  const pm = mat({ color: '#a19f97', roughness: 0.85 }), cm = mat({ color: '#7d8287', roughness: 0.5, metalness: 0.4 }), o = new THREE.Object3D();
+  const cells = new Map(); for (const s of spots) { const k = Math.floor(s.x / 600) + ',' + Math.floor(s.z / 600); (cells.get(k) || cells.set(k, []).get(k)).push(s); }
+  for (const c of cells.values()) for (const [g, m, L] of [[geo, pm, c], [can, cm, c.filter((s) => s.t)]]) {
+    if (!L.length) continue;
+    const im = new THREE.InstancedMesh(g, m, L.length);
+    L.forEach((s, i) => { o.position.set(s.x, s.y - 0.2, s.z); o.rotation.y = s.a; o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+    im.computeBoundingSphere(); im.castShadow = true; scene.add(im);
+  }
+  if (W.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(W, 3)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#1c1e21', transparent: true, opacity: 0.85 })); l.matrixAutoUpdate = false; scene.add(l); }
+  return spots;
+}
+function mergeAll(list) {
+  const P = [], N = [], I = []; let o = 0;
+  for (const g0 of list) { const g = g0.index ? g0 : g0; const p = g.attributes.position.array, n = g.attributes.normal.array; P.push(...p); N.push(...n); for (const i of g.index.array) I.push(i + o); o += p.length / 3; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I); return g;
+}
