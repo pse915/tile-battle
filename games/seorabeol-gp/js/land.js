@@ -1,0 +1,268 @@
+// 땅: 지형 조각(LOD), 먼 산, 길, 난간
+import * as THREE from 'three';
+import { BUMP, mat } from './gfx.js';
+import { WORLD, RAIL_AT, PLACES, TOMBS, baseHeight, lakeDist, riverDist, ss, fbm, noise } from './course.js';
+
+const GROUND = /* glsl */ `
+uniform vec3 uGrassA, uGrassB, uFieldA, uFloor;
+vec3 groundCol(vec3 w, vec4 m, float up, out float h){
+  vec2 p = w.xz;
+  vec4 a = texture2D(uNoise, p * .011), b = texture2D(uNoise, p * .09), c = texture2D(uNoise, p * .53);
+  float n = a.g * .5 + b.g * .3 + c.r * .28;
+  h = c.r * .6 + c.b * .25 + b.r * .5;
+  vec3 g = mix(uGrassA, uGrassB, smoothstep(.36, .72, n)) * (.62 + .62 * c.r);
+  vec3 fl = uFloor * (.5 + c.r * .9);
+  float row = smoothstep(.25, .75, abs(fract(p.x * .4 + p.y * .12) - .5) * 2.);
+  vec3 fi = mix(uFieldA * .62, uFieldA * 1.15, row * (.5 + .5 * c.r));
+  vec3 pv = vec3(.42, .37, .3) * (.72 + .45 * c.r) * mix(1., .8, c.b);
+  vec3 col = mix(g, fl, m.y); col = mix(col, fi, m.z); col = mix(col, pv, m.x);
+  vec3 rk = mix(vec3(.2, .18, .155), vec3(.4, .37, .33), texture2D(uNoise, vec2(p.x + p.y, w.y * 1.7) * .06).r);
+  // 숲은 멀리서 보면 나무 꼭대기들이 뭉친 결로 보임
+  vec4 q = texture2D(uNoise, p * .031);
+  vec3 cp = mix(uFloor, uGrassA, .35 + .4 * a.g) * (.28 + 1.05 * q.b * (.5 + b.g)) * .9;
+  col = mix(col, cp, m.y * smoothstep(40., 200., distance(w, cameraPosition)));
+  float r = smoothstep(.66, .46, up + (b.r - .5) * .2 + (a.g - .5) * .25);
+  h = mix(h, b.b * 1.4 + c.r, r);
+  return mix(col, rk, r);
+}`;
+
+/** 바닥 종류 [포장·흙길, 숲 바닥, 논밭, 풀] */
+function mixAt(world, x, z) {
+  let pave = 0, field = 0;
+  for (const p of PLACES) if (p.r && p.id !== 'daereungwon' && p.id !== 'woljeonggyo') pave = Math.max(pave, 1 - ss(p.r * 0.5, p.r * 0.8, Math.hypot(x - p.x, z - p.z)));
+  if (Math.abs(x + 1440) < 260 && Math.abs(z - 235) < 70) pave = Math.max(pave, 0.75);
+  const h = world.heightAt(x, z), rd = world.roadDist(x, z);
+  let forest = ss(56, 82, h + (noise(x / 40, z / 40) - 0.5) * 24) * ss(12, 26, rd);
+  if (h < 58 && z > 500 && rd > 24 && x > -1150 && x < 1150) field = ss(0.42, 0.5, noise(x / 130 + 5, z / 90)) * ss(22, 34, rd);
+  const w = Math.min(lakeDist(x, z), riverDist(x, z) + 6);
+  if (w < 7) pave = Math.max(pave, 1 - ss(1, 7, w));
+  for (const t of TOMBS) if (Math.hypot(x - t[0], z - t[1]) < t[2] + 2) pave = field = forest = 0;
+  return [pave, forest, field, (1 - pave) * (1 - forest * 0.6) * (1 - field)];
+}
+
+export async function buildLand(scene, world, onStep) {
+  const { x0, z0, x1, z1, cell } = WORLD, { H, RD, W, D } = world;
+  const group = new THREE.Group();
+  scene.add(group);
+  const mw = (W + 1) >> 1, md = (D + 1) >> 1, MX = new Uint8Array(mw * md * 4);
+  for (let j = 0; j < md; j++) {
+    for (let i = 0; i < mw; i++) { const m = mixAt(world, x0 + i * 2 * cell, z0 + j * 2 * cell); for (let k = 0; k < 4; k++) MX[(j * mw + i) * 4 + k] = m[k] * 255; }
+    if (j % 60 === 0) (onStep((0.4 * j) / md), await new Promise((r) => setTimeout(r)));
+  }
+  world.mix = { MX, mw, md };
+
+  const ground = mat({}, {
+    vh: 'attribute vec4 aMix; varying vec4 vMix; varying float vUp;', v: 'vMix = aMix; vUp = normal.y;',
+    fh: 'varying vec4 vMix; varying float vUp; float gH;' + GROUND + BUMP,
+    color: 'diffuseColor.rgb = groundCol(vW, vMix, vUp, gH); diffuseColor.rgb *= mix(1., .62, uWet * .8);',
+    normal: 'normal = bump(normal, gH, smoothstep(160., 10., length(vViewPosition)));',
+  }, THREE.MeshLambertMaterial);
+  const CH = 64, cx = (W - 1) / CH, cz = (D - 1) / CH, chunks = [];
+  const index = (n) => {
+    const a = [], N = n + 1, ring = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = j * N + i; a.push(q, q + N, q + 1, q + 1, q + N, q + N + 1); }
+    // 치마: 이웃 조각과 LOD가 달라도 틈이 안 보이게
+    for (let i = 0; i < n; i++) ring.push(i);
+    for (let j = 0; j < n; j++) ring.push(j * N + n);
+    for (let i = n; i > 0; i--) ring.push(n * N + i);
+    for (let j = n; j > 0; j--) ring.push(j * N);
+    const B = N * N;
+    ring.forEach((q, k) => { const k2 = (k + 1) % ring.length; a.push(q, ring[k2], B + k, ring[k2], B + k2, B + k); });
+    return { idx: new THREE.BufferAttribute(new Uint16Array(a), 1), ring };
+  };
+  const LODS = [1, 2, 4, 8].map((st) => ({ st, n: CH / st, ...index(CH / st) }));
+  const at = (i, j) => H[Math.min(D - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))];
+  const geo = (ci, cj, L) => {
+    const N = L.n + 1, tot = N * N + L.ring.length, pos = new Float32Array(tot * 3), nor = new Int8Array(tot * 4), mx = new Uint8Array(tot * 4);
+    for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o++) {
+      const gi = ci * CH + i * L.st, gj = cj * CH + j * L.st, q = gj * W + gi;
+      let h = H[q];
+      // 성긴 조각이 길 위로 솟지 않게 주변 최솟값 사용
+      if (L.st > 1 && RD[q] < L.st * cell * 1.5 + 12) for (let b = -L.st; b <= L.st; b++) for (let a = -L.st; a <= L.st; a++) h = Math.min(h, at(gi + a, gj + b));
+      pos[o * 3] = x0 + gi * cell; pos[o * 3 + 1] = h; pos[o * 3 + 2] = z0 + gj * cell;
+      const nx = at(gi - 1, gj) - at(gi + 1, gj), nz = at(gi, gj - 1) - at(gi, gj + 1), l = Math.hypot(nx, 2 * cell, nz);
+      nor[o * 4] = (nx / l) * 127; nor[o * 4 + 1] = ((2 * cell) / l) * 127; nor[o * 4 + 2] = (nz / l) * 127;
+      const m = (Math.min(md - 1, gj >> 1) * mw + Math.min(mw - 1, gi >> 1)) * 4;
+      for (let k = 0; k < 4; k++) mx[o * 4 + k] = MX[m + k];
+    }
+    L.ring.forEach((q, k) => {
+      const o = N * N + k;
+      for (let c = 0; c < 3; c++) pos[o * 3 + c] = pos[q * 3 + c] - (c === 1 ? 5 * L.st : 0);
+      for (let c = 0; c < 4; c++) (nor[o * 4 + c] = nor[q * 4 + c]), (mx[o * 4 + c] = mx[q * 4 + c]);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
+    g.setAttribute('aMix', new THREE.BufferAttribute(mx, 4, true));
+    g.setIndex(L.idx);
+    g.computeBoundingSphere();
+    return g;
+  };
+  for (let j = 0; j < cz; j++) for (let i = 0; i < cx; i++) {
+    const g = geo(i, j, LODS[3]), m = new THREE.Mesh(g, ground);
+    m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
+    chunks.push({ i, j, m, lod: 3, g: [null, null, null, g], x: x0 + (i + 0.5) * CH * cell, z: z0 + (j + 0.5) * CH * cell });
+  }
+  onStep(0.5);
+  farHills(group, x0, z0, x1, z1);
+  onStep(0.65);
+  buildRoads(group, world);
+  onStep(0.85);
+  buildRails(group, world);
+  let last = null;
+  return {
+    group,
+    update(cam, k = 1) {
+      if (last && last.distanceToSquared(cam) < 400) return;
+      last = cam.clone();
+      let made = 0;
+      for (const c of chunks) {
+        const d = Math.max(0, Math.max(Math.abs(c.x - cam.x), Math.abs(c.z - cam.z)) - (CH * cell) / 2);
+        const L = d < 90 * k ? 0 : d < 420 * k ? 1 : d < 1000 * k ? 2 : 3;
+        if (L === c.lod) continue;
+        if (!c.g[L]) {
+          if (made++ > 3) { last = null; continue; } // 한 번에 몇 조각씩만 만들어 끊김을 막음
+          c.g[L] = geo(c.i, c.j, LODS[L]);
+        }
+        c.m.geometry = c.g[L]; c.lod = L;
+      }
+    },
+  };
+}
+
+function farHills(group, x0, z0, x1, z1) {
+  const st = 160, R = 9600, n = (R * 2) / st, N = n + 1, pos = [], nor = [], idx = [];
+  const hh = (x, z) => {
+    if (x > x0 + 80 && x < x1 - 80 && z > z0 + 80 && z < z1 - 80) return -60;
+    const d = Math.hypot(x, z), r = 1 - Math.abs(fbm(x / 1500 + 8, z / 1500, 4) * 2.1 - 1);
+    return Math.max(0, baseHeight(x, z) * (1 - ss(2500, 4200, d))) + ss(1900, 4600, d) * (90 + 700 * r * r * r) - (d < 3400 ? 14 : 0);
+  };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = -R + i * st, z = -R + j * st, a = hh(x - 60, z) - hh(x + 60, z), b = hh(x, z - 60) - hh(x, z + 60), l = Math.hypot(a, 120, b);
+    pos.push(x, hh(x, z), z); nor.push(a / l, 120 / l, b / l);
+    if (i < n && j < n) { const q = j * N + i; idx.push(q, q + N, q + 1, q + 1, q + N, q + N + 1); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  const m = new THREE.Mesh(g, mat({ roughness: 1 }, { fh: 'uniform vec3 uFloor, uGrassA;', color: 'diffuseColor.rgb = mix(uFloor, uGrassA, texture2D(uNoise, vW.xz * .004).g) * (.35 + .5 * texture2D(uNoise, vW.xz * .02).r);' }));
+  m.frustumCulled = false;
+  group.add(m);
+}
+
+function buildRoads(group, world) {
+  const ST = [-12.5, -9.5, -8, -7.1, -6.5, 0, 6.5, 7.1, 8, 9.5, 12.5], S = ST.length;
+  const m = mat({ roughness: 0.9, metalness: 0 }, {
+    vh: 'attribute vec3 aRoad; varying vec3 vRoad;', v: 'vRoad = aRoad;',
+    fh: 'varying vec3 vRoad; float gH, gPud, gRoad;' + GROUND + BUMP + /* glsl */ `
+      float line(float x, float c, float w){ float e = fwidth(x); return smoothstep(w + e, w - e * .2, abs(x - c)); }`,
+    color: /* glsl */ `
+      float lat = vRoad.x, sD = vRoad.y, al = abs(lat);
+      vec4 n1 = texture2D(uNoise, vW.xz * .9), n2 = texture2D(uNoise, vW.xz * .06), n3 = texture2D(uNoise, vW.xz * 3.7);
+      float far = smoothstep(30., 160., length(vViewPosition));
+      vec3 asp = vec3(.072, .074, .078) * (.72 + .5 * n2.g + .34 * mix(n3.r, .5, far) + .2 * (n1.a - .5) * (1. - far));
+      float track = exp(-pow((abs(al - 3.25) - .85) * 2.2, 2.)); asp *= 1. - .2 * track * (.6 + n2.r);
+      float crack = smoothstep(.02, .0, abs(texture2D(uNoise, vW.xz * .021).r - .5)) * smoothstep(.45, .7, n2.r); asp *= 1. - .35 * crack * (1. - far);
+      float wear = .55 + .45 * smoothstep(.25, .6, n1.r * .6 + n3.r * .4);
+      float dash = step(fract(sD / 16.), .5);
+      float wh = max(line(al, 3.25, .07) * dash, line(al, 6.12, .09));
+      vec3 col = mix(asp, vec3(.78, .46, .04), line(al, .16, .07) * wear);
+      col = mix(col, vec3(.72), wh * wear);
+      float cb = smoothstep(6.48, 6.52, al) * (1. - smoothstep(7.08, 7.12, al));
+      vec3 cc = mix(vec3(.36, .35, .33) * (.8 + .4 * n1.r), mix(vec3(.62, .03, .02), vec3(.75), step(.5, fract(sD / 3.2))), smoothstep(.006, .009, vRoad.z));
+      col = mix(col, cc, cb);
+      vec3 gr = groundCol(vW, vec4(0., 0., 0., 1.), 1., gH);
+      gr = mix(vec3(.2, .17, .13) * (.7 + .6 * n1.r), gr, smoothstep(7.2, 8.4, al + (n1.r - .5) * 1.4));
+      gRoad = 1. - smoothstep(7.1, 7.2, al);
+      col = mix(gr, col, gRoad);
+      gPud = smoothstep(.46, .58, n2.g * .75 + n2.r * .35 - .1 * (1. - smoothstep(4.6, 6.4, al))) * uWet * gRoad;
+      col *= mix(1., mix(.5, .3, gPud), uWet * gRoad); gH = mix(gH, n3.r * .45 + n1.r * .2, gRoad);
+      diffuseColor.rgb = col;`,
+    rough: 'roughnessFactor = mix(mix(.95, .84, gRoad), mix(.6, mix(.3, .03, gPud), gRoad), uWet);',
+    normal: 'normal = bump(normal, gH, mix(1., .25, gRoad) * (1. - gPud) * smoothstep(70., 6., length(vViewPosition)));',
+    emis: /* glsl */ `{
+      float q = (fract(vRoad.y / 40.) - .5) * 40., side = step(.5, fract(vRoad.y / 80.)) * 2. - 1.;
+      float L = exp(-(q * q) / 90. - pow(vRoad.x - side * 5., 2.) / 50.);
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .62, .3) * L * 7. * smoothstep(.2, 1., uNight); }`,
+  });
+  world.roads.forEach((r, ri) => {
+    const p = r.path, cnt = r.to - r.from, SEG = 120, lift = 0.03 * ri, tmp = {};
+    for (let a = 0; a < cnt; a += SEG) {
+      const len = Math.min(SEG, cnt - a), pos = [], rd = [], idx = [];
+      for (let k = 0; k <= len; k++) {
+        const i = (r.from + a + k) % p.n;
+        for (let q = 0; q < S; q++) {
+          const br = Math.abs(p.x[i] + 1290) < 12 && p.z[i] > 345 && p.z[i] < 426, lat = br ? Math.max(-9.5, Math.min(9.5, ST[q])) : ST[q], al = Math.abs(lat), x = p.x[i] + p.nx[i] * lat, z = p.z[i] + p.nz[i] * lat;
+          let y = p.y[i] + lift;
+          if (br) y -= al > 9 ? 0.6 : al > 7.2 ? 0.02 : -0.04;
+          else if (al > 7.2) y = world.ground(x, z, world.near(x, z, tmp)) + (al > 12 ? -0.25 : 0.04);
+          else y += al > 6.4 ? 0.05 : 0.05 * (1 - (lat / 6.5) ** 2);
+          if (!br && al > 7.2 && al < 9) y = Math.min(y, p.y[i]);
+          pos.push(x, y, z); rd.push(lat, (r.from + a + k) * p.ds, Math.abs(p.k[i]));
+          if (k < len && q < S - 1) { const o = k * S + q; idx.push(o, o + S, o + 1, o + 1, o + S, o + S + 1); }
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('aRoad', new THREE.Float32BufferAttribute(rd, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      if (g.attributes.normal.getY(5) < 0) {
+        for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]];
+        g.setIndex(idx); g.computeVertexNormals();
+      }
+      const mesh = new THREE.Mesh(g, m);
+      mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh);
+    }
+  });
+}
+
+function buildRails(group, world) {
+  // 난간 단면을 길 따라 늘임
+  const steel = mat({ color: '#b9bec4', roughness: 0.38, metalness: 0.85, side: THREE.DoubleSide });
+  const stone = mat({ color: '#a39b8d', roughness: 0.9, side: THREE.DoubleSide }, { fh: BUMP + 'float sH;', color: 'sH = texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .5).r; diffuseColor.rgb *= .6 + .6 * sH;', normal: 'normal = bump(normal, sH, .5);' });
+  const SEC = { 1: [[0, 0.36], [0.07, 0.43], [0, 0.52], [0, 0.6], [0.07, 0.69], [0, 0.78]], 2: [[0, 0], [0, 0.62], [-0.06, 0.62], [-0.06, 0.8], [0.36, 0.8], [0.36, 0.62], [0.3, 0.62], [0.3, 0]] };
+  const posts = [];
+  for (const r of world.roads) {
+    const p = r.path;
+    for (const side of [0, 1]) for (const type of [1, 2]) {
+      const sg = side ? 1 : -1, R = r.rail[side], sec = SEC[type], S = sec.length;
+      let pos = [], idx = [], prev = false;
+      const flush = () => {
+        if (idx.length) {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          g.setIndex(idx);
+          const g2 = g.toNonIndexed();
+          g2.computeVertexNormals();
+          const m = new THREE.Mesh(g2, type === 1 ? steel : stone);
+          m.castShadow = type === 2; m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
+        }
+        pos = []; idx = []; prev = false;
+      };
+      for (let s = r.from; s < r.to; s++) {
+        const i = s % p.n;
+        if (R[i] !== type) { prev = false; if (pos.length > 3000) flush(); continue; }
+        const b = pos.length / 3;
+        for (const [o, y] of sec) { const lat = sg * (RAIL_AT + o); pos.push(p.x[i] + p.nx[i] * lat, p.y[i] + y, p.z[i] + p.nz[i] * lat); }
+        if (prev) for (let q = 0; q < S - 1; q++) { const a = b - S + q; idx.push(a, b + q, a + 1, a + 1, b + q, b + q + 1); }
+        prev = true;
+        if (s % (type === 1 ? 2 : 3) === 0) { const lat = sg * (RAIL_AT + (type === 1 ? 0.08 : 0.15)); posts.push([p.x[i] + p.nx[i] * lat, p.y[i], p.z[i] + p.nz[i] * lat, Math.atan2(p.tx[i], p.tz[i]), type]); }
+        if (pos.length > 9000) { flush(); s--; } // 다음 조각과 이어지게 같은 표본부터
+      }
+      flush();
+    }
+  }
+  for (const t of [1, 2]) {
+    const g = t === 1 ? new THREE.BoxGeometry(0.1, 1, 0.12).translate(0, 0.3, 0) : new THREE.BoxGeometry(0.46, 1.2, 0.46).translate(0, 0.4, 0);
+    const cells = new Map();
+    for (const q of posts) if (q[4] === t) { const k = Math.floor(q[0] / 400) + ',' + Math.floor(q[2] / 400); (cells.get(k) || cells.set(k, []).get(k)).push(q); }
+    const o = new THREE.Object3D();
+    for (const C of cells.values()) {
+      const im = new THREE.InstancedMesh(g, t === 1 ? steel : stone, C.length);
+      C.forEach((q, i) => { o.position.set(q[0], q[1], q[2]); o.rotation.y = q[3]; o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+      im.computeBoundingSphere(); im.receiveShadow = true; group.add(im);
+    }
+  }
+}

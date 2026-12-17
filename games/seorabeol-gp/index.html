@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#16211d" />
+  <meta name="description" content="첨성대에서 보문호, 토함산, 불국사, 월정교까지. 경주를 달리는 3D 레이싱 게임" />
+  <title>서라벌 그랑프리</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;600&family=Jua&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/" } }
+  </script>
+</head>
+<body data-view="loading">
+  <noscript>이 게임은 자바스크립트가 필요해요.</noscript>
+  <canvas id="gl" aria-label="경주를 달리는 3D 화면"></canvas>
+
+  <section id="loading" class="view">
+    <h1>서라벌 그랑프리</h1>
+    <div class="bar"><i id="load-bar"></i></div>
+    <p id="load-text" role="status">경주 지형을 다지는 중…</p>
+  </section>
+
+  <section id="menu" class="view" aria-label="경주 준비">
+    <div class="panel">
+      <header><h1>서라벌 그랑프리</h1><a href="../../">다른 게임 고르기</a></header>
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="course" aria-selected="true">코스</button>
+        <button role="tab" data-tab="car" aria-selected="false">자동차</button>
+        <button role="tab" data-tab="sky" aria-selected="false">계절·시간</button>
+        <button role="tab" data-tab="set" aria-selected="false">설정</button>
+      </nav>
+      <div class="page" data-page="course">
+        <div id="modes" class="seg" role="radiogroup" aria-label="방식"></div>
+        <div id="courses" class="list" role="radiogroup" aria-label="코스"></div>
+        <div id="levels" class="seg" role="radiogroup" aria-label="상대 실력"></div>
+      </div>
+      <div class="page" data-page="car" hidden>
+        <div class="pick"><button id="car-prev" aria-label="이전 차">‹</button><div><b id="car-name"></b><span id="car-desc"></span></div><button id="car-next" aria-label="다음 차">›</button></div>
+        <dl id="stats"></dl>
+        <div id="paints" class="paints" role="radiogroup" aria-label="차 색"></div>
+        <div id="stripes" class="seg" role="radiogroup" aria-label="줄무늬"></div>
+      </div>
+      <div class="page" data-page="sky" hidden>
+        <div id="seasons" class="seg" role="radiogroup" aria-label="계절"></div>
+        <div id="times" class="seg" role="radiogroup" aria-label="시간"></div>
+        <div id="wets" class="seg" role="radiogroup" aria-label="길 상태"></div>
+      </div>
+      <div class="page" data-page="set" hidden>
+        <div id="quals" class="seg" role="radiogroup" aria-label="화질"></div>
+        <label class="row">배경음 <input id="bgm" type="range" min="0" max="100" /></label>
+        <label class="row">효과음 <input id="sfx" type="range" min="0" max="100" /></label>
+        <label class="row">추천 주행선 <input id="opt-line" type="checkbox" /></label>
+        <label class="row">운전 도움(미끄럼 줄이기) <input id="opt-assist" type="checkbox" /></label>
+        <label class="row">자동 가속(터치 화면) <input id="opt-auto" type="checkbox" /></label>
+        <label class="row">화면 흔들림·흐림 <input id="opt-shake" type="checkbox" /></label>
+        <p class="keys">자판: 방향키 또는 WASD로 운전, 스페이스 드리프트, R 되감기, C 시점, Esc 멈춤. 게임패드도 쓸 수 있어요.</p>
+        <p class="keys">지도는 실제 방향을 따르되 거리를 줄였어요. 진짜 월정교는 걸어서만 건널 수 있어요. 보문호 윤곽과 유적 위치: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자</p>
+      </div>
+      <button id="go" class="go">출발하기</button>
+    </div>
+  </section>
+
+  <section id="hud" aria-label="달리는 화면">
+    <div class="tl"><div id="pos"></div><div id="lap"></div></div>
+    <div class="tr"><div id="time"></div><div id="best"></div></div>
+    <div id="note" role="status"></div>
+    <div id="big" aria-live="assertive"></div>
+    <div id="place"><b></b><i></i><p></p></div>
+    <div id="skill"></div>
+    <canvas id="map" width="300" height="300" aria-hidden="true"></canvas>
+    <canvas id="meter" width="440" height="300" aria-hidden="true"></canvas>
+    <button id="btn-pause" class="ib" aria-label="멈춤">Ⅱ</button>
+    <button id="btn-cam" class="ib" aria-label="시점 바꾸기">시점</button>
+    <div class="touch">
+      <div id="steer" aria-label="방향"><i></i></div>
+      <button data-hold="rewind" class="tb rw">되감기</button>
+      <button data-hold="hand" class="tb hb">드리프트</button>
+      <button data-hold="brake" class="tb bk">브레이크</button>
+    </div>
+  </section>
+
+  <section id="pause" class="view modal" aria-label="멈춤">
+    <div class="card"><h2>잠깐 멈춤</h2><button id="resume" class="go">이어 달리기</button><button id="restart" class="sub">처음부터 다시</button><button id="quit" class="sub">준비 화면으로</button></div>
+  </section>
+  <section id="result" class="view modal" aria-label="결과">
+    <div class="card"><h2 id="r-title"></h2><p id="r-sub"></p><ol id="r-list"></ol><button id="again" class="go">다시 달리기</button><button id="back" class="sub">준비 화면으로</button></div>
+  </section>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
