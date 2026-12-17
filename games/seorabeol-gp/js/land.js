@@ -187,7 +187,7 @@ function buildRoads(group, world) {
       totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .62, .3) * L * 7. * smoothstep(.2, 1., uNight); }`,
   });
   world.roads.forEach((r, ri) => {
-    const p = r.path, cnt = r.to - r.from, SEG = 120, lift = 0.03 * ri, tmp = {};
+    const p = r.path, cnt = r.to - r.from, SEG = 120, lift = r.lift, tmp = {};
     for (let a = 0; a < cnt; a += SEG) {
       const len = Math.min(SEG, cnt - a), pos = [], rd = [], idx = [];
       for (let k = 0; k <= len; k++) {

@@ -3,6 +3,7 @@
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; background: var(--ink); color: var(--powder); font: 400 15px/1.5 'IBM Plex Sans KR', sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
 #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+[hidden] { display: none !important; }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .view { position: fixed; inset: 0; display: none; }
@@ -47,6 +48,19 @@ dd { height: 10px; background: repeating-linear-gradient(90deg, transparent 0 ca
 .card { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 24px); overflow: auto; touch-action: pan-y; background: var(--ink); border-top: 6px solid var(--ochre); padding: 22px; display: grid; gap: 10px; }
 .card h2 { font-size: 2rem; color: var(--gold); }
 #r-list { list-style: none; padding: 0; display: grid; gap: 2px; } #r-list li { display: grid; grid-template-columns: 2em 1fr auto; padding: 5px 10px; background: var(--ink2); font-variant-numeric: tabular-nums; } #r-list .me { background: var(--jade); color: #08150f; font-weight: 600; } #r-list:empty { display: none; }
+
+/* 친구와 달리기 */
+#net { display: grid; gap: 8px; } #net-join { display: grid; gap: 4px; }
+input[type='text'] { user-select: text; -webkit-user-select: text; font: 600 1.05rem 'IBM Plex Sans KR', sans-serif; color: var(--powder); background: var(--ink2); border: 2px solid #33473f; border-radius: 8px; padding: 8px 12px; min-height: 44px; min-width: 0; width: 62%; } input::placeholder { color: var(--dim); font-weight: 400; }
+#net .sub { width: auto; padding: 10px 12px; white-space: nowrap; } #btn-join { flex: 1; background: var(--jade); color: #08150f; }
+.code { display: flex; align-items: center; gap: 8px; } .code span { color: var(--dim); font-size: 0.88rem; } .code b { flex: 1; font: 400 2.3rem/1 var(--disp); color: var(--gold); letter-spacing: 0.06em; user-select: text; -webkit-user-select: text; }
+#net-list { list-style: none; padding: 0; display: grid; gap: 2px; } #net-list li { display: grid; grid-template-columns: 18px auto 1fr; gap: 10px; align-items: center; padding: 6px 10px; background: var(--ink2); } #net-list i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgb(245 239 224 / 0.35); } #net-list span { color: var(--dim); font-size: 0.86rem; text-align: right; }
+.locked :is(#courses, #levels, #fills, #seasons, #times, #wets) button:not([aria-checked='true']) { opacity: 0.45; }
+.go:disabled { background: #33473f; color: var(--dim); cursor: default; }
+* { scrollbar-width: thin; scrollbar-color: #4a6157 transparent; }
+#toast { width: max-content; position: fixed; left: 50%; top: calc(20px + var(--st)); transform: translate(-50%, -80px); background: var(--powder); color: var(--ink); font-weight: 600; padding: 10px 18px; border-radius: 8px; max-width: 90vw; z-index: 9; opacity: 0; transition: 0.25s; pointer-events: none; } #toast.on { transform: translate(-50%, 0); opacity: 1; }
+#names { position: fixed; inset: 0; overflow: hidden; pointer-events: none; display: none; } :is([data-view='race'], [data-view='pause']) #names { display: block; }
+#names div { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; padding: 1px 10px; background: rgb(20 32 28 / 0.78); border-bottom: 3px solid var(--gold); font: 400 1.1rem var(--disp); white-space: nowrap; }
 
 /* 달리는 화면 */
 #hud { position: fixed; inset: 0; pointer-events: none; display: none; font-family: var(--disp); text-shadow: 0 2px 6px rgb(0 0 0 / 0.65); }

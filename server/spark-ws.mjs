@@ -3,7 +3,7 @@
 // 방장이 시작하면 클라이언트가 ws://서버/spark 로 붙어서 실시간 경기를 함
 //  보내는 것: {t:'hello', code, pid, ch} | {t:'watch', code} | {t:'i', q, mx, my, a:[[kind,ax,ay]]}
 //  받는 것:   {t:'pick', ...} | {t:'start', ...} | {t:'s', snap, ev, ack} | {t:'end', ...}
-import { createHash } from 'node:crypto';
+import { attachWs } from './ws.mjs';
 import * as R from '../games/spark-arena/js/rules.js';
 import { CHARACTERS } from '../games/spark-arena/js/data/characters.js';
 import { MAPS } from '../games/spark-arena/js/data/maps.js';
@@ -13,76 +13,6 @@ const SUB = 3; // 한 틱에 1/60초씩 3번
 const PICK_MS = 15000; // 캐릭터 고르기 최대 시간 (안 고르면 봇이 대신)
 const IDLE_MS = 60000; // 아무도 없으면 경기 정리
 const CH_IDS = CHARACTERS.map((c) => c.id);
-
-// ---------- 아주 작은 WebSocket (RFC 6455, 텍스트만) ----------
-function wsWrap(sock) {
-  const ws = { open: true, onmessage: null, onclose: null };
-  let buf = Buffer.alloc(0);
-  ws.send = (obj) => {
-    if (!ws.open) return;
-    const data = Buffer.from(typeof obj === 'string' ? obj : JSON.stringify(obj));
-    const n = data.length;
-    const head = n < 126 ? Buffer.from([0x81, n]) : n < 65536 ? Buffer.from([0x81, 126, n >> 8, n & 255]) : Buffer.concat([Buffer.from([0x81, 127, 0, 0, 0, 0]), Buffer.from([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255])]);
-    sock.write(Buffer.concat([head, data]));
-  };
-  ws.close = () => {
-    if (!ws.open) return;
-    ws.open = false;
-    try {
-      sock.end(Buffer.from([0x88, 0]));
-    } catch {}
-    ws.onclose?.();
-  };
-  sock.on('data', (chunk) => {
-    buf = Buffer.concat([buf, chunk]);
-    if (buf.length > 1 << 20) return ws.close();
-    for (;;) {
-      if (buf.length < 2) return;
-      const op = buf[0] & 15;
-      let len = buf[1] & 127;
-      let off = 2;
-      if (len === 126) {
-        if (buf.length < 4) return;
-        len = buf.readUInt16BE(2);
-        off = 4;
-      } else if (len === 127) {
-        if (buf.length < 10) return;
-        len = Number(buf.readBigUInt64BE(2));
-        off = 10;
-      }
-      const masked = buf[1] & 128;
-      const mask = masked ? buf.subarray(off, off + 4) : null;
-      if (masked) off += 4;
-      if (buf.length < off + len) return;
-      const data = Buffer.from(buf.subarray(off, off + len));
-      buf = buf.subarray(off + len);
-      if (mask) for (let i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
-      if (op === 8) return ws.close();
-      if (op === 9) sock.write(Buffer.concat([Buffer.from([0x8a, data.length]), data]));
-      else if (op === 1) {
-        let msg;
-        try {
-          msg = JSON.parse(data.toString('utf8'));
-        } catch {
-          continue;
-        }
-        try {
-          ws.onmessage?.(msg);
-        } catch (err) {
-          console.error('spark 메시지 오류:', err.message);
-        }
-      }
-    }
-  });
-  sock.on('close', () => {
-    if (ws.open) {
-      ws.open = false;
-      ws.onclose?.();
-    }
-  });
-  sock.on('error', () => sock.destroy());
-  return ws;
-}
 
 // ---------- 경기 ----------
 export const arenas = new Map(); // 테스트에서 들여다봄
@@ -284,14 +214,7 @@ class Arena {
 
 /** http 서버에 /spark WebSocket을 붙임. getCtx(): Code.gs가 돌아가는 vm 컨텍스트 */
 export function attachSpark(server, getCtx) {
-  server.on('upgrade', (req, sock) => {
-    const url = new URL(req.url, 'http://x');
-    const key = req.headers['sec-websocket-key'];
-    if (!url.pathname.endsWith('/spark') || !key) return sock.destroy();
-    const accept = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
-    sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-    sock.setNoDelay(true);
-    const ws = wsWrap(sock);
+  attachWs(server, '/spark', (ws) => {
     const kill = setTimeout(() => ws.close(), 10000);
     ws.onmessage = (msg) => {
       clearTimeout(kill);

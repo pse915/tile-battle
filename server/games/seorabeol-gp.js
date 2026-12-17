@@ -1,0 +1,49 @@
+// ===== 게임 모듈: 서라벌 그랑프리 (1~8인 실시간 레이싱) =====
+// 대기방·코스 고르기·차 고르기·기록만 여기서 맡고, 달리는 동안은 server/race-ws.mjs(WebSocket)가 맡음
+// 실시간이라 집 서버(홀수 방)에서만 열림
+
+const GP_OPTS = {
+  course: ['grand', 'old', 'lake'],
+  season: ['spring', 'summer', 'autumn'],
+  time: ['day', 'sunset', 'night'],
+  wet: [0, 1],
+  level: [0, 1, 2],
+  fill: [0, 1], // 빈자리를 AI 차로 채움
+};
+const GP_CARS = ['model3', 'modely', 'model3p'];
+
+registerGame('seorabeol-gp', {
+  title: '서라벌 그랑프리',
+  minPlayers: 1,
+  maxPlayers: 8,
+  reset(room) {
+    if (!room.gp) room.gp = { course: 'grand', season: 'spring', time: 'sunset', wet: 0, level: 1, fill: 1 };
+    room.gp.seed = 0;
+    room.gp.results = null;
+  },
+  config(room, req) {
+    for (const k of Object.keys(GP_OPTS)) if (req[k] !== undefined && GP_OPTS[k].indexOf(req[k]) >= 0) room.gp[k] = req[k];
+  },
+  start(room) {
+    room.gp.seed = 1 + Math.floor(Math.random() * 1e9);
+    room.status = 'playing';
+    pushEvent(room, { type: 'start' });
+  },
+  act(room, seat, req) {
+    if (req.action !== 'car') fail('경주는 실시간 연결로 해요.');
+    const p = room.players[seat];
+    if (GP_CARS.indexOf(req.car) >= 0) p.car = req.car;
+    if (/^#[0-9a-f]{6}$/.test(req.color || '')) p.color = req.color;
+    if ([0, 1, 2].indexOf(req.stripe) >= 0) p.stripe = req.stripe;
+  },
+  actor() {
+    return -1;
+  },
+  botMove() {},
+  playerView(room, p) {
+    return { car: p.car || GP_CARS[0], color: p.color || '#b3121c', stripe: p.stripe || 0, left: !!p.left };
+  },
+  view(room) {
+    return { gp: room.gp };
+  },
+});
