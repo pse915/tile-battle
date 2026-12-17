@@ -1,4 +1,4 @@
-// 서라벌 그랑프리 온라인: 대기방(Code.gs) → WebSocket 경주 → 끝나면 방이 'finished'
+// 그랑프리 온라인: 대기방(Code.gs) → WebSocket 경주 → 끝나면 방이 'finished'
 import http from 'node:http';
 import assert from 'node:assert/strict';
 import { createServer } from '../tools/server-harness.mjs';
