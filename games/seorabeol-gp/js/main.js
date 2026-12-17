@@ -9,6 +9,7 @@ import { buildFoliage } from './foliage.js';
 import { buildLandmarks } from './landmarks.js';
 import { buildCoastal } from './coastal.js';
 import { makeCar, loadCars, CARS, PAINTS } from './car.js';
+import { loadPhotos, photoSky } from './photo.js';
 import { newBody, place, stepCar } from './physics.js';
 import { Tracker, aiDrive, steerHelp, bump } from './driver.js';
 import { buildFx, buildLine } from './fx.js';
@@ -60,6 +61,7 @@ function resize() {
 function setSky() {
   const t = TIMES[S.time], s = SEASONS[S.season], set = (u, c) => G[u].value.set(c);
   G.uSun.value.set(...t.sun).normalize(); set('uSunCol', t.sunCol); set('uZen', t.zen); set('uHor', t.hor); set('uGlow', t.glow); G.uGlow.value.multiplyScalar(t.glowK);
+  photoSky(S.time, S.wet);
   G.uFogDen.value = t.fog; G.uCloud.value = t.cloud + S.wet * 0.2; G.uNight.value = t.night; G.uWet.value = S.wet;
   set('uGrassA', s.grassA); set('uGrassB', s.grassB); set('uFieldA', s.field); set('uFloor', s.floor);
   sun.color.set(t.sunCol); sun.intensity = t.sunI; env = t.env; post.u.exp.value = t.exp;
@@ -72,10 +74,10 @@ const courseOf = (id) => COURSES.find((c) => c.id === id) || COURSES[0];
 const step = (a, b, text) => (p) => { $('#load-bar').style.width = `${(a + (b - a) * p) * 100}%`; if (text) $('#load-text').textContent = text; }, tick = () => new Promise((r) => setTimeout(r));
 async function load() {
   S.course = courseOf(S.course).id; makeNoise(); await document.fonts?.load('40px "Jua"', '그랑프리').catch(() => {});
-  const carsReady = loadCars();
+  const carsReady = loadCars(), photos = loadPhotos(renderer, matchMedia('(pointer: coarse)').matches);
   sky = buildSky(scene, renderer); fx = buildFx(scene);
   await openMap(courseOf(S.course));
-  step(0.94, 0.94, '자동차를 충전하는 중…')(0); await carsReady; await tick(); setupRace(true);
+  step(0.94, 0.94, '자동차를 충전하는 중…')(0); await carsReady; await photos; setSky(); await tick(); setupRace(true);
   await renderer.compileAsync(scene, camera); step(1, 1)(0);
   view('menu'); last = performance.now(); renderer.setAnimationLoop(frame);
 }
@@ -98,7 +100,7 @@ async function openMap(c) {
 function closeMap() {
   if (!root) return;
   clearCars(); guide?.dispose(); guide = null; scene.remove(root); trees.dispose(); water.dispose(); land.dispose();
-  const bin = new Set(), take = (m) => { if (!m) return; bin.add(m); for (const v of [...Object.values(m), ...Object.values(m.userData?.u || {}).map((u) => u?.value)]) if (v?.isTexture && v !== G.uNoise.value) bin.add(v); };
+  const bin = new Set(), take = (m) => { if (!m) return; bin.add(m); for (const v of [...Object.values(m), ...Object.values(m.userData?.u || {}).map((u) => u?.value)]) if (v?.isTexture && v !== G.uNoise.value && v !== G.uPh.value && v !== G.uSkyT.value) bin.add(v); };
   root.traverse((o) => { if (o.geometry) bin.add(o.geometry); [o.material].flat().forEach(take); take(o.customDepthMaterial); if (o.isInstancedMesh) bin.add(o); });
   for (const o of bin) o.dispose(); root = world = null;
 }
@@ -121,7 +123,8 @@ function hits(x, z, r, out) {
 }
 
 // ---------------------------------------------------------------- 경주
-let cars = [], me, course, path, line, guide, ghost = null, race = null, camMode = 0;
+let cars = [], me, course, path, line, guide, ghost = null, race = null, camMode = clamp(S.cam | 0, 0, 2);
+function setCam(k) { S.cam = camMode = k % 3; document.body.dataset.cam = camMode; cam.init = true; store.save('opt', S); }
 const spec = (id) => CARS.find((c) => c.id === id) || CARS[0];
 function addCar(C, color, stripe, rich, slot, lat) {
   const m = makeCar(C, color, { stripe, rich }), b = newBody(C); scene.add(m.root); place(b, path, path.at(path.s0 + slot), lat, world);
@@ -255,7 +258,8 @@ function feel(b) { if (b.hit > 1.2) impact(b.hit); if (b.land > 2) { impact(b.la
 function splash() { audio.noiseHit({ dur: 0.7, gain: 0.5, filter: 'lowpass', freq: 1400, sweepTo: 200 }); place(me.b, path, me.tr.i - 6, 0, world); me.tr.update(me.b); cam.init = true; note('물에 빠져서 길로 옮겼어요', 2); }
 
 // ---------------------------------------------------------------- 카메라
-const cam = { init: true, p: new THREE.Vector3(), h: 0, look: new THREE.Vector3(), orbit: 0.6, fov: 62 }, tmp = new THREE.Vector3(), CAMS = [[5.7, 1.75, 1.0], [8.4, 2.7, 1.2], [-0.35, 0.98, 1]];
+function nextCam() { setCam(camMode + 1); note(['리얼리티 뷰', '바로 뒤에서 보기', '앞에서 보기'][camMode], 1.5); }
+const cam = { init: true, p: new THREE.Vector3(), h: 0, look: new THREE.Vector3(), orbit: 0.6, fov: 62 }, tmp = new THREE.Vector3(), CAMS = [[9.4, 4.7, 0.9], [5.7, 1.75, 1.0], [-0.35, 0.98, 1]]; // 리얼리티 뷰(위에서 내려다봄), 바로 뒤, 앞유리
 function updateCamera(dt) {
   const v = me.v, b = me.b, portrait = camera.aspect < 1;
   if (race.state === 'preview') {
@@ -271,16 +275,17 @@ function updateCamera(dt) {
   let dir = v.h; if (sp > 5 && camMode < 2) dir = v.h - clamp(Math.atan2(b.vy, sp), -0.5, 0.5) * 0.55;
   if (cam.init) { cam.h = dir; cam.y = v.y; }
   let dh = dir - cam.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); cam.h += dh * Math.min(1, dt * (camMode === 2 ? 60 : 5.2)); cam.y = cam.init ? v.y : lerp(cam.y, v.y, Math.min(1, dt * 14)); cam.init = false;
+  const tall = Math.max(0, b.C.H - 1.44), long = Math.max(0, b.C.L - 4.7); // 크고 긴 차는 더 높이, 더 멀리서 봐야 앞길이 보임
   if (camMode === 2) { const f = b.C.L / 2 + 0.12; camera.position.set(v.x + sn * f, v.y + 0.78 + Math.sin(b.gp) * f, v.z + cs * f); camera.lookAt(v.x + sn * 20, v.y + 0.75 + Math.sin(b.gp) * 20, v.z + cs * 20); }
   else {
-    const pull = d0 * (portrait ? 1.18 : 1) + clamp(b.ax * 0.035, -0.5, 0.45) + sp * 0.006, hx = Math.sin(cam.h), hz = Math.cos(cam.h);
-    camera.position.set(v.x - hx * pull, cam.y + h0 - Math.sin(b.gp) * pull * 0.75, v.z - hz * pull);
+    const pull = (d0 + long * 1.2) * (portrait ? 1.18 : 1) + clamp(b.ax * 0.035, -0.5, 0.45) + sp * 0.006, hx = Math.sin(cam.h), hz = Math.cos(cam.h);
+    camera.position.set(v.x - hx * pull, cam.y + h0 - (camMode ? 0 : 1.5 * dim) + tall * (camMode ? 3.1 : 1.6) - Math.sin(b.gp) * pull * 0.75, v.z - hz * pull);
     const gy = world.ground(camera.position.x, camera.position.z) + 0.55; if (camera.position.y < gy) camera.position.y = gy;
-    tmp.set(v.x + hx * 5, cam.y + l0 + Math.sin(b.gp) * 5, v.z + hz * 5); camera.lookAt(tmp);
+    tmp.set(v.x + hx * 5, cam.y + l0 + tall * (camMode ? 1.5 : 0.6) + Math.sin(b.gp) * 5, v.z + hz * 5); camera.lookAt(tmp);
   }
   trauma = Math.max(0, trauma - dt * 1.5);
-  if (S.shake) { const s = trauma * trauma * 0.35 + (sp / 90) ** 3 * 0.012 + (b.road || b.air ? 0 : sp * 0.0009), t = now * 31; camera.position.x += Math.sin(t * 1.7) * s; camera.position.y += Math.sin(t * 2.3) * s; camera.rotateZ(Math.sin(t * 1.1) * s * 0.08 - b.roll * 0.12); }
-  cam.fov = lerp(cam.fov, (portrait ? 76 : 60) + sp * 0.24, Math.min(1, dt * 4)); camera.fov = cam.fov;
+  if (S.shake) { const s = (camMode ? 1 : 0.45) * trauma * trauma * 0.35 + (sp / 90) ** 3 * 0.012 + (b.road || b.air ? 0 : sp * 0.0009), t = now * 31; camera.position.x += Math.sin(t * 1.7) * s; camera.position.y += Math.sin(t * 2.3) * s; camera.rotateZ(Math.sin(t * 1.1) * s * 0.08 - b.roll * 0.12); }
+  cam.fov = lerp(cam.fov, (camMode ? (portrait ? 76 : 60) + sp * 0.24 : (portrait ? 72 : 54) + sp * 0.14), Math.min(1, dt * 4)); camera.fov = cam.fov;
 }
 
 // ---------------------------------------------------------------- 매 프레임
@@ -288,6 +293,7 @@ let last = 0, now = 0, lastHud = '', noteT = 0, slow = { n: 0, t: 0, good: 0 };
 const proj = new THREE.Vector3(), look = new THREE.Vector3();
 function frame(ms) {
   const raw = (ms - last) / 1000; last = ms; const dt = clamp(raw, 0.001, 0.1), v = document.body.dataset.view, live = v === 'race' || (v === 'result' && race.state === 'done') || (v === 'pause' && !!race.net);
+  adapt(raw); // 크기를 바꾸면 화면이 지워지므로 그리기 전에 함
   if (v !== 'pause' || live) now += dt;
   G.uTime.value = now; post.u.time.value = now % 10;
   const al = live ? simulate(dt) : 1;
@@ -309,16 +315,15 @@ function frame(ms) {
   sun.target.position.copy(f); sun.position.copy(f).addScaledVector(sd, 200);
   const hs = Math.sin(me.v.h), hc = Math.cos(me.v.h); head.position.set(me.v.x + hs * 2.4, me.v.y + 1.1, me.v.z + hc * 2.4); head.target.position.set(me.v.x + hs * 30, me.v.y - 1.4 + Math.sin(me.b.gp) * 30, me.v.z + hc * 30);
   land.update(camera.position, Q[quality].k); camera.getWorldDirection(look); trees.update(camera.position, look.x, look.z); marks.update(now); fx.update(live ? dt : 0);
-  guide.m.visible = live && S.line && race.state !== 'done'; guide.set(me.tr.i * path.ds, me.b.vx);
+  guide.m.visible = live && S.line && race.state !== 'done'; guide.set(me.tr.i * path.ds, me.b.vx, camMode === 0);
   const far = 3400 * Q[quality].k; for (const m of trees.far) m.visible = m.boundingSphere.center.distanceTo(camera.position) < far + m.boundingSphere.radius;
   proj.copy(camera.position).addScaledVector(sd, 1000).project(camera); const sv = proj.z < 1 ? clamp(1.35 - Math.max(Math.abs(proj.x), Math.abs(proj.y)), 0, 1) : 0;
   post.u.sun.value.set(proj.x / 2 + 0.5, proj.y / 2 + 0.5, quality > 0 && G.uNight.value < 0.5 && dim < 0.2 ? sv : 0);
-  post.u.blur.value = S.shake && live ? clamp((Math.abs(me.b.vx) - 18) / 70, 0, 1) * 0.115 : 0; post.u.vp.value.set(0.5, 0.52);
+  post.u.blur.value = S.shake && live ? clamp((Math.abs(me.b.vx) - 18) / 70, 0, 1) * (camMode ? 0.115 : 0.03) : 0; post.u.vp.value.set(0.5, 0.52);
   if (Q[quality].refl && sun.shadow.map) water.reflect(renderer, scene, camera, [fx.pts, trees.grass.m].filter(Boolean)); else water.off();
   post.render(scene, camera, G.uNight.value > 0.5 ? 0.7 : 1.5);
   if (race.net) tags(live);
   if (live) { hud(dt); audio.drive(me.b, me.inp.throttle); }
-  adapt(raw);
 }
 /** 자동 화질: 느리면 해상도부터 낮추고, 그래도 느리면 한 단계 내림 */
 function adapt(raw) {
@@ -368,7 +373,7 @@ function hud(dt) {
   // 순위
   r.order.sort((x, y) => (x.done && y.done ? x.done - y.done : x.done ? -1 : y.done ? 1 : y.tr.total - x.tr.total)); const rank = r.order.indexOf(me) + 1, lap = Math.min(me.lap + 1, r.laps);
   const h = cars.length > 1 ? `${rank}<small>/${cars.length}</small>` : S.mode === 'free' ? `<small>명소 ${world.places.filter((p) => found.has(p.id)).length}/${world.places.length}</small>` : '';
-  const l = S.mode === 'free' ? '자유롭게 달려 보세요' : r.laps > 1 ? `${lap}/${r.laps}바퀴` : `${clamp(Math.floor((me.tr.total / path.lapN) * 100), 0, 100)}% 달림`;
+  const l = S.mode === 'free' ? '자유 주행' : r.laps > 1 ? `${lap}/${r.laps}바퀴` : `${clamp(Math.floor((me.tr.total / path.lapN) * 100), 0, 100)}% 달림`;
   if (h + l !== lastHud) { lastHud = h + l; $('#pos').innerHTML = h; $('#lap').textContent = l; }
   $('#time').textContent = S.mode === 'free' ? '' : fmt(r.t); const be = records[recKey()]; $('#best').textContent = S.mode === 'time' && be ? `최고 ${fmt(be.t)}` : '';
   // 명소 알림
@@ -379,6 +384,13 @@ function hud(dt) {
   for (const c of [...cars].reverse()) { if (c === me) continue; mc.fillStyle = '#c4472f'; mc.beginPath(); mc.arc(c.b.x * sc + ox, c.b.z * sc + oz, 6.5, 0, 7); mc.fill(); }
   mc.save(); mc.translate(b.x * sc + ox, b.z * sc + oz); mc.rotate(Math.PI - b.h); mc.fillStyle = '#f2b632'; mc.strokeStyle = '#14201c'; mc.lineWidth = 3; mc.beginPath(); mc.moveTo(0, -14); mc.lineTo(10, 11); mc.lineTo(0, 5); mc.lineTo(-10, 11); mc.closePath(); mc.fill(); mc.stroke(); mc.restore();
   // 계기판
+  if (camMode === 0) { // 리얼리티 뷰: 차 화면처럼 숫자와 기어만
+    const c = tc, g = b.vx < -0.6 ? 'R' : 'D'; c.clearRect(0, 0, 440, 300); c.textAlign = 'center'; c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 14;
+    c.font = '600 38px "IBM Plex Sans KR"'; [...'PRND'].forEach((k, i) => { c.fillStyle = k === g ? '#fff' : 'rgba(255,255,255,.45)'; c.fillText(k, 148 + i * 48, 40); });
+    c.fillStyle = '#fff'; c.font = '600 168px "IBM Plex Sans KR"'; c.fillText(kmh, 220, 192); c.font = '400 36px "IBM Plex Sans KR"'; c.fillText('km/h', 220, 238);
+    c.shadowBlur = 0; c.fillStyle = 'rgba(255,255,255,.28)'; c.fillRect(120, 262, 200, 7); const p = me.inp.brake > 0.05 ? -me.inp.brake : me.inp.throttle || 0; c.fillStyle = p < 0 ? '#38c172' : '#fff'; c.fillRect(p < 0 ? 220 + p * 100 : 220, 262, Math.abs(p) * 100, 7);
+    return;
+  }
   const c = tc, cx = 250, cy = 170, R = 138, A = Math.PI * 0.8, Z = Math.PI * 2.02, q = A + (Z - A) * Math.min(1, b.rpm); c.clearRect(0, 0, 440, 300); c.lineCap = 'butt';
   c.strokeStyle = 'rgba(12,20,17,.6)'; c.lineWidth = 26; c.beginPath(); c.arc(cx, cy, R, A, Z); c.stroke(); c.strokeStyle = '#57b598'; c.lineWidth = 16; c.beginPath(); c.arc(cx, cy, R, A, q); c.stroke();
   c.fillStyle = '#f5efe0'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 10; c.textAlign = 'center'; c.font = '112px "Do Hyeon"'; c.fillText(kmh, cx, cy + 34); c.font = '34px "Do Hyeon"'; c.fillStyle = '#b9c6bd'; c.fillText('km/h', cx, cy + 76); c.font = '62px "Do Hyeon"'; c.fillStyle = '#f2b632'; c.fillText(b.vx < -0.6 ? 'R' : 'D', cx + 2, cy + 128 - 4); c.shadowBlur = 0;
@@ -543,10 +555,10 @@ function buildMenu() {
 }
 const pause = () => { const v = document.body.dataset.view; if (v === 'race' && race.state !== 'done') { $('#restart').hidden = !!race.net; $('#pause h2').textContent = race.net ? '경주는 계속되고 있어요' : '잠깐 멈춤'; $('#quit').textContent = race.net ? '방에서 나가기' : '준비 화면으로'; view('pause'); audio.engine(false); audio.stopBgm(); $('#resume').focus(); } else if (v === 'pause') resume(); };
 const resume = () => { view('race'); audio.engine(true); audio.startBgm(); };
-const input = new Input(document, (a) => { if (a === 'pause') pause(); if (a === 'camera') camMode = (camMode + 1) % 3; if (a === 'touch') document.body.classList.add('is-touch'); });
+const input = new Input(document, (a) => { if (a === 'pause') pause(); if (a === 'camera') nextCam(); if (a === 'touch') document.body.classList.add('is-touch'); });
 Object.defineProperty(input, 'active', { get: () => document.body.dataset.view === 'race' });
 if (input.touch) document.body.classList.add('is-touch');
-$('#go').onclick = $('#again').onclick = $('#restart').onclick = start; $('#resume').onclick = resume; $('#quit').onclick = $('#back').onclick = () => (race.net ? leaveRoom() : toMenu()); $('#btn-pause').onclick = pause; $('#btn-cam').onclick = () => (camMode = (camMode + 1) % 3);
+$('#go').onclick = $('#again').onclick = $('#restart').onclick = start; $('#resume').onclick = resume; $('#quit').onclick = $('#back').onclick = () => (race.net ? leaveRoom() : toMenu()); $('#btn-pause').onclick = pause; $('#btn-cam').onclick = nextCam; document.body.dataset.cam = camMode;
 addEventListener('resize', () => trees && resize()); document.addEventListener('visibilitychange', () => { if (document.hidden && document.body.dataset.view === 'race' && !race.net) pause(); });
 renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); renderer.setAnimationLoop(null); view('loading'); $('#load-text').textContent = '그래픽 장치가 잠시 멈췄어요. 새로고침해 주세요.'; });
 

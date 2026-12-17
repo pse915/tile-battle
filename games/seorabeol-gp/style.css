@@ -76,10 +76,21 @@ input[type='text'] { user-select: text; -webkit-user-select: text; font: 600 1.0
 #skill { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); font-size: 1.7rem; color: var(--gold); text-align: center; white-space: nowrap; }
 #map { position: absolute; left: calc(18px + var(--sl)); bottom: calc(18px + var(--sb)); width: 170px; height: 170px; }
 #meter { position: absolute; right: calc(16px + var(--sr)); bottom: calc(12px + var(--sb)); width: 240px; height: 164px; }
+/* 리얼리티 뷰: 테슬라 차 화면처럼 하얀 글자와 둥근 판 */
+[data-cam='0'] #hud { font-family: 'IBM Plex Sans KR', sans-serif; text-shadow: 0 1px 10px rgb(0 0 0 / 0.5); }
+[data-cam='0'] #meter { left: 50%; right: auto; top: calc(10px + var(--st)); bottom: auto; transform: translateX(-50%); width: 205px; height: 140px; }
+[data-cam='0'] :is(#pos, #time) { font-weight: 600; } [data-cam='0'] #big { color: #fff; font-weight: 600; }
+[data-cam='0'] #map { background: rgb(22 24 28 / 0.55); border-radius: 18px; padding: 8px; }
+[data-cam='0'] #hud .ib { background: rgb(22 24 28 / 0.55); border-radius: 23px; }
+[data-cam='0'] #note { top: auto; bottom: 24%; background: rgb(22 24 28 / 0.8); border-radius: 20px; padding: 7px 20px; font-size: 1.1rem; }
+[data-cam='0'] #place { border-left: 0; border-radius: 16px; background: rgb(22 24 28 / 0.78); } [data-cam='0'] #place b { color: #fff; font-weight: 600; font-size: 1.3rem; } [data-cam='0'] #place i { color: #9ec1ff; }
+[data-cam='0'] #skill { top: 27%; color: #fff; font-size: 1.3rem; }
 .touch { display: none; }
 .is-touch .touch { display: block; }
 .is-touch #map { left: calc(18px + var(--sl)); top: calc(96px + var(--st)); bottom: auto; width: 112px; height: 112px; }
 .is-touch #meter { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(4px + var(--sb)); width: 176px; height: 120px; }
+.is-touch[data-cam='0'] #meter { top: calc(8px + var(--st)); bottom: auto; width: 150px; height: 102px; } .is-touch[data-cam='0'] #note { bottom: auto; top: 44%; }
+.is-touch[data-cam='0'] #place { top: calc(118px + var(--st)); }
 .is-touch #place { bottom: auto; top: calc(64px + var(--st)); }
 #note { z-index: 2; } .is-touch #note { top: 42%; }
 #steer { pointer-events: auto; position: absolute; left: calc(18px + var(--sl)); bottom: calc(18px + var(--sb)); width: min(38vw, 250px); height: 104px; border-radius: 52px; background: rgb(20 32 28 / 0.5); border: 2px solid rgb(245 239 224 / 0.4); display: grid; place-items: center; }
@@ -93,7 +104,7 @@ input[type='text'] { user-select: text; -webkit-user-select: text; font: 600 1.0
 }
 @media (max-aspect-ratio: 1/1) {
   .panel { top: auto; right: 0; width: auto; height: min(56dvh, 520px); border-right: 0; border-top: 6px solid var(--ochre); padding: 14px 18px calc(16px + var(--sb)); }
-  #place { max-width: 86vw; width: max-content; } .is-touch #place { top: calc(230px + var(--st)); }
-  .is-touch #meter { bottom: calc(190px + var(--sb)); } #steer { width: 44vw; } .hb { right: calc(16px + var(--sr)); bottom: calc(128px + var(--sb)); } .rw { right: calc(104px + var(--sr)); bottom: calc(130px + var(--sb)); } #note { top: 30%; }
+  #place { max-width: 86vw; width: max-content; } .is-touch #place, .is-touch[data-cam='0'] #place { top: calc(222px + var(--st)); }
+  .is-touch:not([data-cam='0']) #meter { bottom: calc(190px + var(--sb)); } #steer { width: 44vw; } .hb { right: calc(16px + var(--sr)); bottom: calc(128px + var(--sb)); } .rw { right: calc(104px + var(--sr)); bottom: calc(130px + var(--sb)); } #note { top: 30%; }
 }
 @media (prefers-reduced-motion: reduce) { #big.pop { animation-duration: 0.9s; animation-timing-function: steps(2); } #place { transition: none; } }
