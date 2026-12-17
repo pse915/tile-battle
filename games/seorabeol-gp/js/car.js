@@ -1,5 +1,5 @@
 // 자동차 모양: 공개 모델(CC BY 4.0)을 가볍게 다듬은 GLB + 칠·등화 셰이더
-//  Model 3: "Tesla M3 model" by wintrez, Model Y: "Tesla Model Y 2021" by 763468712 (자세한 출처는 ../cars/CREDITS.md)
+//  Model 3: "Tesla M3 model" by wintrez, Model Y: "Tesla Model Y 2021" by 763468712, Cybertruck: "Tesla Cybertruck" by TAIGA-ZOE (자세한 출처는 ../cars/CREDITS.md)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -36,7 +36,7 @@ function plateAt(g) {
 // 우리나라 전기차 번호판은 하늘색
 const plate = (() => { let t; return () => (t ||= canvasTex(256, 56, (c) => { c.fillStyle = '#a9d3ea'; c.fillRect(0, 0, 256, 56); c.strokeStyle = '#274a5c'; c.lineWidth = 3; c.strokeRect(3, 3, 250, 50); c.fillStyle = '#10202a'; c.font = 'bold 37px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('935신 1000', 130, 30); })); })();
 
-function paintMat(color, stripe, rich, dark) {
+function paintMat(color, stripe, rich, { dark, steel }) {
   const u = { uPaint: { value: new THREE.Color(color) }, uStripe: { value: stripe }, uBrake: { value: 0 }, uLamp: { value: 0 } };
   const m = mat({ roughness: 0.3, metalness: 0.3, ...(rich ? { clearcoat: 1, clearcoatRoughness: 0.03 } : {}) }, {
     uniforms: u,
@@ -44,7 +44,7 @@ function paintMat(color, stripe, rich, dark) {
     fh: 'varying vec3 vCol, vP_, vNo; uniform vec3 uPaint; uniform float uStripe, uBrake, uLamp; float cR, cM; vec3 cE;',
     color: `
       int part = int(vP_.x + .5); cR = vP_.y; cM = vP_.z; cE = vec3(0.); vec3 c = vCol;
-      if (part == 0) {
+      if (part == 0) {${steel ? ' cR = .36; cM = .82;' : ''}
         c = uPaint * (.9 + .2 * texture2D(uNoise, vO.xz * 9. + vO.y * 5.).a);
         if (uStripe > .5 && vNo.y > .45 && vO.y > .7) { float d = abs(abs(vO.x) - .2) - .1, w = fwidth(vO.x) + .001; c = mix(c, uStripe > 1.5 ? vec3(.02) : vec3(.86), 1. - smoothstep(-w, w, d)); }
       } else if (part == 3) cE = vec3(1., .97, .9) * (.25 + uLamp * 7.);
@@ -61,7 +61,7 @@ const shadowTex = (() => { let t; return () => (t ||= canvasTex(64, 128, (c) => 
 
 /** rich: 내 차. 실내와 투명한 유리까지 그림 */
 export function makeCar(C, color, { stripe = 0, rich = false } = {}) {
-  const q = parts[C.file], { m, u } = paintMat(color, stripe, rich, C.dark), own = [m];
+  const q = parts[C.file], { m, u } = paintMat(color, stripe, rich, C), own = [m];
   const root = new THREE.Group(), shell = new THREE.Group(), body = new THREE.Mesh(q[rich ? 'body0' : 'body1'], m);
   body.castShadow = body.receiveShadow = true; shell.add(body); root.add(shell);
   if (rich) { const gm = glassMat(), g = new THREE.Mesh(q.glass0, gm); own.push(gm); g.renderOrder = 3; shell.add(g); }

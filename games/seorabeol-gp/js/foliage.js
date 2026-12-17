@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mat, canvasTex } from './gfx.js';
-import { WORLD, PLACES, TOMBS, LAKE_Y, rng, lakeDist, pondDist, riverDist, noise } from './course.js';
+import { rng } from './course.js';
 
 const SIZE = [[9.4, 7.6], [8.4, 11.5], [7.4, 9.6], [6.2, 12]]; // 종류별 [폭, 높이]
 
@@ -95,49 +95,8 @@ function treeGeo(kind) {
   return g;
 }
 
-/** 나무 자리 정하기 */
-function plant(world) {
-  const r = rng(2024), T = [[], [], [], []];
-  const free = (x, z, pad = 0) => {
-    if (world.roadDist(x, z) < 9.8 || lakeDist(x, z) < 2.5 || riverDist(x, z) < 2 || (Math.abs(x + 940) < 120 && Math.abs(z - 100) < 110 && pondDist(x, z) < 3)) return false;
-    for (const p of PLACES) if (p.r && p.id !== 'daereungwon' && Math.hypot(x - p.x, z - p.z) < p.r * 0.86 + pad) return false;
-    for (const t of TOMBS) if (Math.hypot(x - t[0], z - t[1]) < t[2] + 2) return false;
-    for (const h of world.houses) if (Math.hypot(x - h[0], z - h[1]) < 9.5) return false;
-    return true;
-  };
-  const put = (k, x, z, s = 1) => { T[k].push({ x, z, y: world.heightAt(x, z) - 0.15, s: s * (0.82 + r() * 0.4), a: r() * 6.28, c: 0.78 + r() * 0.42 }); };
-  // 가로수
-  for (const road of world.roads) {
-    const p = road.path;
-    for (let s = road.from; s < road.to; s += 1) for (const sg of [-1, 1]) {
-      const i = s % p.n, x0 = p.x[i], z0 = p.z[i], y = p.y[i];
-      const lakeside = x0 > -160 && x0 < 800 && z0 < 90, town = x0 < -520 && z0 < 300;
-      const gap = y > 64 ? 9 : lakeside ? 5 : town ? 6 : 7;
-      if ((s + (sg > 0 ? 2 : 0)) % gap) continue;
-      const lat = sg * (y > 64 ? 11 + r() * 5 : 10.6 + r() * 0.8), x = x0 + p.nx[i] * lat, z = z0 + p.nz[i] * lat;
-      if (!free(x, z, 4)) continue;
-      const k = y > 64 ? (r() < 0.55 ? 2 : 1) : lakeside ? 0 : town ? (r() < 0.86 ? 0 : 1) : x0 > 900 ? 2 : Math.floor(s / 160) % 2 ? 3 : 0;
-      put(k, x, z, k === 0 ? 1.06 : 0.95);
-    }
-  }
-  // 대릉원 솔숲, 호숫가 둘레, 산
-  const { x0, z0, x1, z1 } = WORLD;
-  for (let n = 0; n < 125000; n++) {
-    const x = x0 + 40 + r() * (x1 - x0 - 80), z = z0 + 40 + r() * (z1 - z0 - 80), h = world.heightAt(x, z), q = noise(x / 85, z / 85);
-    const mount = h > 60 ? Math.min(1, (h - 56) / 26) : 0;
-    const grove = Math.hypot(x + 1430, z + 120) < 260 ? 0.2 : lakeDist(x, z) < 30 ? 0.5 : 0.045;
-    if (r() > Math.max(mount * (0.35 + q * 0.9), grove * q * 1.6)) continue;
-    const rd = world.roadDist(x, z);
-    if (rd < 17 || !free(x, z, 6)) continue;
-    if (h < LAKE_Y + 0.4 && lakeDist(x, z) < 1) continue;
-    const pine = mount > 0.2 ? 0.5 : 0.62;
-    put(r() < pine ? 1 : lakeDist(x, z) < 30 ? 0 : r() < 0.82 ? 2 : 3, x, z, mount ? 1.12 : 1);
-  }
-  return T;
-}
-
 export function buildFoliage(scene, renderer, world, onStep) {
-  const map = atlas(), T = plant(world);
+  const map = atlas(), T = world.map.plant(world);
   onStep(0.3);
   const leafMat = mat({ map, alphaTest: 0.42, side: THREE.DoubleSide }, {
     vh: 'attribute vec2 aLeaf; varying vec2 vLeaf;',
@@ -217,6 +176,7 @@ export function buildFoliage(scene, renderer, world, onStep) {
   onStep(1);
   let last = null, R = 110; const dir = new THREE.Vector2();
   const api = {
+    dispose() { rt.dispose(); },
     trees: T, far, near, hash, HC, lamps, grass, petals,
     setSeason(S) { S.leaves.forEach((c, i) => tint[i].set(c)); bake(); petals.set(S.fall); last = null; },
     setQuality(q) { R = [60, 95, 140][q]; U.uNearR.value = R; grass.set([0, 5000, 11000][q]); last = null; },
@@ -246,7 +206,7 @@ export function buildFoliage(scene, renderer, world, onStep) {
 }
 
 function buildGrass(scene, world, map) {
-  const { W, D, H, RD, mix } = world, hd = new Float32Array(W * D * 2);
+  const { W, D, H, RD, mix, bounds: WORLD } = world, hd = new Float32Array(W * D * 2);
   for (let i = 0; i < W * D; i++) (hd[i * 2] = H[i]), (hd[i * 2 + 1] = RD[i]);
   const ht = new THREE.DataTexture(hd, W, D, THREE.RGFormat, THREE.FloatType); ht.needsUpdate = true;
   const mt = new THREE.DataTexture(mix.MX, mix.mw, mix.md); mt.magFilter = mt.minFilter = THREE.LinearFilter; mt.needsUpdate = true;
@@ -299,7 +259,10 @@ function buildPetals(scene) {
 function buildLamps(scene, world) {
   const part = (g, c, e) => { const n = g.attributes.position.count, a = new Float32Array(n * 3), b = new Float32Array(n).fill(e), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.setAttribute('aE', new THREE.BufferAttribute(b, 1)); return g; };
   const C = (a, b, h, y, x = 0, n = 10) => new THREE.CylinderGeometry(a, b, h, n).translate(x, y, 0);
-  const g = mergeGeometries([
+  const g = world.map.coast ? mergeGeometries([ // 해안 도시: 높은 LED 가로등
+    part(C(0.07, 0.13, 8.4, 4.2), world.map.lampColor || '#8d9499', 0), part(C(0.2, 0.24, 0.5, 0.25), '#6d7377', 0),
+    part(new THREE.BoxGeometry(2.6, 0.1, 0.12).rotateZ(0.1).translate(1.2, 8.5, 0), world.map.lampColor || '#8d9499', 0), part(new THREE.BoxGeometry(0.8, 0.1, 0.3).translate(2.5, 8.58, 0), '#e8e4da', 1),
+  ]) : mergeGeometries([
     part(C(0.07, 0.11, 5.6, 2.8), '#23262b', 0), part(C(0.2, 0.26, 0.5, 0.25), '#23262b', 0),
     part(new THREE.BoxGeometry(1.7, 0.09, 0.09).translate(0.75, 5.45, 0), '#23262b', 0),
     part(C(0.3, 0.3, 0.42, 4.95, 1.4, 12), '#d2322c', 1), part(C(0.3, 0.3, 0.3, 4.59, 1.4, 12), '#2d56b8', 1),
@@ -312,8 +275,8 @@ function buildLamps(scene, world) {
       const s = 20 + k * 40, n = Math.round(s / p.ds);
       if (n >= r.to) break;
       if (n < r.from) continue;
-      const i = n % p.n, sg = k % 2 ? 1 : -1, x = p.x[i] + p.nx[i] * sg * 8.7, z = p.z[i] + p.nz[i] * sg * 8.7;
-      if (world.roadDist(x, z) < 7.2 || (Math.abs(x + 1290) < 14 && z > 330 && z < 440)) continue;
+      const i = p.at(n), sg = k % 2 ? 1 : -1, x = p.x[i] + p.nx[i] * sg * 8.7, z = p.z[i] + p.nz[i] * sg * 8.7;
+      if (world.roadDist(x, z) < 7.2 || world.map.noLamp(x, z, i)) continue;
       spots.push([x, world.ground(x, z, world.near(x, z, {})), z, Math.atan2(p.tx[i], p.tz[i]) + (sg > 0 ? 0 : Math.PI)]);
     }
   }

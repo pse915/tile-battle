@@ -51,18 +51,18 @@ export function buildFx(scene) {
 
 /** 추천 주행선: 앞쪽 120m만 보이고, 줄여야 할 곳은 노랑→빨강 */
 export function buildLine(scene, path, line) {
-  const n = path.n, P = new Float32Array((n + 1) * 6), A = new Float32Array((n + 1) * 6), I = [];
+  const n = path.n - (path.open ? 1 : 0), P = new Float32Array((n + 1) * 6), A = new Float32Array((n + 1) * 6), I = [];
   for (let k = 0; k <= n; k++) {
-    const i = k % n;
+    const i = k % path.n;
     for (const s of [0, 1]) { const l = line.off[i] + (s ? 0.42 : -0.42), o = (k * 2 + s) * 3; P[o] = path.x[i] + path.nx[i] * l; P[o + 1] = path.y[i] + 0.17; P[o + 2] = path.z[i] + path.nz[i] * l; A[o] = k * path.ds; A[o + 1] = line.cap[i]; A[o + 2] = s; }
     if (k < n) I.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 2, k * 2 + 1, k * 2 + 3);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aL', new THREE.BufferAttribute(A, 3)); g.setIndex(I);
-  const u = { uS: { value: 0 }, uV: { value: 0 }, uT: { value: path.length } };
+  const u = { uS: { value: 0 }, uV: { value: 0 }, uT: { value: path.open ? 0 : path.length } };
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     vertexShader: 'attribute vec3 aL; varying vec3 vL; void main(){ vL = aL; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec3 vL; uniform float uS, uV, uT; void main(){ float d = vL.x - uS; d = mod(d + uT * .5, uT) - uT * .5; float a = smoothstep(6., 16., d) * smoothstep(130., 60., d);
+    fragmentShader: `varying vec3 vL; uniform float uS, uV, uT; void main(){ float d = vL.x - uS; if (uT > 0.) d = mod(d + uT * .5, uT) - uT * .5; float a = smoothstep(6., 16., d) * smoothstep(130., 60., d);
       float k = abs(vL.z - .5) * 2.; a *= step(.42, fract(vL.x / 3.4 + k * .3)) * smoothstep(1., .75, k) * .8; if (a < .01) discard;
       float can = sqrt(vL.y * vL.y + 2. * 9. * max(d - 8., 0.)); float o = smoothstep(-.06, .12, uV / can - 1.);
       vec3 c = mix(vec3(.05, .75, .5), vec3(1., .62, .05), smoothstep(0., .45, o)); c = mix(c, vec3(1., .06, .03), smoothstep(.45, 1., o)); gl_FragColor = vec4(c * 1.3, a); }`,
