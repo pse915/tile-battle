@@ -79,6 +79,9 @@ export function buildPath(pts, start) {
 /** 표본 배열로 이미 만들어진 길. open: 출발과 도착이 다른 길 (s0 출발선, fin 도착선 표본) */
 export function rawPath(x, y, z, kind, { open = false, s0 = 0, fin = x.length } = {}) {
   const n = x.length, f = () => new Float32Array(n);
+  // 저장할 때 10cm로 반올림한 흔들림을 펴서 차선이 구불거리지 않게 함
+  const even = (a) => { for (let t = 0; t < 4; t++) { const b = Float32Array.from(a); for (let i = open ? 1 : 0; i < (open ? n - 1 : n); i++) b[i] = (a[(i + n - 1) % n] + a[i] * 2 + a[(i + 1) % n]) / 4; a = b; } return a; };
+  x = even(x); y = even(y); z = even(z);
   let len = 0; for (let i = open ? 1 : 0; i < n; i++) { const a = (i + n - 1) % n; len += Math.hypot(x[i] - x[a], z[i] - z[a]); }
   return finishPath({ n, ds: len / (open ? n - 1 : n), length: open ? (len * (fin - s0)) / (n - 1) : len, open, s0: open ? s0 : 0, lapN: open ? fin - s0 : n, kind, x, y, z, tx: f(), tz: f(), nx: f(), nz: f(), k: f(), slope: f() });
 }

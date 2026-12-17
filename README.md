@@ -172,3 +172,4 @@ http://localhost:5173/?api=/api 를 엽니다. `?api=/api`를 붙이면 진짜 �
 - **서라벌학교여행**: 주사위 땅따먹기 보드게임 규칙을 참고해 독자적으로 만든 게임입니다.
 - 모든 게임의 이름, 로고, 캐릭터, 카드·타일·돌 그림, 색 배치, 문구, 효과음, 배경음은 이 프로젝트에서 새로 만들었습니다. 특정 상업 게임의 이름, 상표, 아트, 문구, 패키지 디자인은 사용하지 않았습니다.
 - 예외: **그랑프리의 자동차**는 팬이 만든 공개 모델(Tesla M3 model © wintrez, Tesla Model Y 2021 © 763468712, Tesla Cybertruck © TAIGA-ZOE, CC BY 4.0)을 줄이고 고쳐 썼습니다. 테슬라와 관계가 없으며 이름과 상표는 Tesla, Inc.의 것입니다. 자세한 출처는 [cars/CREDITS.md](games/seorabeol-gp/cars/CREDITS.md)에 있습니다.
+- **그랑프리의 길·땅·벽·하늘 사진**은 [Poly Haven](https://polyhaven.com)의 CC0 자료를 줄여 썼습니다. 자세한 출처는 [photo/CREDITS.md](games/seorabeol-gp/photo/CREDITS.md)에 있습니다.
