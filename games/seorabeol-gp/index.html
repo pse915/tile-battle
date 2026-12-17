@@ -35,8 +35,19 @@
       </nav>
       <div class="page" data-page="course">
         <div id="modes" class="seg" role="radiogroup" aria-label="방식"></div>
+        <div id="net">
+          <div id="net-join">
+            <label class="row">이름 <input id="nick" type="text" maxlength="8" autocomplete="off" /></label>
+            <div class="row"><input id="code" type="text" inputmode="numeric" maxlength="4" placeholder="방 코드 4자리" aria-label="방 코드" autocomplete="off" /><button id="btn-join" class="sub">방에 들어가기</button></div>
+          </div>
+          <div id="net-room">
+            <div class="code"><span>방 코드</span><b id="net-code"></b><button id="btn-link" class="sub">초대하기</button><button id="btn-leave" class="sub">나가기</button></div>
+            <ul id="net-list"></ul>
+          </div>
+        </div>
         <div id="courses" class="list" role="radiogroup" aria-label="코스"></div>
         <div id="levels" class="seg" role="radiogroup" aria-label="상대 실력"></div>
+        <div id="fills" class="seg" role="radiogroup" aria-label="빈자리"></div>
       </div>
       <div class="page" data-page="car" hidden>
         <div class="pick"><button id="car-prev" aria-label="이전 차">‹</button><div><b id="car-name"></b><span id="car-desc"></span></div><button id="car-next" aria-label="다음 차">›</button></div>
@@ -59,11 +70,13 @@
         <label class="row">화면 흔들림·흐림 <input id="opt-shake" type="checkbox" /></label>
         <p class="keys">자판: 방향키 또는 WASD로 운전, 스페이스 드리프트, R 되감기, C 시점, Esc 멈춤. 게임패드도 쓸 수 있어요.</p>
         <p class="keys">지도는 실제 방향을 따르되 거리를 줄였어요. 진짜 월정교는 걸어서만 건널 수 있어요. 보문호 윤곽과 유적 위치: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자</p>
+        <p class="keys">자동차 모델: <a href="https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705" target="_blank" rel="noopener">Tesla M3 model</a> © wintrez, <a href="https://sketchfab.com/3d-models/tesla-model-y-2021-c0a86cac582d4b33aba0fb1b1912d970" target="_blank" rel="noopener">Tesla Model Y 2021</a> © 763468712. 둘 다 <a href="https://creativecommons.org/licenses/by/4.0/deed.ko" target="_blank" rel="noopener">CC BY 4.0</a>이며 가볍게 줄이고 색을 바꿨어요. 이 게임은 테슬라와 관계가 없고, 테슬라 이름과 상표는 Tesla, Inc.의 것이에요.</p>
       </div>
       <button id="go" class="go">출발하기</button>
     </div>
   </section>
 
+  <div id="names" aria-hidden="true"></div>
   <section id="hud" aria-label="달리는 화면">
     <div class="tl"><div id="pos"></div><div id="lap"></div></div>
     <div class="tr"><div id="time"></div><div id="best"></div></div>
@@ -90,6 +103,7 @@
     <div class="card"><h2 id="r-title"></h2><p id="r-sub"></p><ol id="r-list"></ol><button id="again" class="go">다시 달리기</button><button id="back" class="sub">준비 화면으로</button></div>
   </section>
 
+  <div id="toast" role="status"></div>
   <script type="module" src="./js/main.js"></script>
 </body>
 </html>

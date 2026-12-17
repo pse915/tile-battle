@@ -27,7 +27,7 @@ console.log('서라벌 그랑프리: 코스·지형 통과');
 // ---- 물리와 AI: 차종마다 혼자 한 바퀴, 여덟 대가 함께 한 바퀴 ----
 import { newBody, place, stepCar } from '../games/seorabeol-gp/js/physics.js';
 import { Tracker, aiDrive, bump, steerHelp } from '../games/seorabeol-gp/js/driver.js';
-const SPEC = [['천마', 2.72, 1.9, 370, 1.36, 1450, 80], ['화랑', 2.58, 1.84, 290, 1.46, 1230, 70], ['비천', 2.7, 2, 560, 1.42, 1380, 94]].map(([name, wb, W, power, grip, mass, vmax]) => ({ name, wb, W, power, grip, mass, vmax }));
+import { CARS as SPEC } from '../games/seorabeol-gp/js/specs.js';
 const none = () => {};
 function run(k, specs, laps = 1, dt = 1 / 120) {
   const p = w.paths[k], line = racingLine(p);
