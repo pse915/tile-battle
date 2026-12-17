@@ -49,6 +49,7 @@ const MODULES = [
   'server/games/history-quiz.js',
   'server/games/chess.js',
   'server/games/baduk.js',
+  'server/games/seorabeol-gp.js',
 ];
 
 function wrap({ file, ns }) {

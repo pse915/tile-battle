@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { randomUUID } from 'node:crypto';
 import { attachSpark } from '../server/spark-ws.mjs';
+import { attachRace } from '../server/race-ws.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 5173);
@@ -90,3 +91,4 @@ const httpServer = http
   })
 httpServer.listen(PORT, () => console.log(`dev server: http://localhost:${PORT}/?api=/api`));
 attachSpark(httpServer, server); // 번개 광장 실시간 경기
+attachRace(httpServer, server); // 서라벌 그랑프리 실시간 경주
