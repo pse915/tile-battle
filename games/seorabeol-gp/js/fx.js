@@ -54,7 +54,7 @@ export function buildLine(scene, path, line) {
   const n = path.n, P = new Float32Array((n + 1) * 6), A = new Float32Array((n + 1) * 6), I = [];
   for (let k = 0; k <= n; k++) {
     const i = k % n;
-    for (const s of [0, 1]) { const l = line.off[i] + (s ? 0.42 : -0.42), o = (k * 2 + s) * 3; P[o] = path.x[i] + path.nx[i] * l; P[o + 1] = path.y[i] + 0.13; P[o + 2] = path.z[i] + path.nz[i] * l; A[o] = k * path.ds; A[o + 1] = line.cap[i]; A[o + 2] = s; }
+    for (const s of [0, 1]) { const l = line.off[i] + (s ? 0.42 : -0.42), o = (k * 2 + s) * 3; P[o] = path.x[i] + path.nx[i] * l; P[o + 1] = path.y[i] + 0.17; P[o + 2] = path.z[i] + path.nz[i] * l; A[o] = k * path.ds; A[o + 1] = line.cap[i]; A[o + 2] = s; }
     if (k < n) I.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 2, k * 2 + 1, k * 2 + 3);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aL', new THREE.BufferAttribute(A, 3)); g.setIndex(I);

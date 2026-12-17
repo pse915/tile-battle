@@ -286,6 +286,7 @@ export async function buildWorld(onStep = () => {}) {
     }
     if (j % 80 === 0) (onStep(0.15 + (0.45 * j) / D), await new Promise((r) => setTimeout(r)));
   }
+  roads.forEach((r, i) => (r.lift = 0.018 * i)); // 겹치는 길이 깜빡이지 않게 조금씩 띄움
   const world = { paths, roads, H, RD, NEAR, W, D };
   world.heightAt = (x, z) => {
     const u = clamp((x - x0) / cell, 0, W - 1.001), v = clamp((z - z0) / cell, 0, D - 1.001), i = u | 0, j = v | 0, q = j * W + i;
@@ -299,7 +300,8 @@ export async function buildWorld(onStep = () => {}) {
   world.ground = (x, z, n = world.near(x, z, TMP)) => {
     const t = world.heightAt(x, z);
     if (!n.road) return t;
-    return lerp(n.y, t, ss(ROAD_W + 0.8, ROAD_W + 4.5, Math.abs(n.lat)));
+    const c = n.lat / 6.5, top = n.y + n.road.lift + (c * c < 1 ? 0.05 * (1 - c * c) : 0); // 그려진 노면(가운데가 5cm 볼록)과 같은 높이
+    return lerp(top, t, ss(ROAD_W + 0.8, ROAD_W + 4.5, Math.abs(n.lat)));
   };
   world.houses = HOUSES.filter(([x, z]) => world.roadDist(x, z) > 18 && riverDist(x, z) > 8 && PLACES.every((p) => !p.r || Math.hypot(p.x - x, p.z - z) > p.r + 8) && TOMBS.every((t) => Math.hypot(t[0] - x, t[1] - z) > t[2] + 9));
   buildRails(world);

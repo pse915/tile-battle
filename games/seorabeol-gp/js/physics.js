@@ -3,15 +3,14 @@
 import { RAIL_AT, LAKE_Y, POND_Y, RIVER_Y, WORLD, lakeDist } from './course.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-export const GEARS = [0, 15, 25, 36, 49, 64, 98]; // 단마다 최고 속도(m/s)
 
 export function newBody(C) {
-  return { C, x: 0, y: 0, z: 0, h: 0, vx: 0, vy: 0, r: 0, vu: 0, steer: 0, air: false, gear: 1, rpm: 0.15, pitch: 0, roll: 0, gp: 0, gr: 0, ax: 0, ay: 0, slip: 0, lat: 0, road: false, hit: 0, scrape: 0, inWater: false, dist: 0, shift: 0 };
+  return { C, x: 0, y: 0, z: 0, h: 0, vx: 0, vy: 0, r: 0, vu: 0, steer: 0, air: false, rpm: 0, pitch: 0, roll: 0, gp: 0, gr: 0, ax: 0, ay: 0, slip: 0, lat: 0, road: false, hit: 0, scrape: 0, inWater: false, dist: 0 };
 }
 export function place(b, path, i, lat, world) {
   i = ((i % path.n) + path.n) % path.n;
   b.x = path.x[i] + path.nx[i] * lat; b.z = path.z[i] + path.nz[i] * lat; b.h = Math.atan2(path.tx[i], path.tz[i]);
-  b.vx = b.vy = b.r = b.vu = b.steer = b.pitch = b.roll = b.ax = b.ay = b.slip = 0; b.gear = 1; b.up = 0; b.gy0 = undefined; b.air = false; b.y = world.ground(b.x, b.z); b.inWater = false;
+  b.vx = b.vy = b.r = b.vu = b.steer = b.pitch = b.roll = b.ax = b.ay = b.slip = 0; b.up = 0; b.gy0 = undefined; b.air = false; b.y = world.ground(b.x, b.z); b.inWater = false;
 }
 
 const N = {}, HIT = [];
@@ -34,9 +33,8 @@ export function stepCar(b, inp, dt, world, hits, wet = 0, assist = 1) {
   const W = m * 9.81, tr = clamp(b.ax * m * 0.16, -W * 0.18, W * 0.18), Ff = W / 2 - tr, Fr = W / 2 + tr;
   let fx = 0, use = 0;
   const thr = b.air ? 0 : inp.throttle, brk = b.air ? 0 : inp.brake;
-  if (b.shift > 0) b.shift -= dt;
   if (thr > 0 && b.vx > -0.5) {
-    const want2 = Math.min((C.power * 1000) / Math.max(v, 6), m * 8.4) * thr * (b.shift > 0 ? 0.35 : 1);
+    const want2 = Math.min((C.power * 1000) / Math.max(v, 6), m * 8.4) * thr;
     const lim = mu * (Fr + Ff * 0.5) * 0.92, f = Math.min(want2, lim);
     fx += f; use = clamp(want2 / (mu * Fr * 1.7), 0, assist ? 0.72 : 1);
   }
@@ -48,7 +46,7 @@ export function stepCar(b, inp, dt, world, hits, wet = 0, assist = 1) {
   if (inp.hand && sp > 1) fx -= Math.sign(b.vx) * m * 3.6;
   const drag = (C.power * 1000) / C.vmax ** 3;
   fx -= Math.sign(b.vx) * (drag * b.vx * b.vx + m * (on ? 0.14 : 0.5 + sp * 0.075)) * (sp > 0.2 ? 1 : 0);
-  if (!thr && sp > 1) fx -= Math.sign(b.vx) * m * 0.7; // 엔진 브레이크
+  if (!thr && sp > 1) fx -= Math.sign(b.vx) * m * 0.7; // 회생 제동
 
   let fyf = 0, fyr = 0;
   if (!b.air) {
@@ -132,12 +130,7 @@ export function stepCar(b, inp, dt, world, hits, wet = 0, assist = 1) {
   const deep = lakeDist(b.x, b.z) < 0 ? LAKE_Y : b.x > -1040 && b.x < -840 && b.z > 20 && b.z < 180 ? POND_Y : b.z > 330 && b.z < 560 && b.x < -780 ? RIVER_Y : -99;
   b.inWater = b.y < deep - 0.55;
 
-  // ---- 변속 ----
-  const s = Math.abs(b.vx), G = GEARS;
-  if (b.shift <= 0) {
-    if (b.gear < 6 && s > G[b.gear] * 0.96) (b.gear++, (b.shift = 0.16)); else if (b.gear > 1 && s < G[b.gear - 1] * 0.7) (b.gear--, (b.shift = 0.08));
-  }
-  const tgt = clamp(0.16 + (0.84 * s) / G[b.gear], 0.16, 1) + (use > 0.7 && s < 8 ? 0.2 : 0);
-  b.rpm += (Math.min(1, b.air && inp.throttle ? 1 : tgt) - b.rpm) * Math.min(1, dt * 11);
+  // 모터 회전수(0~1). 전기차라 변속이 없음
+  b.rpm += (Math.min(1, Math.abs(b.vx) / C.vmax + (b.air && thr ? 0.2 : 0)) - b.rpm) * Math.min(1, dt * 11);
   return b;
 }
