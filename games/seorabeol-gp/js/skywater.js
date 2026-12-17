@@ -1,7 +1,6 @@
 // 하늘(구름·해·달·별)과 물(호수·연못·강, 거울 반사)
 import * as THREE from 'three';
 import { G, SKY, FOG } from './gfx.js';
-import { LAKE_Y, POND_Y, RIVER_Y } from './course.js';
 
 export function buildSky(scene, renderer) {
   const mk = (disc) => new THREE.ShaderMaterial({
@@ -61,9 +60,9 @@ export function buildWater(scene, world) {
       }`,
   });
   const meshes = [];
-  const add = (y, xa, za, xb, zb, st) => {
+  const add = (y, xa, za, xb, zb, st, sea) => {
     const nx = Math.ceil((xb - xa) / st), nz = Math.ceil((zb - za) / st), pos = [], dep = [], idx = [];
-    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = xa + i * st, z = za + j * st; pos.push(x, y, z); dep.push(y - world.heightAt(x, z)); }
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = xa + i * st, z = za + j * st; pos.push(x, y, z); dep.push(y - world.heightAt(x, z) + (sea ? 0.7 : 0)); }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const q = j * (nx + 1) + i, r = q + nx + 1;
       if (Math.max(dep[q], dep[q + 1], dep[r], dep[r + 1]) > 0) idx.push(q, r, q + 1, q + 1, r, r + 1);
@@ -73,11 +72,22 @@ export function buildWater(scene, world) {
     g.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
     g.setIndex(idx); g.computeBoundingSphere();
     const w = new THREE.Mesh(g, m);
-    w.renderOrder = 3; scene.add(w); meshes.push({ w, y, box: [xa, za, xb, zb] });
+    w.renderOrder = 3; scene.add(w); meshes.push({ w, y, box: [xa, za, xb, zb], sea });
+    if (!sea) return;
+    // 지도 바깥 바다
+    const R = 12000, o = [], ix = []; for (const [a, b, c, d] of [[xa - R, za - R, xb + R, za], [xa - R, zb, xb + R, zb + R], [xa - R, za, xa, zb], [xb, za, xb + R, zb]]) { const q = o.length / 3; o.push(a, y, b, c, y, b, a, y, d, c, y, d); ix.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+    const G2 = new THREE.BufferGeometry(); G2.setAttribute('position', new THREE.Float32BufferAttribute(o, 3)); G2.setAttribute('aDepth', new THREE.Float32BufferAttribute(new Float32Array(o.length / 3).fill(20), 1)); G2.setIndex(ix);
+    const w2 = new THREE.Mesh(G2, m); w2.frustumCulled = false; w2.renderOrder = 3; scene.add(w2); meshes.push({ w: w2, y, box: [1e9, 1e9, 1e9, 1e9] });
   };
-  add(LAKE_Y, 30, -760, 680, 0, 6);
-  add(POND_Y, -1030, 20, -850, 180, 4);
-  add(RIVER_Y, -2560, 340, -780, 560, 6);
+  for (const q of world.map.waters) add(q.y, ...q.box, q.st, q.sea);
+  // 비탈을 따라 흐르는 시내
+  for (const r of world.map.rivers || []) {
+    const pos = [], dep = [], idx = []; let low = 1e9, up = r.p[0] && world.map.demAt(...r.p[0]) > world.map.demAt(...r.p.at(-1)), L = [];
+    for (let i = 1; i < r.p.length; i++) { const [a, b] = [r.p[i - 1], r.p[i]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8)); for (let k = 0; k < n; k++) L.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); }
+    if (!up) L.reverse();
+    L.forEach((p, i) => { const q = L[Math.min(L.length - 1, i + 1)], o = L[Math.max(0, i - 1)], l = Math.hypot(q[0] - o[0], q[1] - o[1]) || 1, nx = (-(q[1] - o[1]) / l) * r.w * 0.62, nz = ((q[0] - o[0]) / l) * r.w * 0.62; low = Math.min(low, Math.max(world.map.sea - 0.2, world.heightAt(...p) + 0.9)); pos.push(p[0] - nx, low, p[1] - nz, p[0] + nx, low, p[1] + nz); dep.push(0.9, 0.9); if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k, k - 1, k + 1); } });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1)); g.setIndex(idx); const w = new THREE.Mesh(g, m); m.side = THREE.DoubleSide; w.renderOrder = 3; scene.add(w);
+  }
 
   const cam = new THREE.PerspectiveCamera(), plane = new THREE.Plane(), v4 = new THREE.Vector4(), q4 = new THREE.Vector4();
   const pos = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), pt = new THREE.Vector3();
@@ -87,7 +97,7 @@ export function buildWater(scene, world) {
       let best = null, bd = 260;
       const c = main.position;
       for (const q of meshes) {
-        const d = Math.hypot(Math.max(q.box[0] - c.x, 0, c.x - q.box[2]), Math.max(q.box[1] - c.z, 0, c.z - q.box[3])) + Math.max(0, c.y - q.y - 40) * 3;
+        const d = q.sea ? Math.max(0, world.shore(c.x, c.z)) * 4.4 + Math.max(0, c.y - q.y - 60) * 3 : Math.hypot(Math.max(q.box[0] - c.x, 0, c.x - q.box[2]), Math.max(q.box[1] - c.z, 0, c.z - q.box[3])) + Math.max(0, c.y - q.y - 40) * 3;
         if (d < bd) (bd = d), (best = q);
       }
       U.uReflOn.value = 0;
@@ -114,5 +124,6 @@ export function buildWater(scene, world) {
       U.uReflY.value = best.y; U.uReflOn.value = 1;
     },
     off() { U.uReflOn.value = 0; },
+    dispose() { rt.dispose(); },
   };
 }

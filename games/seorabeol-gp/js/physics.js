@@ -1,6 +1,6 @@
 // 자동차 움직임: 앞뒤 바퀴의 미끄러짐을 따로 계산하는 자전거 모델. three.js 없이 순수 계산
 // 부호: 조향·옆 속도(vy)·회전(r) 모두 오른쪽이 +. 방향 h는 (sin h, cos h)가 앞
-import { RAIL_AT, LAKE_Y, POND_Y, RIVER_Y, WORLD, lakeDist } from './course.js';
+import { RAIL_AT } from './course.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -8,7 +8,7 @@ export function newBody(C) {
   return { C, x: 0, y: 0, z: 0, h: 0, vx: 0, vy: 0, r: 0, vu: 0, steer: 0, air: false, rpm: 0, pitch: 0, roll: 0, gp: 0, gr: 0, ax: 0, ay: 0, slip: 0, lat: 0, road: false, hit: 0, scrape: 0, inWater: false, dist: 0 };
 }
 export function place(b, path, i, lat, world) {
-  i = ((i % path.n) + path.n) % path.n;
+  i = path.at(i);
   b.x = path.x[i] + path.nx[i] * lat; b.z = path.z[i] + path.nz[i] * lat; b.h = Math.atan2(path.tx[i], path.tz[i]);
   b.vx = b.vy = b.r = b.vu = b.steer = b.pitch = b.roll = b.ax = b.ay = b.slip = 0; b.up = 0; b.gy0 = undefined; b.air = false; b.y = world.ground(b.x, b.z); b.inWater = false;
 }
@@ -108,12 +108,17 @@ export function stepCar(b, inp, dt, world, hits, wet = 0, assist = 1) {
       b.h += clamp(d, -1, 1) * Math.min(1, dt * 7); b.r *= 0.9;
     }
   }
+  // 끝이 있는 길은 양 끝을 막아 둠
+  if (q.road && q.road.path.open) {
+    const p = q.road.path, e = q.i < 8 ? 1 : q.i > p.n - 9 ? -1 : 0, over = e ? (e > 0 ? 4 - q.i : q.i - (p.n - 5)) * p.ds - e * q.along + C.L / 2 : 0;
+    if (over > 0 && over < 14 && Math.abs(q.lat) < 12) { const nx = p.tx[q.i] * e, nz = p.tz[q.i] * e; b.x += nx * Math.min(over, 0.5); b.z += nz * Math.min(over, 0.5); b.hit = Math.max(b.hit, bounce(nx, nz, 0.9)); }
+  }
   HIT.length = 0; hits(b.x, b.z, 3, HIT);
   for (const t of HIT) for (const o of [1.15, 0, -1.15]) {
     const dx = b.x + sn * o - t.x, dz = b.z + cs * o - t.z, R = t.r + C.W * 0.46, d = Math.hypot(dx, dz);
     if (d < R && d > 1e-3) { b.x += (dx / d) * (R - d); b.z += (dz / d) * (R - d); const f = bounce(dx / d, dz / d, 0.93); if (f > 0.5) { b.hit = Math.max(b.hit, f); b.r += clamp((dx * cs - dz * sn) * o * -0.12 * f, -1.2, 1.2) * 0.4; } }
   }
-  const M = 60; b.x = clamp(b.x, WORLD.x0 + M, WORLD.x1 - M); b.z = clamp(b.z, WORLD.z0 + M, WORLD.z1 - M);
+  const B = world.bounds, M = 60; b.x = clamp(b.x, B.x0 + M, B.x1 - M); b.z = clamp(b.z, B.z0 + M, B.z1 - M);
   b.vx = wx * sn + wz * cs; b.vy = -wx * cs + wz * sn;
 
   // ---- 위아래 ----
@@ -127,8 +132,8 @@ export function stepCar(b, inp, dt, world, hits, wet = 0, assist = 1) {
   const side = world.ground(b.x - cs * 0.8, b.z + sn * 0.8) - world.ground(b.x + cs * 0.8, b.z - sn * 0.8), k = Math.min(1, dt * (b.air ? 1 : 14));
   b.gp += (Math.atan(slope) - b.gp) * k; b.gr += (Math.atan(side / 1.6) - b.gr) * k;
   b.pitch += (clamp(b.ax * 0.0042, -0.055, 0.045) - b.pitch) * Math.min(1, dt * 8); b.roll += (clamp(b.ay * 0.0048, -0.075, 0.075) - b.roll) * Math.min(1, dt * 8);
-  const deep = lakeDist(b.x, b.z) < 0 ? LAKE_Y : b.x > -1040 && b.x < -840 && b.z > 20 && b.z < 180 ? POND_Y : b.z > 330 && b.z < 560 && b.x < -780 ? RIVER_Y : -99;
-  b.inWater = b.y < deep - 0.55;
+  b.kind = q.road ? q.kind : 0; // 1 다리, 2 굴
+  b.inWater = !b.kind && b.y < world.waterAt(b.x, b.z) - 0.55;
 
   // 모터 회전수(0~1). 전기차라 변속이 없음
   b.rpm += (Math.min(1, Math.abs(b.vx) / C.vmax + (b.air && thr ? 0.2 : 0)) - b.rpm) * Math.min(1, dt * 11);

@@ -2,12 +2,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mat, canvasTex, BUMP } from './gfx.js';
-import { PLACES, LAKE_Y, rng } from './course.js';
+import { rng } from './course.js';
+import { PLACES, LAKE_Y } from './maps/gyeongju.js';
 
 const UP = 'vec3 wn_ = inverseTransformDirection(normal, viewMatrix); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .58, .26) * uNight * (.55 - .5 * wn_.y) * 1.5;';
 const WARM = 'vec3(1., .6, .26)';
 
-function materials() {
+export const plain = (color, rough = 0.8, metal = 0, o = {}) => mat({ color, roughness: rough, metalness: metal, ...o }, { color: 'diffuseColor.rgb *= .82 + .3 * texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .35).r;', emis: UP });
+export function materials() {
   const tileTex = canvasTex(64, 64, (c) => {
     const g = c.createLinearGradient(0, 0, 64, 0);
     [[0, '#17191d'], [0.12, '#2b2f35'], [0.3, '#4a5058'], [0.46, '#3a3f46'], [0.58, '#1d2024'], [0.78, '#2a2e34'], [1, '#17191d']].forEach(([a, b]) => g.addColorStop(a, b));
@@ -38,7 +40,6 @@ function materials() {
       diffuseColor.rgb = mix(vec3(${c1}), vec3(${c2}), rn * .6 + nn * .4) * (.45 + .55 * mort) * (.75 + .4 * nn);`,
     normal: `normal = bump(normal, mH, ${k} * smoothstep(90., 10., length(vViewPosition)));`, emis: UP,
   });
-  const plain = (color, rough = 0.8, metal = 0, o = {}) => mat({ color, roughness: rough, metalness: metal, ...o }, { color: 'diffuseColor.rgb *= .82 + .3 * texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .35).r;', emis: UP });
   return {
     tile: mat({ map: tileTex, roughness: 0.86, metalness: 0, side: THREE.DoubleSide }, { fh: BUMP, color: 'diffuseColor.rgb *= .75 + .5 * texture2D(uNoise, vW.xz * .13).r;', normal: 'normal = bump(normal, diffuseColor.g * 2.2, smoothstep(70., 8., length(vViewPosition)));' }),
     eave: mat({ map: dan, roughness: 0.75, side: THREE.DoubleSide }, { emis: UP }),
@@ -52,7 +53,7 @@ function materials() {
 }
 
 /** 부품을 모았다가 재질별로 한 덩어리로 합침 */
-class Kit {
+export class Kit {
   constructor() { this.b = {}; this.m = new THREE.Matrix4(); this.solids = []; }
   at(x, y, z, ry = 0, s = 1) { this.m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(s, s, s)); return this; }
   add(k, g) { g = g.index ? g.toNonIndexed() : g; for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n); (this.b[k] ||= []).push(g.applyMatrix4(this.m)); return this; }
@@ -67,14 +68,14 @@ class Kit {
   flush(scene, M, shadow = true) {
     for (const [k, l] of Object.entries(this.b)) {
       const g = mergeGeometries(l); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, M[k]); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
+      const m = new THREE.Mesh(g, (M[k] ||= plain(k))); /* '#aabbcc'처럼 색 이름을 그대로 재질로 써도 됨 */ m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
     }
     this.b = {};
   }
 }
 
 /** 기와지붕. brk: 팔작지붕이 꺾이는 자리(2면 네모난 우진각) */
-function roof(K, w, d, h, y, { lift = 0.9, brk = 0.45, n = 12, ts = 0.42, x = 0, z = 0, ridge = 1 } = {}) {
+export function roof(K, w, d, h, y, { lift = 0.9, brk = 0.45, n = 12, ts = 0.42, x = 0, z = 0, ridge = 1 } = {}) {
   const W = w / 2, D = d / 2, bx = W - brk * D;
   const f = (px, pz) => {
     const a = 1 - Math.abs(pz) / D, b = (W - Math.abs(px)) / D, t = Math.max(0, Math.min(a, b < brk - 1e-4 ? b : 1));
@@ -118,7 +119,7 @@ function roof(K, w, d, h, y, { lift = 0.9, brk = 0.45, n = 12, ts = 0.42, x = 0,
 }
 
 /** 기둥·창호·단청을 갖춘 전각 */
-function hall(K, w, d, h, { base = 0.8, rh = 0, bays = 3, over = 1.6, open = false, y = 0, x = 0, z = 0, col = 'red', two = false, pass = 0 } = {}) {
+export function hall(K, w, d, h, { base = 0.8, rh = 0, bays = 3, over = 1.6, open = false, y = 0, x = 0, z = 0, col = 'red', two = false, pass = 0 } = {}) {
   rh ||= d * 0.36;
   if (base) (K.box('stone', w + 2.4, base, d + 2.4, x, y, z));
   const Y = y + base, dz = Math.max(1, Math.round(d / (w / bays)));
@@ -144,7 +145,7 @@ function hall(K, w, d, h, { base = 0.8, rh = 0, bays = 3, over = 1.6, open = fal
   }
   return K;
 }
-const wall = (K, x0, z0, x1, z1, g, h = 1.7) => {
+export const wall = (K, x0, z0, x1, z1, g, h = 1.7) => {
   const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 6)), a = Math.atan2(x1 - x0, z1 - z0);
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, y = g(x, z) - 0.25;
@@ -293,7 +294,7 @@ export function buildLandmarks(scene, world, onStep) {
 function roadside(scene, world, M, K) {
   const sign = canvasTex(1024, 160, (c) => {
     c.fillStyle = '#1d3f36'; c.fillRect(0, 0, 1024, 160); c.strokeStyle = '#d7a945'; c.lineWidth = 10; c.strokeRect(10, 10, 1004, 140);
-    c.fillStyle = '#f6e3b0'; c.font = '104px Jua, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('서라벌 그랑프리', 512, 84);
+    c.fillStyle = '#f6e3b0'; c.font = '104px Jua, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('그랑프리', 512, 84);
   });
   const signM = mat({ map: sign, roughness: 0.5, emissiveMap: sign, emissive: '#ffffff', emissiveIntensity: 0.35 });
   const flags = [], gates = [];
@@ -313,11 +314,15 @@ function roadside(scene, world, M, K) {
   flags.forEach((f, i) => { o.position.set(f[0], f[1] - 0.1, f[2]); o.rotation.y = f[3]; o.updateMatrix(); cloth.setMatrixAt(i, o.matrix); pole.setMatrixAt(i, o.matrix); cloth.setColorAt(i, col.set(['#2357b5', '#c62f28', '#e8b21f', '#f2efe6', '#24262c'][f[4]])); });
   cloth.frustumCulled = pole.frustumCulled = false; cloth.castShadow = true; scene.add(cloth, pole);
 
-  const ch = canvasTex(128, 128, (c) => { c.fillStyle = '#e9b50c'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#111'; c.beginPath(); [[30, 12], [66, 12], [104, 64], [66, 116], [30, 116], [66, 64]].forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.fill(); });
+  chevrons(scene, world);
+}
+/** 급한 굽이 바깥쪽 화살표 표지 */
+export function chevrons(scene, world) {
+  const o = new THREE.Object3D(), ch = canvasTex(128, 128, (c) => { c.fillStyle = '#e9b50c'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#111'; c.beginPath(); [[30, 12], [66, 12], [104, 64], [66, 116], [30, 116], [66, 64]].forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.fill(); });
   const spots = [];
   for (const r of world.roads) for (let s = r.from; s < r.to; s += 6) {
     const p = r.path, i = s % p.n, k = p.k[i];
-    if (Math.abs(k) < 1 / 75) continue;
+    if (Math.abs(k) < 1 / 75 || p.kind?.[i] === 2) continue;
     const sg = k > 0 ? -1 : 1, x = p.x[i] + p.nx[i] * sg * 9.4, z = p.z[i] + p.nz[i] * sg * 9.4; // 굽은 바깥쪽
     if (world.roadDist(x, z) < 8) continue;
     spots.push([x, p.y[i] + 1.35, z, Math.atan2(p.tx[i], p.tz[i]) + Math.PI + sg * -0.5, k > 0 ? 1 : -1]);

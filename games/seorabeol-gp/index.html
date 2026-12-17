@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#16211d" />
-  <meta name="description" content="첨성대에서 보문호, 토함산, 불국사, 월정교까지. 경주를 달리는 3D 레이싱 게임" />
-  <title>서라벌 그랑프리</title>
+  <meta name="description" content="경주, 통영, 거제의 실제 길을 달리는 3D 레이싱 게임" />
+  <title>그랑프리</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;600&family=Jua&display=swap" rel="stylesheet" />
@@ -16,17 +16,17 @@
 </head>
 <body data-view="loading">
   <noscript>이 게임은 자바스크립트가 필요해요.</noscript>
-  <canvas id="gl" aria-label="경주를 달리는 3D 화면"></canvas>
+  <canvas id="gl" aria-label="도로를 달리는 3D 화면"></canvas>
 
   <section id="loading" class="view">
-    <h1>서라벌 그랑프리</h1>
+    <h1>그랑프리</h1>
     <div class="bar"><i id="load-bar"></i></div>
-    <p id="load-text" role="status">경주 지형을 다지는 중…</p>
+    <p id="load-text" role="status">지도를 펼치는 중…</p>
   </section>
 
   <section id="menu" class="view" aria-label="경주 준비">
     <div class="panel">
-      <header><h1>서라벌 그랑프리</h1><a href="../../">다른 게임 고르기</a></header>
+      <header><h1>그랑프리</h1><a href="../../">다른 게임 고르기</a></header>
       <nav class="tabs" role="tablist">
         <button role="tab" data-tab="course" aria-selected="true">코스</button>
         <button role="tab" data-tab="car" aria-selected="false">자동차</button>
@@ -45,6 +45,7 @@
             <ul id="net-list"></ul>
           </div>
         </div>
+        <div id="regions" class="seg" role="radiogroup" aria-label="지역"></div>
         <div id="courses" class="list" role="radiogroup" aria-label="코스"></div>
         <div id="levels" class="seg" role="radiogroup" aria-label="상대 실력"></div>
         <div id="fills" class="seg" role="radiogroup" aria-label="빈자리"></div>
@@ -69,8 +70,8 @@
         <label class="row">자동 가속(터치 화면) <input id="opt-auto" type="checkbox" /></label>
         <label class="row">화면 흔들림·흐림 <input id="opt-shake" type="checkbox" /></label>
         <p class="keys">자판: 방향키 또는 WASD로 운전, 스페이스 드리프트, R 되감기, C 시점, Esc 멈춤. 게임패드도 쓸 수 있어요.</p>
-        <p class="keys">지도는 실제 방향을 따르되 거리를 줄였어요. 진짜 월정교는 걸어서만 건널 수 있어요. 보문호 윤곽과 유적 위치: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자</p>
-        <p class="keys">자동차 모델: <a href="https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705" target="_blank" rel="noopener">Tesla M3 model</a> © wintrez, <a href="https://sketchfab.com/3d-models/tesla-model-y-2021-c0a86cac582d4b33aba0fb1b1912d970" target="_blank" rel="noopener">Tesla Model Y 2021</a> © 763468712. 둘 다 <a href="https://creativecommons.org/licenses/by/4.0/deed.ko" target="_blank" rel="noopener">CC BY 4.0</a>이며 가볍게 줄이고 색을 바꿨어요. 이 게임은 테슬라와 관계가 없고, 테슬라 이름과 상표는 Tesla, Inc.의 것이에요.</p>
+        <p class="keys">경주 지도는 실제 방향을 따르되 거리를 줄였고, 진짜 월정교는 걸어서만 건널 수 있어요. 통영과 거제는 실제 길과 해안선, 건물 자리를 썼고, 자료가 없는 곳의 건물은 어림해서 채웠어요. 한산도는 0.65배, 거가대교와 신거제대교 코스는 0.8배 크기예요. 지도 자료: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자. 땅 높이: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a></p>
+        <p class="keys">자동차 모델: <a href="https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705" target="_blank" rel="noopener">Tesla M3 model</a> © wintrez, <a href="https://sketchfab.com/3d-models/tesla-model-y-2021-c0a86cac582d4b33aba0fb1b1912d970" target="_blank" rel="noopener">Tesla Model Y 2021</a> © 763468712, <a href="https://sketchfab.com/3d-models/tesla-cybertruck-8950fc178e254c9198b2a8555ef1590a" target="_blank" rel="noopener">Tesla Cybertruck</a> © TAIGA-ZOE. 모두 <a href="https://creativecommons.org/licenses/by/4.0/deed.ko" target="_blank" rel="noopener">CC BY 4.0</a>이며 가볍게 줄이고 색을 바꿨어요. 이 게임은 테슬라와 관계가 없고, 테슬라 이름과 상표는 Tesla, Inc.의 것이에요.</p>
       </div>
       <button id="go" class="go">출발하기</button>
     </div>

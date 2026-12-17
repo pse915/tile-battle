@@ -1,0 +1,105 @@
+// 통영·거제 지도: 실제 길·해안선·높이·건물 자료(../../maps/*.json, tools/gp-maps.mjs가 만듦)를 세계 설계도로 바꿈
+// 높이는 바다가 40이 되게 올려 둠 (안개와 난간 규칙이 경주와 같은 높이에서 맞음)
+import { rawPath, ss, rng, noise, fbm, RAIL_AT } from '../course.js';
+
+export const SEA = 40;
+const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
+const bytes = (s) => { if (typeof Buffer !== 'undefined') { const b = Buffer.from(s, 'base64'); return new Uint8Array(b); } const t = atob(s), o = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) o[i] = t.charCodeAt(i); return o; };
+const plain = (s) => new Int16Array(bytes(s).buffer);
+const sum = (s, k) => { const d = plain(s), o = new Float32Array(d.length); let p = 0; for (let i = 0; i < d.length; i++) o[i] = (p += d[i]) * k; return o; };
+const bil = (d, w, h, u, v) => { u = clamp(u, 0, w - 1.001); v = clamp(v, 0, h - 1.001); const i = u | 0, j = v | 0, q = j * w + i; return lerp(lerp(d[q], d[q + 1], u - i), lerp(d[q + w], d[q + w + 1], u - i), v - j); };
+
+export function coastMap(J) {
+  const { x0, z0, x1, z1, cell, scale } = J, B = { x0, z0, x1, z1, cell };
+  const dem = sum(J.h.d, 0.1), sd = sum(J.sd.d, 0.5), far = sum(J.far.d, 1);
+  const demAt = (x, z) => bil(dem, J.h.w, J.h.h, (x - x0) / J.h.st, (z - z0) / J.h.st);
+  const shore = (x, z) => (x < x0 || z < z0 || x > x1 || z > z1 ? 99 : bil(sd, J.sd.w, J.sd.h, (x - x0) / J.sd.st, (z - z0) / J.sd.st));
+  const P = J.path, y = sum(P.y, 0.02); for (let i = 0; i < y.length; i++) y[i] += SEA;
+  const kind = bytes(P.k), path = rawPath(sum(P.x, 1 / 6), y, sum(P.z, 1 / 6), kind, { open: J.open, s0: J.s0, fin: J.fin });
+
+  // ---- 건물과 골목 풀기 ----
+  const houses = [], streets = [], b = plain(J.bld), s = plain(J.streets);
+  for (let i = 0; i < b.length; i += 3 + b[i + 2] * 2) { const p = []; for (let k = 0; k < b[i + 2]; k++) p.push([b[i + 3 + k * 2] / 5, b[i + 4 + k * 2] / 5]); houses.push({ kind: b[i], lv: b[i + 1], p, x: p.reduce((a, q) => a + q[0], 0) / p.length, z: p.reduce((a, q) => a + q[1], 0) / p.length }); }
+  // 따로 빚어 세우는 명소 자리의 건물은 뺌
+  for (let i = houses.length; i--; ) { const h = houses[i], r = Math.max(...h.p.map((q) => Math.hypot(q[0] - h.x, q[1] - h.z))); if (J.places.some((q) => q.r && Math.hypot(q.x - h.x, q.z - h.z) < q.r * 0.8 * scale + r * 0.6)) houses.splice(i, 1); }
+  for (let i = 0; i < s.length; i += 2 + s[i + 1] * 2) { const p = []; for (let k = 0; k < s[i + 1]; k++) p.push([s[i + 2 + k * 2] / 5, s[i + 3 + k * 2] / 5]); streets.push({ w: s[i] / 10, p }); }
+  // 골목 가장자리까지 거리 무늬 (128이 길 가장자리, 한 칸 5cm). 땅 셰이더가 이걸로 골목을 그림
+  const st = cell / 2, tw = (x1 - x0) / st, th = (z1 - z0) / st, tex = new Uint8Array(tw * th), K = 20;
+  const near = (p, q, r, f) => {
+    const dx = q[0] - p[0], dz = q[1] - p[1], L = dx * dx + dz * dz || 1;
+    const i0 = Math.max(0, Math.floor((Math.min(p[0], q[0]) - r - x0) / st)), i1 = Math.min(tw - 1, Math.ceil((Math.max(p[0], q[0]) + r - x0) / st)), j0 = Math.max(0, Math.floor((Math.min(p[1], q[1]) - r - z0) / st)), j1 = Math.min(th - 1, Math.ceil((Math.max(p[1], q[1]) + r - z0) / st));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = x0 + (i + 0.5) * st, z = z0 + (j + 0.5) * st, t = clamp(((x - p[0]) * dx + (z - p[1]) * dz) / L); f(j * tw + i, Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z)); }
+  };
+  for (const r of streets) for (let i = 1; i < r.p.length; i++) near(r.p[i - 1], r.p[i], r.w / 2 + 6, (o, d) => { const v = clamp(128 - (d - r.w / 2) * K, 0, 255); if (v > tex[o]) tex[o] = v; });
+  const street = (x, z) => { const i = Math.floor((x - x0) / st), j = Math.floor((z - z0) / st); return i < 0 || j < 0 || i >= tw || j >= th ? 9 : (128 - tex[j * tw + i]) / K; };
+  // 시가지 정도 (8m쯤 칸)
+  const uc = cell * 2, uw = (x1 - x0) / uc + 1, uh = (z1 - z0) / uc + 1, ub = new Float32Array(uw * uh), occ = new Uint8Array(uw * uh);
+  for (const h of houses) {
+    const r = Math.max(...h.p.map((q) => Math.hypot(q[0] - h.x, q[1] - h.z))), R = r + 24, i0 = Math.max(0, Math.floor((h.x - R - x0) / uc)), i1 = Math.min(uw - 1, (h.x + R - x0) / uc), j0 = Math.max(0, Math.floor((h.z - R - z0) / uc)), j1 = Math.min(uh - 1, (h.z + R - z0) / uc);
+    h.r = r;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(x0 + i * uc - h.x, z0 + j * uc - h.z), o = j * uw + i; ub[o] = Math.min(1, ub[o] + (1 - ss(r * 0.6, R, d)) * (h.kind ? 0.55 : 0.34)); if (d < r + 5) occ[o] = 1; }
+  }
+  const urban = (x, z) => bil(ub, uw, uh, (x - x0) / uc, (z - z0) / uc), busy = (x, z) => occ[clamp(Math.round((z - z0) / uc), 0, uh - 1) * uw + clamp(Math.round((x - x0) / uc), 0, uw - 1)] > 0;
+
+  // ---- 물길 ----
+  const rv = J.rivers.map((r) => { const p = []; for (let i = 0; i < r.p.length; i += 2) p.push([r.p[i], r.p[i + 1]]); return { w: r.w, p }; });
+  const river = (x, z) => { let m = 99; for (const r of rv) for (let i = 1; i < r.p.length; i++) { const p = r.p[i - 1], q = r.p[i]; if (Math.abs(x - (p[0] + q[0]) / 2) > 140 + Math.abs(q[0] - p[0]) / 2 || Math.abs(z - (p[1] + q[1]) / 2) > 140 + Math.abs(q[1] - p[1]) / 2) continue; const dx = q[0] - p[0], dz = q[1] - p[1], t = clamp(((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1)); m = Math.min(m, Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z) - r.w / 2); } return m; };
+  const fields = { hansando: 0.4, sadeung: 0.62, gohyeon: 0.5, geoga: 0.3 }[J.id] || 0;
+
+  for (const q of J.places) if (q.id === 'hs-turtle') for (let d = 0; d < 600; d += 5) { const a = d * 0.7, x = q.x - d * 0.2 + Math.cos(a) * d, z = q.z + Math.sin(a) * d; if (shore(x, z) < -20) { q.x = x; q.z = z; break; } } // 등대는 물 위 암초에
+  const map = {
+    id: J.id, data: J, coast: true, bounds: B, places: J.places, spots: J.spots, houses, streets, rivers: rv, spans: J.spans, sea: SEA, scale, quay: true, urban, street, river,
+    tex: { data: tex, w: tw, h: th }, demAt,
+    waters: [{ y: SEA, box: [x0, z0, x1, z1], st: cell * 2, sea: true }],
+    layout: () => ({ paths: [path], roads: [{ path, from: 0, to: path.open ? path.n - 1 : path.n, closed: !path.open }] }),
+    natural(x, z, rd = 999) {
+      const d = shore(x, z), e = demAt(x, z);
+      // 마을과 길가 바다는 축대, 나머지는 완만한 바닷가
+      const wall = Math.max(ss(60, 30, rd), ss(0.15, 0.5, urban(x, z)), ss(0.42, 0.55, noise(x / 170, z / 170)));
+      if (d < 0) return SEA - 0.5 - Math.min(13, -d * 0.2) - wall * 2.2 * ss(0.5, -3, d);
+      let h = SEA + lerp(Math.min(e + 0.3, 0.15 + d * 0.15), Math.max(e, 1.6) * ss(-1, 4, d), wall) + (e > 14 ? (fbm(x / 60, z / 60, 3) - 0.45) * Math.min(9, (e - 14) * 0.3) : 0);
+      if (rv.length) { const q = river(x, z); if (q < 9) h -= 3 * ss(6, 0, q); }
+      return h;
+    },
+    bank: (x, z, rd) => (shore(x, z) < 1 ? 1 - ss(9.6, 12, rd) : 1),
+    shore, waterAt: (x, z) => (shore(x, z) < 0 ? SEA : -99),
+    rail(p, i, at, w) {
+      const k = kind[i]; if (k) return k === 1 ? 4 : 3;
+      const a = at(11), c = at(17), e = at(24);
+      if (Math.min(street(...a), street(...at(14))) < 0.5) return urban(...c) > 0.25 ? 6 : 0; // 골목 입구는 방호벽으로 막음
+      if (Math.min(shore(...a), shore(...c), shore(...e)) < 2) return urban(p.x[i], p.z[i]) > 0.3 ? 2 : 1;
+      if (Math.max(urban(...c), urban(...e)) > 0.3) return 5;
+      return p.y[i] > SEA + 22 || w.heightAt(...at(20)) < p.y[i] - 2.5 || rv.length && river(...c) < 4 ? 1 : 0;
+    },
+    deck: (p, i) => kind[i] > 0, noLamp: (x, z, i) => kind[i] === 2,
+    mix(w, x, z) {
+      const h = w.heightAt(x, z) - SEA, rd = w.roadDist(x, z), u = urban(x, z), d = shore(x, z), sl = Math.abs(w.heightAt(x + 8, z) - w.heightAt(x - 8, z)) + Math.abs(w.heightAt(x, z + 8) - w.heightAt(x, z - 8));
+      let pave = Math.max(ss(0.12, 0.5, u), d < 14 ? 1 - ss(3, 14, d) : 0);
+      for (const q of J.places) if (q.r) pave = Math.max(pave, 1 - ss(q.r * 0.6 * scale, q.r * 0.95 * scale, Math.hypot(x - q.x, z - q.z)));
+      const forest = Math.max(ss(9, 22, h + (noise(x / 40, z / 40) - 0.5) * 12), ss(2.5, 5, sl)) * (1 - u) * ss(10, 20, rd) * ss(4, 10, d) * (1 - pave);
+      const field = fields && sl < 2.2 && rd > 13 && u < 0.2 ? ss(1 - fields, 1.08 - fields, noise(x / 110 + 5, z / 80) * 0.6 + 0.4 * noise(x / 400, z / 400 + 3) + 0.14) * (1 - forest) * ss(13, 20, rd) * ss(10, 24, d) * (1 - ss(0.05, 0.2, u)) : 0;
+      return [pave, forest, field, (1 - pave) * (1 - forest * 0.6) * (1 - field) * ss(-0.5, 1.5, street(x, z))];
+    },
+    far: (x, z) => SEA + bil(far, J.far.n, J.far.n, (x - J.far.x) / J.far.st, (z - J.far.z) / J.far.st),
+    plant(w) {
+      const r = rng(77), T = [[], [], [], []], put = (k, x, z, sc = 1) => T[k].push({ x, z, y: w.heightAt(x, z) - 0.15, s: sc * (0.82 + r() * 0.4), a: r() * 6.28, c: 0.78 + r() * 0.42 });
+      const free = (x, z, pad) => w.roadDist(x, z) > 9.8 && shore(x, z) > 2.5 && street(x, z) > 1 && !busy(x, z) && river(x, z) > 2 && !J.places.some((q) => q.r && Math.hypot(q.x - x, q.z - z) < q.r * scale + pad);
+      const main = { tongyeong: 0, jungnim: 0, hansando: 0, gohyeon: 3, geoga: 1, sadeung: 0 }[J.id], alt = { tongyeong: 1, jungnim: 2, hansando: 1, gohyeon: 0, geoga: 2, sadeung: 2 }[J.id];
+      for (let i = 3; i < path.n - 3; i++) for (const g of [-1, 1]) {
+        if (kind[i] || (i + (g > 0 ? 2 : 0)) % (urban(path.x[i], path.z[i]) > 0.3 ? 6 : 5)) continue;
+        const l = g * (10.5 + r() * 0.7), x = path.x[i] + path.nx[i] * l, z = path.z[i] + path.nz[i] * l;
+        if (w.roadDist(x, z) > 9.8 && shore(x, z) > 2.5 && street(x, z) > 0.6 && !houses.some((h) => Math.hypot(h.x - x, h.z - z) < h.r * 0.75 + 1.2)) put(Math.floor(i / 220) % 3 === 2 ? alt : main, x, z, 0.82);
+      }
+      const A = (x1 - x0) * (z1 - z0), N = Math.min(150000, A / 130), cap = 36000; let made = 0;
+      for (let n = 0; n < N && made < cap; n++) {
+        const x = x0 + 30 + r() * (x1 - x0 - 60), z = z0 + 30 + r() * (z1 - z0 - 60); if (shore(x, z) < 3) continue;
+        const rd = w.roadDist(x, z), h = w.heightAt(x, z) - SEA, sl = Math.abs(w.heightAt(x + 8, z) - w.heightAt(x - 8, z)) + Math.abs(w.heightAt(x, z + 8) - w.heightAt(x, z - 8)), q = noise(x / 85, z / 85);
+        const wood = Math.max(ss(9, 22, h), ss(2, 5, sl)), p = Math.max(wood * (0.35 + q * 0.8), 0.05 * q);
+        if (r() > p || rd < 15 || !free(x, z, 5) || (urban(x, z) > 0.5 && wood < 0.5)) continue;
+        put(r() < 0.6 ? 1 : r() < 0.75 ? 2 : r() < 0.6 ? 0 : 3, x, z, 1.05); made++;
+      }
+      return T;
+    },
+  };
+  return map;
+}

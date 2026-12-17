@@ -7,6 +7,8 @@ export const G = {
   uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() },
   uFogDen: { value: 0.0003 }, uCloud: { value: 0.5 },
   uGrassA: { value: new THREE.Color() }, uGrassB: { value: new THREE.Color() }, uFieldA: { value: new THREE.Color() }, uFloor: { value: new THREE.Color() },
+  uRock: { value: 0 }, // 비탈이 얼마나 더 가팔라야 바위가 드러나는지
+  uPave: { value: new THREE.Color(0.42, 0.37, 0.3) }, // 포장한 땅 색 (지도마다 다름)
   uNoise: { value: null },
 };
 

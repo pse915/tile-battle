@@ -1,4 +1,4 @@
-/* 서라벌 그랑프리 — 단청 다섯 색에서 뽑은 화면 색: 뇌록, 석간주, 치자 노랑, 분, 먹 */
+/* 그랑프리 — 단청 다섯 색에서 뽑은 화면 색: 뇌록, 석간주, 치자 노랑, 분, 먹 */
 :root { --ink: #14201c; --ink2: #1d2d27; --jade: #57b598; --ochre: #c4472f; --gold: #f2b632; --powder: #f5efe0; --dim: #b9c6bd; --disp: 'Do Hyeon', sans-serif; --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px); }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; background: var(--ink); color: var(--powder); font: 400 15px/1.5 'IBM Plex Sans KR', sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }

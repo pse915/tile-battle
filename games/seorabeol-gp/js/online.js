@@ -80,7 +80,7 @@ export class RaceNet {
 export function receive(c, s, now) {
   const age = Math.max(0, Math.min(0.5, (now - s[1]) / 1000)), [, , x, y, z, h, vx, vy, r, steer, flag, total] = s, hh = h - r * age * 0.5, n = (c.net ||= {});
   n.x = x + (Math.sin(hh) * vx - Math.cos(hh) * vy) * age; n.z = z + (Math.cos(hh) * vx + Math.sin(hh) * vy) * age; n.y = y; n.h = h - r * age; n.vx = vx; n.vy = vy; n.r = r; n.steer = steer; n.flag = flag; n.t = 0;
-  c.tr.total = total; c.tr.i = ((total % c.tr.p.n) + c.tr.p.n) % c.tr.p.n;
+  c.tr.total = total; c.tr.i = c.tr.p.at(c.tr.p.s0 + total);
   const b = c.b; if (Math.hypot(n.x - b.x, n.z - b.z) > 14) { b.x = n.x; b.z = n.z; b.h = n.h; b.y = y; c.p.x = null; }
 }
 /** 남의 차 한 걸음: 받은 속도로 계속 가면서 어긋난 만큼 부드럽게 맞춤 */

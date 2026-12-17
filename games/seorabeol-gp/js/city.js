@@ -1,0 +1,192 @@
+// 해안 도시: 실제 건물 윤곽을 세운 집·아파트·상가, 다리와 굴
+import * as THREE from 'three';
+import { mat, canvasTex } from './gfx.js';
+import { rng, ss } from './course.js';
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const SIGNS = {
+  common: ['미용실', '약국', '분식', '중국집', '세탁소', '치과의원', '커피', '문구점', '빵집', '철물점', '안경원', '꽃집', '부동산', '태권도', '피아노 학원', '수학 학원', '정육점', '치킨', '노래방', '은행', '서점', '사진관', '슈퍼', '이발소'],
+  ty: ['충무김밥', '꿀빵', '다찌집', '굴국밥', '중앙시장', '활어회', '건어물', '나전칠기', '멍게비빔밥', '시락국', '누비 공방', '여객선 매표', '뚱보 김밥', '횟집', '낚시점', '해물탕'],
+  gj: ['멸치쌈밥', '대구탕', '고현시장', '횟집', '굴구이', '유자빵', '작업복', '조선소 식당', '낚시점', '바람의 언덕', '해물찜', '물회', '몽돌 커피', '돼지국밥', '밀면', '철판구이'],
+};
+function signTex(ty) {
+  const L = [...SIGNS.common, ...(ty ? SIGNS.ty : SIGNS.gj), ...SIGNS.common.slice(0, 8), ...(ty ? SIGNS.ty : SIGNS.gj)], C = [['#b3261e', '#fff'], ['#1c4fa0', '#fff'], ['#f2efe6', '#1b1b1b'], ['#17693f', '#fff'], ['#f0b81e', '#2b1a08'], ['#2b2d33', '#f5d36b'], ['#f2efe6', '#b3261e'], ['#0f6f7a', '#fff']];
+  const t = canvasTex(1024, 1024, (c) => {
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (let i = 0; i < 64; i++) { const x = (i % 4) * 256, y = (i >> 2) * 64, [b, f] = C[(i * 5 + (i >> 2)) % 8]; c.fillStyle = b; c.fillRect(x, y, 256, 64); c.fillStyle = f; c.font = '42px Jua, sans-serif'; c.fillText(L[i], x + 128, y + 35, 236); }
+  });
+  t.flipY = false; t.needsUpdate = true; return t;
+}
+
+/** kind 0 집, 1 아파트, 2 상가, 3 공공, 4 공장, 5 창고 */
+function facade(sign) {
+  return mat({ roughness: 0.85 }, {
+    uniforms: { uSign: { value: sign } },
+    vh: 'attribute vec4 aB; varying vec4 vB; varying vec2 vF; varying float vTop;', v: 'vB = aB; vF = uv; vTop = normal.y;',
+    fh: 'varying vec4 vB; varying vec2 vF; varying float vTop; uniform sampler2D uSign; float gGl, gLit, gSg; vec3 gSc;\nfloat hh(float n){ return fract(sin(n * 91.345) * 47453.5453); }\nvec3 pick(float s, vec3 a, vec3 b, vec3 c, vec3 d){ return s < .3 ? a : s < .55 ? b : s < .8 ? c : d; }',
+    color: /* glsl */ `
+      gGl = 0.; gLit = 0.; gSg = 0.; gSc = vec3(0.); float k = vB.x, s = vB.y, len = vB.z, H = vB.w, n = texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .11).g, s2 = hh(s * 7.1), s3 = hh(s * 13.7);
+      float px = max(fwidth(vF.x), fwidth(vF.y)), far = smoothstep(.25, 1.1, px);
+      vec3 wall;
+      if (k < .5) wall = pick(s, vec3(.72, .69, .62), vec3(.62, .55, .44), vec3(.5, .25, .17), vec3(.66, .7, .7));
+      else if (k < 1.5) wall = pick(s, vec3(.74, .72, .67), vec3(.7, .66, .58), vec3(.72, .74, .75), vec3(.76, .71, .64));
+      else if (k < 2.5) wall = pick(s, vec3(.6, .57, .52), vec3(.45, .24, .17), vec3(.66, .66, .64), vec3(.36, .37, .4));
+      else if (k < 3.5) wall = pick(s, vec3(.66, .6, .52), vec3(.55, .3, .22), vec3(.7, .7, .68), vec3(.6, .62, .62));
+      else wall = pick(s, vec3(.48, .58, .66), vec3(.62, .64, .64), vec3(.3, .42, .52), vec3(.6, .57, .5));
+      vec3 col = wall * (.84 + .28 * n);
+      if (vTop > .5) { // 옥상: 초록 방수 칠이 흔함
+        col = s2 < .5 ? vec3(.12, .3, .17) : s2 < .7 ? vec3(.36, .36, .35) : s2 < .85 ? vec3(.42, .17, .1) : vec3(.15, .26, .38);
+        if (k > .5 && k < 1.5) col = vec3(.34, .34, .33); if (k > 3.5) col = s2 < .5 ? vec3(.2, .34, .5) : vec3(.5, .52, .53);
+        col *= .7 + .5 * n;
+      } else if (vTop > .15) { // 기운 지붕
+        col = s2 < .35 ? vec3(.5, .14, .06) : s2 < .62 ? vec3(.06, .16, .34) : s2 < .8 ? vec3(.13, .14, .16) : vec3(.12, .28, .18);
+        col *= .75 + .4 * n; col *= mix(.8 + .2 * step(.2, fract(vF.y / .42)), .96, far);
+      } else if (k < 3.5 && len > 2.4 && vF.y > 0.) {
+        bool apt = k > .5 && k < 1.5, shop = k > 1.5 && k < 2.5; float fh = apt ? 2.9 : k < .5 ? 2.9 : 3.4, ww = apt ? 3.6 : k < .5 ? 3.1 : 2.6;
+        float nc = max(1., floor(len / ww)), cu = vF.x / len * nc, fl = floor(vF.y / fh), fu = fract(cu), fv = fract(vF.y / fh), id = hh(s * 17. + floor(cu) * 3.7 + fl * 11.3 + floor(len * 10.));
+        float top = floor(H / fh + .05), ok = step(fl, top - .5);
+        bool side = apt && len < 15.;
+        vec2 a = apt ? vec2(.09, .91) : k < .5 ? vec2(.26, .74) : vec2(.1, .9), b = apt ? vec2(.3, .88) : k < .5 ? vec2(.34, .76) : vec2(.3, .82);
+        vec2 e = vec2(px * nc / len, px / fh);
+        float w = smoothstep(a.x - e.x, a.x + e.x, fu) * smoothstep(a.y + e.x, a.y - e.x, fu) * smoothstep(b.x - e.y, b.x + e.y, fv) * smoothstep(b.y + e.y, b.y - e.y, fv) * ok;
+        float fr = max(smoothstep(.03, .0, abs(fu - .5) * len / nc - .0), smoothstep(.04, .0, abs(fv - (b.x + b.y) * .5) * fh)) * (apt ? 1. : .6) * (1. - far);
+        if (side) { w = 0.; float band = step(abs(vF.x / len - .5), .17) * step(H - 11., vF.y) * step(vF.y, H - 2.); vec3 ac = pick(s3, vec3(.1, .3, .5), vec3(.5, .2, .1), vec3(.15, .4, .3), vec3(.4, .35, .1)); col = mix(col, ac, band); }
+        if (apt) { col = mix(col, col * .78, smoothstep(.1, .06, fv) * (1. - far * .6)); if (fl < 1.5) col = mix(col, vec3(.4, .36, .32) * (.8 + .3 * n), .8); }
+        bool g0 = shop && fl < .5;
+        if (g0) { // 가게: 큰 유리와 간판
+          float sn = max(1., floor(len / 4.4)), su = vF.x / len * sn, sid = floor(hh(s * 5. + floor(su) * 2.3 + floor(len)) * 64.), y = (vF.y - 2.55) / .85;
+          w = smoothstep(.05, .07, fract(su)) * smoothstep(.95, .93, fract(su)) * step(.35, vF.y) * step(vF.y, 2.4); fr = smoothstep(.04, .0, abs(fract(su) - .5) * len / sn) * (1. - far);
+          float in_ = step(0., y) * step(y, 1.) * step(.03, fract(su)) * step(fract(su), .97);
+          vec2 q = vec2((mod(sid, 4.) + clamp((fract(su) - .03) / .94, .01, .99)) / 4., (floor(sid / 4.) + clamp(1. - y, .02, .98)) / 16.);
+          gSc = textureGrad(uSign, q, vec2(px / len * sn / 4., 0.), vec2(0., px / .85 / 16.)).rgb; gSg = in_; col = mix(col, gSc, in_); w *= 1. - in_; id = hh(id + 3.);
+        }
+        vec3 gl = mix(vec3(.05, .07, .09), vec3(.2, .24, .27), hh(id * 31.) * .6 + .2 * n); if (hh(id * 7.) < .35) gl = mix(gl, vec3(.45, .43, .38), .6);
+        col = mix(col, mix(gl, vec3(.6), fr), w); gGl = w * (1. - fr); gLit = gGl * (g0 ? 1. : step(apt ? .55 : .72, id));
+        col *= mix(.86 + .14 * smoothstep(0., .5, fv * fh), .97, far);
+      } else if (k > 3.5) col *= mix(.8 + .2 * smoothstep(.2, .5, abs(fract(vF.x / .9) - .5)), .93, far);
+      col *= .72 + .28 * smoothstep(-.5, 2.5, vF.y); diffuseColor.rgb = col;`,
+    rough: 'roughnessFactor = mix(roughnessFactor, .12, gGl);', metal: 'metalnessFactor = .25 * gGl;',
+    emis: `{ float nt = smoothstep(.12, 1., uNight); totalEmissiveRadiance += mix(vec3(1., .72, .4), vec3(.85, .93, 1.), step(.8, hh(vB.y * 3.))) * gLit * nt * 1.1 + gSc * gSg * (.08 + 1.6 * nt); if (vTop < .15) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .66, .36) * nt * .35 * exp(-max(vF.y, 0.) / 5.); }`,
+  });
+}
+
+export function buildCity(scene, world) {
+  const { map } = world, r = rng(19), solids = [], cells = new Map(), island = map.id === 'hansando' || map.id === 'geoga' || map.id === 'sadeung';
+  const M = facade(signTex(['tongyeong', 'jungnim', 'hansando'].includes(map.id)));
+  for (const h of map.houses) { const k = Math.floor(h.x / 420) + ',' + Math.floor(h.z / 420); (cells.get(k) || cells.set(k, []).get(k)).push(h); }
+  for (const L of cells.values()) {
+    const P = [], N = [], U = [], B = [];
+    const tri = (a, b, c, ua, ub, uc, d) => {
+      const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1;
+      for (const [p, q] of [[a, ua], [b, ub], [c, uc]]) { P.push(...p); N.push(n[0] / l, n[1] / l, n[2] / l); U.push(...q); B.push(...d); }
+    };
+    const block = (g, y0, y1, yb, d) => { // g는 위에서 봐서 바깥이 보이는 차례
+      for (let i = 0; i < g.length; i++) {
+        const a = g[i], b = g[(i + 1) % g.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.05) continue;
+        const D = [d[0], d[1], l, y1 - yb], A = [a[0], y0, a[1]], Bb = [b[0], y0, b[1]], C = [b[0], y1, b[1]], E = [a[0], y1, a[1]], q = y0 - yb, t = y1 - yb;
+        tri(A, Bb, C, [0, q], [l, q], [l, t], D); tri(A, C, E, [0, q], [l, t], [0, t], D);
+      }
+    };
+    const flat = (g, y, d) => { const V = g.map((p) => new THREE.Vector2(p[0], p[1])); for (const f of THREE.ShapeUtils.triangulateShape(V, [])) { let [a, b, c] = f.map((i) => [g[i][0], y, g[i][1]]); if ((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]) > 0) [b, c] = [c, b]; tri(a, b, c, [a[0], a[2]], [b[0], b[2]], [c[0], c[2]], d); } };
+    for (const h of L) {
+      let g = h.p, ar = 0; for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length]; ar += a[0] * b[1] - b[0] * a[1]; }
+      if (ar > 0) g = [...g].reverse(); ar = Math.abs(ar) / 2;
+      const ys = g.map((p) => world.heightAt(p[0], p[1])), lo = Math.min(...ys), hi = Math.max(...ys), yb = Math.max(lerp(lo, hi, 0.6), hi - 2.4) + 0.12;
+      const k = h.kind, lv = Math.max(1, h.lv), H = k > 3 ? 4.5 + lv * 2.2 : lv * (k === 0 || k === 1 ? 2.9 : 3.4) + (k === 1 ? 1.2 : k === 2 || k === 3 ? 0.9 : 0.35), y1 = yb + H, sd = r(), d = [k, sd, 0, H];
+      block(g, lo - 1.5, y1, yb, d);
+      const e = (i) => Math.hypot(g[(i + 1) % g.length][0] - g[i][0], g[(i + 1) % g.length][1] - g[i][1]);
+      if (g.length === 4 && k === 0 && lv < 3 && r() < (island ? 0.75 : 0.4) && Math.abs(e(0) - e(2)) < 1 && Math.abs(e(1) - e(3)) < 1) { // 우진각 지붕
+        const q = e(0) >= e(1) ? g : [g[1], g[2], g[3], g[0]], cx = h.x, cz = h.z, o = q.map((p) => { const l = Math.hypot(p[0] - cx, p[1] - cz); return [cx + ((p[0] - cx) * (l + 0.7)) / l, y1 - 0.1, cz + ((p[1] - cz) * (l + 0.7)) / l]; });
+        const L0 = Math.max(e(0), e(1)), W0 = Math.min(e(0), e(1)), t = Math.min(0.46, W0 / L0 / 2), mid = (a, b) => [(a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2], m1 = mid(o[1], o[2]), m0 = mid(o[3], o[0]), yr = y1 + W0 * 0.26, R0 = [lerp(m0[0], m1[0], t), yr, lerp(m0[2], m1[2], t)], R1 = [lerp(m1[0], m0[0], t), yr, lerp(m1[2], m0[2], t)], sl = W0 * 0.56;
+        tri(o[0], o[1], R1, [0, 0], [L0, 0], [L0, sl], d); tri(o[0], R1, R0, [0, 0], [L0, sl], [0, sl], d); tri(o[2], o[3], R0, [0, 0], [L0, 0], [L0, sl], d); tri(o[2], R0, R1, [0, 0], [L0, sl], [0, sl], d); tri(o[1], o[2], R1, [0, 0], [W0, 0], [W0 / 2, sl], d); tri(o[3], o[0], R0, [0, 0], [W0, 0], [W0 / 2, sl], d);
+      } else {
+        flat(g, y1 - (k < 4 ? 0.45 : 0), d);
+        if (ar > 45 && k < 4) { // 옥탑과 물탱크
+          const a = Math.atan2(g[1][1] - g[0][1], g[1][0] - g[0][0]), c = Math.cos(a), s = Math.sin(a), bx = (x, z, w, dd, hh, kd, seed) => { const q = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([u, v]) => [x + (c * u * w - s * v * dd) / 2, z + (s * u * w + c * v * dd) / 2]), o = [kd, seed, 0, hh]; let A = 0; q.forEach((p, i) => { const e2 = q[(i + 1) % 4]; A += p[0] * e2[1] - e2[0] * p[1]; }); if (A > 0) q.reverse(); block(q, y1 - 0.5, y1 + hh, y1 + 99, o); flat(q, y1 + hh, o); };
+          const u = Math.min(...[e(0), e(1)]) * 0.18; bx(h.x, h.z, Math.min(7, e(0) * 0.35), Math.min(5, e(1) * 0.4), k === 1 ? 3.4 : 2.5, k, sd);
+          if (k !== 1 && r() < 0.6) bx(h.x + c * u * 2 - s * u, h.z + s * u * 2 + c * u, 1.5, 1.5, 1.7, 5, r() < 0.6 ? 0.7 : 0.1);
+        }
+      }
+      if (world.roadDist(h.x, h.z) < h.r + 40) for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length], n = Math.max(1, Math.round(e(i) / 2.6)); for (let q = 0; q < n; q++) { const x = lerp(a[0], b[0], q / n), z = lerp(a[1], b[1], q / n); if (world.roadDist(x, z) < 34) solids.push({ x, z, r: 1.5 }); } }
+    }
+    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); G.setAttribute('aB', new THREE.Float32BufferAttribute(B, 4)); G.computeBoundingSphere();
+    const m = new THREE.Mesh(G, M); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
+  }
+  return solids;
+}
+
+/** 단면을 선을 따라 늘인 띠. line: {x,y,z,nx,nz} 배열, sec: [옆, 위] 배열 */
+export function sweep(line, sec, inside = false) {
+  const pos = [], uv = [], idx = [], S = sec.length; let d = 0;
+  line.forEach((p, k) => { if (k) d += Math.hypot(p.x - line[k - 1].x, p.z - line[k - 1].z); for (const [l, h] of sec) { pos.push(p.x + p.nx * l, p.y + h, p.z + p.nz * l); uv.push(d, h); } if (k) for (let q = 0; q < S - 1; q++) { const a = (k - 1) * S + q, b = a + S; inside ? idx.push(a, a + 1, b, a + 1, b + 1, b) : idx.push(a, b, a + 1, a + 1, b, b + 1); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); const o = g.toNonIndexed(); o.computeVertexNormals(); return o;
+}
+export const beam = (a, b, r, n = 4, r2 = r) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), l = A.distanceTo(B), g = new THREE.CylinderGeometry(r2, r, l, n); g.translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.sub(A).normalize())).translate(...a); return g; };
+
+/** 주행로의 다리 몸체와 교각, 이웃 다리, 사장교 탑과 줄, 통영대교 아치 */
+export function buildBridges(scene, world, K, flush) {
+  const { map } = world, p = world.paths[0], L = (i) => ({ x: p.x[i], y: p.y[i], z: p.z[i], nx: p.nx[i], nz: p.nz[i] }), Y = (i) => Math.atan2(p.tx[i], p.tz[i]), runs = [];
+  for (let i = 0; i < p.n; i++) if (p.kind?.[i] === 1) { const a = i; while (i < p.n && p.kind[i] === 1) i++; runs.push([a, i - 1]); }
+  const idle = { x: 0, y: 0, z: 0 }; K.m.identity();
+  const pier = (i, w = 5) => { const q = L(i), g = world.heightAt(q.x, q.z) - 1.5, h = q.y - 2.2 - g; if (h < 2.5 || map.street(q.x, q.z) < 1.5) return; K.at(q.x, g, q.z, Y(i)); K.box('conc', 13, 1.6, 2.6, 0, h - 1.6, 0); K.box('conc', w, h - 1.4, 2.2); if (world.shore(q.x, q.z) < 0) K.box('conc', w + 4, Math.max(1, map.sea + 1.3 - g), 5.5); };
+  const towers = [...(map.spots.two || []).map((s) => [...s, 2]), ...(map.spots.three || []).map((s) => [...s, 3])].map(([x, z, t]) => { let b = 0, d = 1e9; for (let i = 0; i < p.n; i++) { const e = Math.hypot(p.x[i] - x, p.z[i] - z); if (e < d) (d = e), (b = i); } return { i: b, t }; });
+  for (const [a, b] of runs) {
+    const line = []; for (let i = Math.max(0, a - 1); i <= Math.min(p.n - 1, b + 1); i++) line.push(L(i));
+    for (let k = 0; k < line.length - 1; k += 200) { K.m.identity(); K.add('conc', sweep(line.slice(k, k + 201), [[-9.5, 0.02], [-9.6, 0.02], [-9.6, -0.55], [-7.4, -0.9], [-4.6, -2.4], [4.6, -2.4], [7.4, -0.9], [9.6, -0.55], [9.6, 0.02], [9.5, 0.02]], true)); }
+    const T = towers.filter((t) => t.i > a && t.i < b);
+    let arch = null;
+    if (map.id === 'tongyeong' && b - a > 200) { let s = 0, best = [0, 0]; for (let i = a; i <= b + 1; i++) if (i <= b && world.shore(p.x[i], p.z[i]) < 0) s++; else { if (s > best[0]) best = [s, i - s / 2]; s = 0; } arch = [Math.round(best[1]) - 36, Math.round(best[1]) + 36]; }
+    for (let i = a + 12; i < b - 6; i += 22) if (!T.some((t) => Math.abs(t.i - i) < 78) && !(arch && i > arch[0] - 4 && i < arch[1] + 4)) pier(i);
+    for (const t of T) {
+      const q = L(t.i), g = world.heightAt(q.x, q.z) - 2, up = t.t === 2 ? 78 : 54, dk = q.y - g, top = dk + up, gap = Math.min(...T.filter((o) => o !== t).map((o) => Math.abs(o.i - t.i))) * p.ds;
+      K.at(q.x, g, q.z, Y(t.i)); K.box('conc', 34, map.sea + 2 - g, 16); // 바닷속 기초
+      for (const s of [-1, 1]) { K.add('pylon', beam([s * 9, Math.max(0, map.sea + 1 - g), 0], [s * 13, dk - 2, 0], 2.6, 4, 2.1).clone()); K.add('pylon', beam([s * 13, dk - 2.4, 0], [s * 2.2, top, 0], 2.1, 4, 1.3)); }
+      K.box('pylon', 25, 2.4, 3, 0, dk - 5, 0); K.box('pylon', 7.5, 2, 2.4, 0, dk + up * 0.72, 0); K.box('pylon', 5.4, up * 0.16, 2.2, 0, top - up * 0.14, 0); K.solid(-12.6, 0, 2.4).solid(12.6, 0, 2.4);
+      const n = Math.floor(gap / 2 / 12);
+      for (const dir of [-1, 1]) for (let k = 1; k <= n; k++) { const i = Math.round(t.i + (dir * k * 12) / p.ds); if (i < a || i > b) continue; const e = L(i), hy = q.y + up * (0.62 + 0.34 * (k / n)); for (const s of [-1, 1]) { K.m.identity(); const f = (1 - (hy - q.y) / up) * 10.8 + 1.6; K.add('cable', beam([e.x + e.nx * s * 9.6, e.y, e.z + e.nz * s * 9.6], [q.x + q.nx * s * f, hy, q.z + q.nz * s * f], 0.13, 3)); } }
+    }
+    if (arch) {
+      const [A, Z] = arch, h = (t) => -7 + 31 * (1 - (2 * t - 1) ** 2), pt = (i, s, o = 0) => { const q = L(i), t = (i - A) / (Z - A); return [q.x + q.nx * s * 10.2, q.y + h(t) + o * (0.7 + 0.6 * Math.abs(2 * t - 1)), q.z + q.nz * s * 10.2]; };
+      K.m.identity();
+      for (const s of [-1, 1]) for (let i = A; i < Z; i += 3) { const j = Math.min(Z, i + 3); K.add('arch', beam(pt(i, s, 2.6), pt(j, s, 2.6), 0.5, 6)); K.add('arch', beam(pt(i, s), pt(j, s), 0.5, 6)); K.add('arch', beam(pt(i, s), pt(j, s, 2.6), 0.22, 4)); K.add('arch', beam(pt(i, s), pt(i, s, 2.6), 0.22, 4)); const t = (i - A) / (Z - A), q = L(i); if (h(t) > 1.5) K.add('cable', beam([q.x + q.nx * s * 10.2, q.y - 0.4, q.z + q.nz * s * 10.2], pt(i, s), 0.1, 4)); }
+      for (let i = A; i <= Z; i += 6) if (h((i - A) / (Z - A)) > 6.8) { K.add('arch', beam(pt(i, -1, 2.6), pt(i, 1, 2.6), 0.28, 6)); if (i + 6 <= Z && h((i + 6 - A) / (Z - A)) > 6.8) { K.add('arch', beam(pt(i, -1, 2.6), pt(i + 6, 1, 2.6), 0.18, 4)); K.add('arch', beam(pt(i, 1, 2.6), pt(i + 6, -1, 2.6), 0.18, 4)); } }
+      for (const i of [A, Z]) { pier(i, 12); }
+    }
+    flush();
+  }
+  // 이웃 다리
+  for (const s of map.spans) {
+    const P = []; for (let i = 0; i < s.p.length; i += 2) P.push([s.p[i], s.p[i + 1]]);
+    let len = 0; const cum = [0]; for (let i = 1; i < P.length; i++) cum.push((len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]))); if (len < 16) continue;
+    const wide = Math.max(8, s.w), n = Math.ceil(len / 8), g = (q) => Math.max(world.heightAt(...q), map.sea + 1.5), high = /고속|국도/.test(s.name), ya = g(P[0]) + (high ? 7 : 0.2), yb = g(P.at(-1)) + (high ? 7 : 0.2), big = /거가|거제대교|충무/.test(s.name) ? 11 : len > 60 ? 5 : 0.8, line = [];
+    for (let k = 0; k <= n; k++) { const d = (len * k) / n; let j = 1; while (j < P.length - 1 && cum[j] < d) j++; const a = P[j - 1], b = P[j], t = (d - cum[j - 1]) / (cum[j] - cum[j - 1] || 1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = k / n; line.push({ x: lerp(a[0], b[0], t), z: lerp(a[1], b[1], t), y: lerp(ya, yb, u) + big * Math.sin(Math.PI * u) ** 0.8, nx: -(b[1] - a[1]) / l, nz: (b[0] - a[0]) / l }); }
+    const bad = line.some((q) => { const m = world.near(q.x, q.z, idle); return m.road && Math.abs(m.lat) < 12 + wide / 2 && Math.abs(q.y - m.y) < 7; }); if (bad) { if (!high) continue; for (const q of line) { const m = world.near(q.x, q.z, idle); if (m.road && q.y - m.y < 7) q.y = m.y + 7.5; } }
+    const w = wide / 2; K.m.identity(); K.add('conc', sweep(line, [[-w, 1], [-w - 0.3, 1], [-w - 0.3, -0.6], [-w * 0.6, -1.8], [w * 0.6, -1.8], [w + 0.3, -0.6], [w + 0.3, 1], [w, 1], [w, 0], [w, 0]], true)); K.add('asph', sweep(line, [[-w, 1], [-w, 0], [w, 0]]));
+    for (let k = 2; k < line.length - 1; k += 4) { const q = line[k], y = world.heightAt(q.x, q.z) - 1.5; if (q.y - y < 4 || world.roadDist(q.x, q.z) < 13) continue; K.at(q.x, y, q.z, Math.atan2(-q.nz, q.nx) ); K.box('conc', w * 0.9, q.y - 1.6 - y, 1.8); }
+  }
+  flush();
+}
+
+/** 굴: 안쪽 벽과 불빛, 어귀의 옹벽 */
+export function buildTunnels(scene, world, K) {
+  const p = world.paths[0]; if (!world.portals.length) return;
+  const sec = [[-9.45, -0.6], [-9.45, 2.4]]; for (let i = 1; i < 12; i++) { const a = Math.PI - (Math.PI * i) / 12; sec.push([Math.cos(a) * 9.45, 2.4 + Math.sin(a) * 5]); } sec.push([9.45, 2.4], [9.45, -0.6]);
+  const m = mat({ roughness: 0.6, side: THREE.DoubleSide }, {
+    vh: 'varying vec2 vT;', v: 'vT = uv;', fh: 'varying vec2 vT; vec3 gT; float gL;',
+    color: /* glsl */ `float n = texture2D(uNoise, vT * .13).g, f = smoothstep(120., 20., length(vViewPosition)), tile = max(smoothstep(.46, .5, abs(fract(vT.x / 2.4) - .5)), smoothstep(.45, .5, abs(fract(vT.y / .8) - .5))) * f;
+      vec3 c = vT.y < 3.2 ? vec3(.62, .62, .58) * (1. - .25 * tile) : vec3(.3, .29, .28) * (.7 + .6 * n); c = mix(c, vec3(.1, .25, .42), smoothstep(.1, .06, abs(vT.y - 3.3)));
+      gL = step(abs(vT.y - 6.1), .13) * step(abs(fract(vT.x / 12.) - .5), .17); float seg = (fract(vT.x / 12.) - .5) * 12.;
+      gT = c * vec3(1., .9, .72) * (.42 + .75 * exp(-seg * seg / 9.) * smoothstep(0., 6., vT.y)); diffuseColor.rgb = c * .06;`,
+    emis: 'totalEmissiveRadiance += gT * .95 + vec3(1., .86, .6) * gL * 5.;',
+  });
+  for (let i = 0; i < p.n; i++) if (p.kind[i] === 2) {
+    let b = i; while (b < p.n && p.kind[b] === 2) b++; const A = Math.max(0, i - 5), Z = Math.min(p.n - 1, b + 4), line = [];
+    for (let k = A; k <= Z; k++) line.push({ x: p.x[k], y: p.y[k], z: p.z[k], nx: p.nx[k], nz: p.nz[k] });
+    for (let k = 0; k < line.length - 1; k += 120) { const g = sweep(line.slice(k, k + 121), sec, true), uv = g.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setX(q, uv.getX(q) + (A + k) * p.ds); const t = new THREE.Mesh(g, m); t.castShadow = t.receiveShadow = true; scene.add(t); }
+    i = b;
+  }
+  for (const q of world.portals) {
+    const i = p.at(q.i - q.s * 5), s = new THREE.Shape([[-15, -3], [15, -3], [15, 8.6], [11, 10.6], [-11, 10.6], [-15, 8.6]].map((a) => new THREE.Vector2(...a))); s.holes.push(new THREE.Path([...sec].reverse().map((a) => new THREE.Vector2(a[0] * 0.985, a[1]))));
+    K.at(p.x[i], p.y[i], p.z[i], Math.atan2(p.tx[i] * q.s, p.tz[i] * q.s)); K.add('conc', new THREE.ExtrudeGeometry(s, { depth: 11, bevelEnabled: false, curveSegments: 4 })); K.box('conc', 24, 0.9, 1, 0, 8.6, -0.5);
+  }
+}

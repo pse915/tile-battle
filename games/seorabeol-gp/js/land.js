@@ -1,10 +1,10 @@
 // 땅: 지형 조각(LOD), 먼 산, 길, 난간
 import * as THREE from 'three';
 import { BUMP, mat } from './gfx.js';
-import { WORLD, RAIL_AT, PLACES, TOMBS, baseHeight, lakeDist, riverDist, ss, fbm, noise } from './course.js';
+import { RAIL_AT } from './course.js';
 
 const GROUND = /* glsl */ `
-uniform vec3 uGrassA, uGrassB, uFieldA, uFloor;
+uniform vec3 uGrassA, uGrassB, uFieldA, uFloor, uPave; uniform float uRock;
 vec3 groundCol(vec3 w, vec4 m, float up, out float h){
   vec2 p = w.xz;
   vec4 a = texture2D(uNoise, p * .011), b = texture2D(uNoise, p * .09), c = texture2D(uNoise, p * .53);
@@ -14,47 +14,43 @@ vec3 groundCol(vec3 w, vec4 m, float up, out float h){
   vec3 fl = uFloor * (.5 + c.r * .9);
   float row = smoothstep(.25, .75, abs(fract(p.x * .4 + p.y * .12) - .5) * 2.);
   vec3 fi = mix(uFieldA * .62, uFieldA * 1.15, row * (.5 + .5 * c.r));
-  vec3 pv = vec3(.42, .37, .3) * (.72 + .45 * c.r) * mix(1., .8, c.b);
+  vec3 pv = uPave * (.72 + .45 * c.r) * mix(1., .8, c.b);
   vec3 col = mix(g, fl, m.y); col = mix(col, fi, m.z); col = mix(col, pv, m.x);
   vec3 rk = mix(vec3(.2, .18, .155), vec3(.4, .37, .33), texture2D(uNoise, vec2(p.x + p.y, w.y * 1.7) * .06).r);
   // 숲은 멀리서 보면 나무 꼭대기들이 뭉친 결로 보임
   vec4 q = texture2D(uNoise, p * .031);
   vec3 cp = mix(uFloor, uGrassA, .35 + .4 * a.g) * (.28 + 1.05 * q.b * (.5 + b.g)) * .9;
   col = mix(col, cp, m.y * smoothstep(40., 200., distance(w, cameraPosition)));
-  float r = smoothstep(.66, .46, up + (b.r - .5) * .2 + (a.g - .5) * .25);
+  float r = smoothstep(.66, .46, up + uRock + (b.r - .5) * .2 + (a.g - .5) * .25);
   h = mix(h, b.b * 1.4 + c.r, r);
   return mix(col, rk, r);
 }`;
 
-/** 바닥 종류 [포장·흙길, 숲 바닥, 논밭, 풀] */
-function mixAt(world, x, z) {
-  let pave = 0, field = 0;
-  for (const p of PLACES) if (p.r && p.id !== 'daereungwon' && p.id !== 'woljeonggyo') pave = Math.max(pave, 1 - ss(p.r * 0.5, p.r * 0.8, Math.hypot(x - p.x, z - p.z)));
-  if (Math.abs(x + 1440) < 260 && Math.abs(z - 235) < 70) pave = Math.max(pave, 0.75);
-  const h = world.heightAt(x, z), rd = world.roadDist(x, z);
-  let forest = ss(56, 82, h + (noise(x / 40, z / 40) - 0.5) * 24) * ss(12, 26, rd);
-  if (h < 58 && z > 500 && rd > 24 && x > -1150 && x < 1150) field = ss(0.42, 0.5, noise(x / 130 + 5, z / 90)) * ss(22, 34, rd);
-  const w = Math.min(lakeDist(x, z), riverDist(x, z) + 6);
-  if (w < 7) pave = Math.max(pave, 1 - ss(1, 7, w));
-  for (const t of TOMBS) if (Math.hypot(x - t[0], z - t[1]) < t[2] + 2) pave = field = forest = 0;
-  return [pave, forest, field, (1 - pave) * (1 - forest * 0.6) * (1 - field)];
-}
-
 export async function buildLand(scene, world, onStep) {
-  const { x0, z0, x1, z1, cell } = WORLD, { H, RD, W, D } = world;
+  const { map, portals = [] } = world, { x0, z0, x1, z1, cell } = world.bounds, { H, RD, W, D } = world, T = map.tex;
   const group = new THREE.Group();
   scene.add(group);
   const mw = (W + 1) >> 1, md = (D + 1) >> 1, MX = new Uint8Array(mw * md * 4);
   for (let j = 0; j < md; j++) {
-    for (let i = 0; i < mw; i++) { const m = mixAt(world, x0 + i * 2 * cell, z0 + j * 2 * cell); for (let k = 0; k < 4; k++) MX[(j * mw + i) * 4 + k] = m[k] * 255; }
+    for (let i = 0; i < mw; i++) { const m = map.mix(world, x0 + i * 2 * cell, z0 + j * 2 * cell); for (let k = 0; k < 4; k++) MX[(j * mw + i) * 4 + k] = m[k] * 255; }
     if (j % 60 === 0) (onStep((0.4 * j) / md), await new Promise((r) => setTimeout(r)));
   }
   world.mix = { MX, mw, md };
 
+  // 골목 무늬: 길 가장자리까지 거리를 담은 그림으로 또렷하게 그림. 굴 입구에서는 땅을 뚫음
+  let street = null; if (T) { street = new THREE.DataTexture(T.data, T.w, T.h, THREE.RedFormat); street.magFilter = THREE.LinearFilter; street.minFilter = THREE.LinearFilter; street.unpackAlignment = 1; street.needsUpdate = true; }
+  const NP = portals.length, U = street ? { uStreet: { value: street }, uBox: { value: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) } } : {};
+  if (NP) { U.uPa = { value: portals.map((p) => new THREE.Vector4(p.x, p.y, p.z, p.slope)) }; U.uPb = { value: portals.map((p) => new THREE.Vector2(p.tx, p.tz)) }; }
+  const extra = (street ? `{ float q = (.50196 - texture2D(uStreet, (vW.xz - uBox.xy) / uBox.zw).r) * 12.75, e = fwidth(vW.x) + fwidth(vW.z) + .02, r = 1. - smoothstep(-e, e, q);
+      vec4 n = texture2D(uNoise, vW.xz * .7); vec3 c = vec3(.085, .087, .09) * (.75 + .6 * n.r); float far = smoothstep(.25, .05, e);
+      c = mix(c, vec3(.6), far * smoothstep(.09, .03, abs(q + .55))); c = mix(c, vec3(.36, .35, .33), far * smoothstep(.3, .22, abs(q)) );
+      diffuseColor.rgb = mix(diffuseColor.rgb, c, max(r, far * smoothstep(.3, .22, abs(q)))); gH = mix(gH, n.r * .4, r); }` : '')
+    + (NP ? `for (int i = 0; i < ${NP}; i++) { vec3 d = vW - uPa[i].xyz; float a = dot(d.xz, uPb[i]), l = dot(d.xz, vec2(-uPb[i].y, uPb[i].x)), y = d.y - a * uPa[i].w; if (abs(a) < 14. && abs(l) < 9.1 && y > -.22 && y < 7.6) discard; }` : '');
   const ground = mat({}, {
+    uniforms: U,
     vh: 'attribute vec4 aMix; varying vec4 vMix; varying float vUp;', v: 'vMix = aMix; vUp = normal.y;',
-    fh: 'varying vec4 vMix; varying float vUp; float gH;' + GROUND + BUMP,
-    color: 'diffuseColor.rgb = groundCol(vW, vMix, vUp, gH); diffuseColor.rgb *= mix(1., .62, uWet * .8);',
+    fh: 'varying vec4 vMix; varying float vUp; float gH;' + (street ? 'uniform sampler2D uStreet; uniform vec4 uBox;' : '') + (NP ? `uniform vec4 uPa[${NP}]; uniform vec2 uPb[${NP}];` : '') + GROUND + BUMP,
+    color: 'diffuseColor.rgb = groundCol(vW, vMix, vUp, gH);' + extra + 'diffuseColor.rgb *= mix(1., .62, uWet * .8);',
     normal: 'normal = bump(normal, gH, smoothstep(160., 10., length(vViewPosition)));',
   }, THREE.MeshLambertMaterial);
   const CH = 64, cx = (W - 1) / CH, cz = (D - 1) / CH, chunks = [];
@@ -78,7 +74,7 @@ export async function buildLand(scene, world, onStep) {
       const gi = ci * CH + i * L.st, gj = cj * CH + j * L.st, q = gj * W + gi;
       let h = H[q];
       // 성긴 조각이 길 위로 솟지 않게 주변 최솟값 사용
-      if (L.st > 1 && RD[q] < L.st * cell * 1.5 + 12) for (let b = -L.st; b <= L.st; b++) for (let a = -L.st; a <= L.st; a++) h = Math.min(h, at(gi + a, gj + b));
+      if (L.st > 1 && !world.covered?.(q) && RD[q] < L.st * cell * 1.5 + 12) for (let b = -L.st; b <= L.st; b++) for (let a = -L.st; a <= L.st; a++) h = Math.min(h, at(gi + a, gj + b));
       pos[o * 3] = x0 + gi * cell; pos[o * 3 + 1] = h; pos[o * 3 + 2] = z0 + gj * cell;
       const nx = at(gi - 1, gj) - at(gi + 1, gj), nz = at(gi, gj - 1) - at(gi, gj + 1), l = Math.hypot(nx, 2 * cell, nz);
       nor[o * 4] = (nx / l) * 127; nor[o * 4 + 1] = ((2 * cell) / l) * 127; nor[o * 4 + 2] = (nz / l) * 127;
@@ -104,7 +100,7 @@ export async function buildLand(scene, world, onStep) {
     chunks.push({ i, j, m, lod: 3, g: [null, null, null, g], x: x0 + (i + 0.5) * CH * cell, z: z0 + (j + 0.5) * CH * cell });
   }
   onStep(0.5);
-  farHills(group, x0, z0, x1, z1);
+  farHills(group, map, x0, z0, x1, z1);
   onStep(0.65);
   buildRoads(group, world);
   onStep(0.85);
@@ -112,6 +108,7 @@ export async function buildLand(scene, world, onStep) {
   let last = null;
   return {
     group,
+    dispose() { for (const c of chunks) for (const g of c.g) g?.dispose(); }, // 지금 안 쓰는 거리별 모양까지
     update(cam, k = 1) {
       if (last && last.distanceToSquared(cam) < 400) return;
       last = cam.clone();
@@ -130,15 +127,14 @@ export async function buildLand(scene, world, onStep) {
   };
 }
 
-function farHills(group, x0, z0, x1, z1) {
-  const st = 160, R = 9600, n = (R * 2) / st, N = n + 1, pos = [], nor = [], idx = [];
+function farHills(group, map, x0, z0, x1, z1) {
+  const st = map.coast ? 200 : 160, R = map.coast ? 11800 : 9600, ox = map.coast ? (x0 + x1) / 2 : 0, oz = map.coast ? (z0 + z1) / 2 : 0, n = (R * 2) / st, N = n + 1, pos = [], nor = [], idx = [];
   const hh = (x, z) => {
     if (x > x0 + 80 && x < x1 - 80 && z > z0 + 80 && z < z1 - 80) return -60;
-    const d = Math.hypot(x, z), r = 1 - Math.abs(fbm(x / 1500 + 8, z / 1500, 4) * 2.1 - 1);
-    return Math.max(0, baseHeight(x, z) * (1 - ss(2500, 4200, d))) + ss(1900, 4600, d) * (90 + 700 * r * r * r) - (d < 3400 ? 14 : 0);
+    return map.far(x, z);
   };
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = -R + i * st, z = -R + j * st, a = hh(x - 60, z) - hh(x + 60, z), b = hh(x, z - 60) - hh(x, z + 60), l = Math.hypot(a, 120, b);
+    const x = ox - R + i * st, z = oz - R + j * st, a = hh(x - 60, z) - hh(x + 60, z), b = hh(x, z - 60) - hh(x, z + 60), l = Math.hypot(a, 120, b);
     pos.push(x, hh(x, z), z); nor.push(a / l, 120 / l, b / l);
     if (i < n && j < n) { const q = j * N + i; idx.push(q, q + N, q + 1, q + 1, q + N, q + N + 1); }
   }
@@ -154,8 +150,8 @@ function farHills(group, x0, z0, x1, z1) {
 function buildRoads(group, world) {
   const ST = [-12.5, -9.5, -8, -7.1, -6.5, 0, 6.5, 7.1, 8, 9.5, 12.5], S = ST.length;
   const m = mat({ roughness: 0.9, metalness: 0 }, {
-    vh: 'attribute vec3 aRoad; varying vec3 vRoad;', v: 'vRoad = aRoad;',
-    fh: 'varying vec3 vRoad; float gH, gPud, gRoad;' + GROUND + BUMP + /* glsl */ `
+    vh: 'attribute vec4 aRoad; varying vec4 vRoad;', v: 'vRoad = aRoad;',
+    fh: 'varying vec4 vRoad; float gH, gPud, gRoad, gTun; vec3 gAlb;' + GROUND + BUMP + /* glsl */ `
       float line(float x, float c, float w){ float e = fwidth(x); return smoothstep(w + e, w - e * .2, abs(x - c)); }`,
     color: /* glsl */ `
       float lat = vRoad.x, sD = vRoad.y, al = abs(lat);
@@ -175,37 +171,43 @@ function buildRoads(group, world) {
       vec3 gr = groundCol(vW, vec4(0., 0., 0., 1.), 1., gH);
       gr = mix(vec3(.2, .17, .13) * (.7 + .6 * n1.r), gr, smoothstep(7.2, 8.4, al + (n1.r - .5) * 1.4));
       gRoad = 1. - smoothstep(7.1, 7.2, al);
+      // 보도(시내·다리)와 굴: vRoad.w 0~1 시가지, 2 다리, 3 굴
+      gTun = step(2.5, vRoad.w); float br = step(1.5, vRoad.w), urb = max(br, clamp(vRoad.w, 0., 1.));
+      vec2 tl = vec2(al, sD) / .5, te = abs(fract(tl) - .5); float tj = smoothstep(.5, .44, max(te.x, te.y));
+      vec3 sw = mix(vec3(.34, .33, .31), vec3(.42, .3, .25), step(.72, fract(floor(tl.x) * .37 + floor(tl.y) * .61)) * (1. - br)) * (.72 + .28 * mix(tj, .8, far)) * (.85 + .3 * n1.r);
+      gr = mix(gr, sw, smoothstep(.2, .45, urb) * (1. - smoothstep(10.6, 11.2, al) * (1. - br)));
       col = mix(gr, col, gRoad);
-      gPud = smoothstep(.46, .58, n2.g * .75 + n2.r * .35 - .1 * (1. - smoothstep(4.6, 6.4, al))) * uWet * gRoad;
+      gPud = (1. - step(2.5, vRoad.w)) * smoothstep(.46, .58, n2.g * .75 + n2.r * .35 - .1 * (1. - smoothstep(4.6, 6.4, al))) * uWet * gRoad;
       col *= mix(1., mix(.5, .3, gPud), uWet * gRoad); gH = mix(gH, n3.r * .45 + n1.r * .2, gRoad);
-      diffuseColor.rgb = col;`,
+      gAlb = col; diffuseColor.rgb = col * (1. - gTun);`,
     rough: 'roughnessFactor = mix(mix(.95, .84, gRoad), mix(.6, mix(.3, .03, gPud), gRoad), uWet);',
     normal: 'normal = bump(normal, gH, mix(1., .25, gRoad) * (1. - gPud) * smoothstep(70., 6., length(vViewPosition)));',
     emis: /* glsl */ `{
       float q = (fract(vRoad.y / 40.) - .5) * 40., side = step(.5, fract(vRoad.y / 80.)) * 2. - 1.;
       float L = exp(-(q * q) / 90. - pow(vRoad.x - side * 5., 2.) / 50.);
-      totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .62, .3) * L * 7. * smoothstep(.2, 1., uNight); }`,
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .62, .3) * L * 7. * smoothstep(.2, 1., uNight) * (1. - gTun);
+      float t = (fract(vRoad.y / 12.) - .5) * 12.; totalEmissiveRadiance += gAlb * gTun * vec3(1., .9, .72) * (1.1 + .9 * exp(-t * t / 8.)) * 1.5; }`,
   });
   world.roads.forEach((r, ri) => {
-    const p = r.path, cnt = r.to - r.from, SEG = 120, lift = r.lift, tmp = {};
+    const { map } = world, p = r.path, cnt = r.to - r.from, SEG = 120, lift = r.lift, tmp = {};
     for (let a = 0; a < cnt; a += SEG) {
       const len = Math.min(SEG, cnt - a), pos = [], rd = [], idx = [];
       for (let k = 0; k <= len; k++) {
-        const i = (r.from + a + k) % p.n;
+        const i = p.at(r.from + a + k), zone = p.kind?.[i] ? p.kind[i] + 1 : map.urban ? Math.min(1, map.urban(p.x[i], p.z[i]) * 1.6) : 0;
         for (let q = 0; q < S; q++) {
-          const br = Math.abs(p.x[i] + 1290) < 12 && p.z[i] > 345 && p.z[i] < 426, lat = br ? Math.max(-9.5, Math.min(9.5, ST[q])) : ST[q], al = Math.abs(lat), x = p.x[i] + p.nx[i] * lat, z = p.z[i] + p.nz[i] * lat;
+          const br = map.deck(p, i), lat = br ? Math.max(-9.5, Math.min(9.5, ST[q])) : ST[q], al = Math.abs(lat), x = p.x[i] + p.nx[i] * lat, z = p.z[i] + p.nz[i] * lat;
           let y = p.y[i] + lift;
           if (br) y -= al > 9 ? 0.6 : al > 7.2 ? 0.02 : -0.04;
           else if (al > 7.2) y = world.ground(x, z, world.near(x, z, tmp)) + (al > 12 ? -0.25 : 0.04);
           else y += al > 6.4 ? 0.05 : 0.05 * (1 - (lat / 6.5) ** 2);
           if (!br && al > 7.2 && al < 9) y = Math.min(y, p.y[i]);
-          pos.push(x, y, z); rd.push(lat, (r.from + a + k) * p.ds, Math.abs(p.k[i]));
+          pos.push(x, y, z); rd.push(lat, (r.from + a + k) * p.ds, Math.abs(p.k[i]), zone);
           if (k < len && q < S - 1) { const o = k * S + q; idx.push(o, o + S, o + 1, o + 1, o + S, o + S + 1); }
         }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('aRoad', new THREE.Float32BufferAttribute(rd, 3));
+      g.setAttribute('aRoad', new THREE.Float32BufferAttribute(rd, 4));
       g.setIndex(idx);
       g.computeVertexNormals();
       if (g.attributes.normal.getY(5) < 0) {
@@ -222,11 +224,13 @@ function buildRails(group, world) {
   // 난간 단면을 길 따라 늘임
   const steel = mat({ color: '#b9bec4', roughness: 0.38, metalness: 0.85, side: THREE.DoubleSide });
   const stone = mat({ color: '#a39b8d', roughness: 0.9, side: THREE.DoubleSide }, { fh: BUMP + 'float sH;', color: 'sH = texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .5).r; diffuseColor.rgb *= .6 + .6 * sH;', normal: 'normal = bump(normal, sH, .5);' });
-  const SEC = { 1: [[0, 0.36], [0.07, 0.43], [0, 0.52], [0, 0.6], [0.07, 0.69], [0, 0.78]], 2: [[0, 0], [0, 0.62], [-0.06, 0.62], [-0.06, 0.8], [0.36, 0.8], [0.36, 0.62], [0.3, 0.62], [0.3, 0]] };
+  const white = mat({ color: '#dfe3e4', roughness: 0.45, metalness: 0.3, side: THREE.DoubleSide }), jersey = mat({ roughness: 0.5, side: THREE.DoubleSide }, { color: 'float jb = step(.5, fract((abs(vNo2.x) > .7 ? vW.z : vW.x) / 2.4)); diffuseColor.rgb = mix(vec3(.75, .1, .05), vec3(.85), jb);', vh: 'varying vec3 vNo2;', v: 'vNo2 = normal;', fh: 'varying vec3 vNo2;' });
+  const MT = { 1: steel, 2: stone, 4: white, 5: white, 6: jersey };
+  const SEC = { 4: [[1.2, 0], [1.2, 0.22], [1.5, 0.22], [1.5, 0.5], [1.45, 0.5], [1.45, 0.58], [1.45, 0.78], [1.45, 0.86], [1.45, 1.06], [1.45, 1.18]], 5: [[0.3, 0.28], [0.3, 0.36], [0.3, 0.84], [0.3, 0.94]], 6: [[0.02, 0], [0.16, 0.4], [0.2, 0.95], [0.4, 0.95], [0.44, 0.4], [0.58, 0]], 1: [[0, 0.36], [0.07, 0.43], [0, 0.52], [0, 0.6], [0.07, 0.69], [0, 0.78]], 2: [[0, 0], [0, 0.62], [-0.06, 0.62], [-0.06, 0.8], [0.36, 0.8], [0.36, 0.62], [0.3, 0.62], [0.3, 0]] };
   const posts = [];
   for (const r of world.roads) {
     const p = r.path;
-    for (const side of [0, 1]) for (const type of [1, 2]) {
+    for (const side of [0, 1]) for (const type of [1, 2, 4, 5, 6]) {
       const sg = side ? 1 : -1, R = r.rail[side], sec = SEC[type], S = sec.length;
       let pos = [], idx = [], prev = false;
       const flush = () => {
@@ -236,8 +240,8 @@ function buildRails(group, world) {
           g.setIndex(idx);
           const g2 = g.toNonIndexed();
           g2.computeVertexNormals();
-          const m = new THREE.Mesh(g2, type === 1 ? steel : stone);
-          m.castShadow = type === 2; m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
+          const m = new THREE.Mesh(g2, MT[type]);
+          m.castShadow = type === 2 || type === 6; m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
         }
         pos = []; idx = []; prev = false;
       };
@@ -246,21 +250,22 @@ function buildRails(group, world) {
         if (R[i] !== type) { prev = false; if (pos.length > 3000) flush(); continue; }
         const b = pos.length / 3;
         for (const [o, y] of sec) { const lat = sg * (RAIL_AT + o); pos.push(p.x[i] + p.nx[i] * lat, p.y[i] + y, p.z[i] + p.nz[i] * lat); }
-        if (prev) for (let q = 0; q < S - 1; q++) { const a = b - S + q; idx.push(a, b + q, a + 1, a + 1, b + q, b + q + 1); }
+        if (prev) for (let q = 0; q < S - 1; q++) { if ((type === 5 && q === 1) || (type === 4 && (q === 5 || q === 7))) continue; // 가로 막대 사이는 비움
+          const a = b - S + q; idx.push(a, b + q, a + 1, a + 1, b + q, b + q + 1); }
         prev = true;
-        if (s % (type === 1 ? 2 : 3) === 0) { const lat = sg * (RAIL_AT + (type === 1 ? 0.08 : 0.15)); posts.push([p.x[i] + p.nx[i] * lat, p.y[i], p.z[i] + p.nz[i] * lat, Math.atan2(p.tx[i], p.tz[i]), type]); }
+        if (type < 6 && s % (type === 1 || type > 3 ? 2 : 3) === 0) { const lat = sg * (RAIL_AT + (type === 1 ? 0.08 : type === 4 ? 1.48 : type === 5 ? 0.3 : 0.15)); posts.push([p.x[i] + p.nx[i] * lat, p.y[i], p.z[i] + p.nz[i] * lat, Math.atan2(p.tx[i], p.tz[i]), type]); }
         if (pos.length > 9000) { flush(); s--; } // 다음 조각과 이어지게 같은 표본부터
       }
       flush();
     }
   }
-  for (const t of [1, 2]) {
-    const g = t === 1 ? new THREE.BoxGeometry(0.1, 1, 0.12).translate(0, 0.3, 0) : new THREE.BoxGeometry(0.46, 1.2, 0.46).translate(0, 0.4, 0);
+  for (const t of [1, 2, 4, 5]) {
+    const g = t > 3 ? new THREE.BoxGeometry(0.09, t === 4 ? 1 : 0.96, 0.09).translate(0, t === 4 ? 0.7 : 0.48, 0) : t === 1 ? new THREE.BoxGeometry(0.1, 1, 0.12).translate(0, 0.3, 0) : new THREE.BoxGeometry(0.46, 1.2, 0.46).translate(0, 0.4, 0);
     const cells = new Map();
     for (const q of posts) if (q[4] === t) { const k = Math.floor(q[0] / 400) + ',' + Math.floor(q[2] / 400); (cells.get(k) || cells.set(k, []).get(k)).push(q); }
     const o = new THREE.Object3D();
     for (const C of cells.values()) {
-      const im = new THREE.InstancedMesh(g, t === 1 ? steel : stone, C.length);
+      const im = new THREE.InstancedMesh(g, MT[t], C.length);
       C.forEach((q, i) => { o.position.set(q[0], q[1], q[2]); o.rotation.y = q[3]; o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
       im.computeBoundingSphere(); im.receiveShadow = true; group.add(im);
     }
