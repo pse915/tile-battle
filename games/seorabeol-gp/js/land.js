@@ -1,28 +1,36 @@
 // 땅: 지형 조각(LOD), 먼 산, 길, 난간
 import * as THREE from 'three';
 import { BUMP, mat } from './gfx.js';
+import { PHOTO } from './photo.js';
 import { RAIL_AT } from './course.js';
 
-const GROUND = /* glsl */ `
-uniform vec3 uGrassA, uGrassB, uFieldA, uFloor, uPave; uniform float uRock;
+const GROUND = /* glsl */ `${PHOTO}
+uniform vec3 uGrassA, uGrassB, uFieldA, uFloor, uPave; uniform float uRock; float gSee = 1.; // 0이면 길에 덮여 안 보이는 땅
 vec3 groundCol(vec3 w, vec4 m, float up, out float h){
   vec2 p = w.xz;
   vec4 a = texture2D(uNoise, p * .011), b = texture2D(uNoise, p * .09), c = texture2D(uNoise, p * .53);
   float n = a.g * .5 + b.g * .3 + c.r * .28;
   h = c.r * .6 + c.b * .25 + b.r * .5;
-  vec3 g = mix(uGrassA, uGrassB, smoothstep(.36, .72, n)) * (.62 + .62 * c.r);
-  vec3 fl = uFloor * (.5 + c.r * .9);
+  vec3 X = dFdx(w), Y = dFdy(w); float r = smoothstep(.66, .46, up + uRock + (b.r - .5) * .2 + (a.g - .5) * .25), k = (1. - r) * gSee; r *= gSee;
+  vec3 pg = vec3(1.), pf = pg, ps = pg, pp = pg, pr = pg; // 보이는 재질만 읽음
+  if (k * (1. - m.x) * (1. - m.y) > .01) pg = phg(p, X.xz, Y.xz, 3.4, 1);
+  if (k * m.y > .01) pf = phg(p, X.xz, Y.xz, 4.2, 3);
+  if (k * m.z > .01) ps = phg(p, X.xz, Y.xz, 3.1, 7);
+  if (k * m.x > .01) pp = phg(p, X.xz, Y.xz, 3., 4);
+  if (r > .01) { const vec2 s = vec2(.75, .66); pr = phg(vec2(dot(p, s), w.y), vec2(dot(X.xz, s), X.y), vec2(dot(Y.xz, s), Y.y), 7., 2); }
+  vec3 g = mix(mix(uGrassA, uGrassB, smoothstep(.36, .72, n)), vec3(.25, .22, .1), .22) * pg * .92;
+  vec3 fl = mix(uFloor, vec3(.2, .17, .09), .3) * pf * .9;
   float row = smoothstep(.25, .75, abs(fract(p.x * .4 + p.y * .12) - .5) * 2.);
-  vec3 fi = mix(uFieldA * .62, uFieldA * 1.15, row * (.5 + .5 * c.r));
-  vec3 pv = uPave * (.72 + .45 * c.r) * mix(1., .8, c.b);
+  vec3 fi = mix(vec3(.2, .13, .07) * ps, uFieldA * 1.1 * pg, row * (.5 + .5 * c.r));
+  vec3 pv = uPave * mix(vec3(dot(pp, vec3(.33))), pp, .5) * (.8 + .3 * b.g);
   vec3 col = mix(g, fl, m.y); col = mix(col, fi, m.z); col = mix(col, pv, m.x);
-  vec3 rk = mix(vec3(.2, .18, .155), vec3(.4, .37, .33), texture2D(uNoise, vec2(p.x + p.y, w.y * 1.7) * .06).r);
+  vec3 rk = vec3(.3, .275, .24) * mix(vec3(dot(pr, vec3(.33))), pr, .35);
+  h = mix(mix(h, dot(mix(pg, pf, m.y), vec3(.3)), .6), dot(pp, vec3(.12)), m.x);
   // 숲은 멀리서 보면 나무 꼭대기들이 뭉친 결로 보임
   vec4 q = texture2D(uNoise, p * .031);
   vec3 cp = mix(uFloor, uGrassA, .35 + .4 * a.g) * (.28 + 1.05 * q.b * (.5 + b.g)) * .9;
   col = mix(col, cp, m.y * smoothstep(40., 200., distance(w, cameraPosition)));
-  float r = smoothstep(.66, .46, up + uRock + (b.r - .5) * .2 + (a.g - .5) * .25);
-  h = mix(h, b.b * 1.4 + c.r, r);
+  h = mix(h, dot(pr, vec3(.7)), r);
   return mix(col, rk, r);
 }`;
 
@@ -45,7 +53,7 @@ export async function buildLand(scene, world, onStep) {
       vec4 n = texture2D(uNoise, vW.xz * .7); vec3 c = vec3(.085, .087, .09) * (.75 + .6 * n.r); float far = smoothstep(.25, .05, e);
       c = mix(c, vec3(.6), far * smoothstep(.09, .03, abs(q + .55))); c = mix(c, vec3(.36, .35, .33), far * smoothstep(.3, .22, abs(q)) );
       diffuseColor.rgb = mix(diffuseColor.rgb, c, max(r, far * smoothstep(.3, .22, abs(q)))); gH = mix(gH, n.r * .4, r); }` : '')
-    + (NP ? `for (int i = 0; i < ${NP}; i++) { vec3 d = vW - uPa[i].xyz; float a = dot(d.xz, uPb[i]), l = dot(d.xz, vec2(-uPb[i].y, uPb[i].x)), y = d.y - a * uPa[i].w; if (abs(a) < 14. && abs(l) < 9.1 && y > -.22 && y < 7.6) discard; }` : '');
+    + (NP ? `for (int i = 0; i < ${NP}; i++) { vec3 d = vW - uPa[i].xyz; float a = dot(d.xz, uPb[i]), l = dot(d.xz, vec2(-uPb[i].y, uPb[i].x)), y = d.y - a * uPa[i].w; if (a > -14. && a < 26. && abs(l) < 9.4 && y > -.22 && y < 7.6) discard; }` : '');
   const ground = mat({}, {
     uniforms: U,
     vh: 'attribute vec4 aMix; varying vec4 vMix; varying float vUp;', v: 'vMix = aMix; vUp = normal.y;',
@@ -157,7 +165,7 @@ function buildRoads(group, world) {
       float lat = vRoad.x, sD = vRoad.y, al = abs(lat);
       vec4 n1 = texture2D(uNoise, vW.xz * .9), n2 = texture2D(uNoise, vW.xz * .06), n3 = texture2D(uNoise, vW.xz * 3.7);
       float far = smoothstep(30., 160., length(vViewPosition));
-      vec3 asp = vec3(.072, .074, .078) * (.72 + .5 * n2.g + .34 * mix(n3.r, .5, far) + .2 * (n1.a - .5) * (1. - far));
+      vec3 pa = ph2(vW.xz / 3.6, 0); pa = mix(pa, pa * pa, .6); vec3 asp = vec3(.082, .082, .084) * pa * (.78 + .44 * n2.g);
       float track = exp(-pow((abs(al - 3.25) - .85) * 2.2, 2.)); asp *= 1. - .2 * track * (.6 + n2.r);
       float crack = smoothstep(.02, .0, abs(texture2D(uNoise, vW.xz * .021).r - .5)) * smoothstep(.45, .7, n2.r); asp *= 1. - .35 * crack * (1. - far);
       float wear = .55 + .45 * smoothstep(.25, .6, n1.r * .6 + n3.r * .4);
@@ -168,20 +176,21 @@ function buildRoads(group, world) {
       float cb = smoothstep(6.48, 6.52, al) * (1. - smoothstep(7.08, 7.12, al));
       vec3 cc = mix(vec3(.36, .35, .33) * (.8 + .4 * n1.r), mix(vec3(.62, .03, .02), vec3(.75), step(.5, fract(sD / 3.2))), smoothstep(.006, .009, vRoad.z));
       col = mix(col, cc, cb);
-      vec3 gr = groundCol(vW, vec4(0., 0., 0., 1.), 1., gH);
+      gSee = step(7.05, al); vec3 gr = groundCol(vW, vec4(0., 0., 0., 1.), 1., gH);
       gr = mix(vec3(.2, .17, .13) * (.7 + .6 * n1.r), gr, smoothstep(7.2, 8.4, al + (n1.r - .5) * 1.4));
       gRoad = 1. - smoothstep(7.1, 7.2, al);
       // 보도(시내·다리)와 굴: vRoad.w 0~1 시가지, 2 다리, 3 굴
       gTun = step(2.5, vRoad.w); float br = step(1.5, vRoad.w), urb = max(br, clamp(vRoad.w, 0., 1.));
       vec2 tl = vec2(al, sD) / .5, te = abs(fract(tl) - .5); float tj = smoothstep(.5, .44, max(te.x, te.y));
       vec3 sw = mix(vec3(.34, .33, .31), vec3(.42, .3, .25), step(.72, fract(floor(tl.x) * .37 + floor(tl.y) * .61)) * (1. - br)) * (.72 + .28 * mix(tj, .8, far)) * (.85 + .3 * n1.r);
+      vec2 q2 = vec2(sD, al), qx = dFdx(q2), qy = dFdy(q2); vec3 ps2 = vec3(1.); if (gSee * urb > .1) ps2 = phg(q2, qx, qy, 2.4, 4); sw = mix(sw, mix(vec3(.33, .31, .285), vec3(.36, .27, .22), .35 * (1. - br)) * ps2, .8);
       gr = mix(gr, sw, smoothstep(.2, .45, urb) * (1. - smoothstep(10.6, 11.2, al) * (1. - br)));
       col = mix(gr, col, gRoad);
       gPud = (1. - step(2.5, vRoad.w)) * smoothstep(.46, .58, n2.g * .75 + n2.r * .35 - .1 * (1. - smoothstep(4.6, 6.4, al))) * uWet * gRoad;
-      col *= mix(1., mix(.5, .3, gPud), uWet * gRoad); gH = mix(gH, n3.r * .45 + n1.r * .2, gRoad);
+      col *= mix(1., mix(.5, .3, gPud), uWet * gRoad); gH = mix(mix(gH, dot(ps2, vec3(.12)), smoothstep(.2, .45, urb)), dot(pa, vec3(.3)), gRoad);
       gAlb = col; diffuseColor.rgb = col * (1. - gTun);`,
     rough: 'roughnessFactor = mix(mix(.95, .84, gRoad), mix(.6, mix(.3, .03, gPud), gRoad), uWet);',
-    normal: 'normal = bump(normal, gH, mix(1., .25, gRoad) * (1. - gPud) * smoothstep(70., 6., length(vViewPosition)));',
+    normal: 'normal = bump(normal, gH, mix(1., .25, gRoad) * (1. - gPud) * mix(1., .2, uWet * gRoad) * smoothstep(70., 6., length(vViewPosition)));',
     emis: /* glsl */ `{
       float q = (fract(vRoad.y / 40.) - .5) * 40., side = step(.5, fract(vRoad.y / 80.)) * 2. - 1.;
       float L = exp(-(q * q) / 90. - pow(vRoad.x - side * 5., 2.) / 50.);

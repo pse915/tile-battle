@@ -10,6 +10,7 @@ export const G = {
   uRock: { value: 0 }, // 비탈이 얼마나 더 가팔라야 바위가 드러나는지
   uPave: { value: new THREE.Color(0.42, 0.37, 0.3) }, // 포장한 땅 색 (지도마다 다름)
   uNoise: { value: null },
+  uPh: { value: null }, uSkyT: { value: null }, uSkyU: { value: 0 }, uSkyOn: { value: 0 }, // 사진 재질 묶음, 하늘 사진
 };
 
 const FOG_U = '\nuniform vec3 uHor, uGlow, uZen; uniform float uFogDen;\n#ifndef SUN_U\nuniform vec3 uSun;\n#endif\n';
@@ -31,7 +32,7 @@ THREE.ShaderChunk.fog_fragment = 'gl_FragColor.rgb = applyFog(gl_FragColor.rgb, 
 
 export const SKY = /* glsl */ `
 ${FOG_U}
-uniform sampler2D uNoise; uniform float uTime, uNight, uCloud; uniform vec3 uSunCol;
+uniform sampler2D uNoise, uSkyT; uniform float uTime, uNight, uCloud, uSkyU, uSkyOn; uniform vec3 uSunCol;
 vec3 skyBase(vec3 d){
   float h = max(d.y, 0.);
   vec3 c = mix(uHor, uZen, 1. - pow(1. - min(h, 1.), 3.2));
@@ -41,7 +42,11 @@ vec3 skyBase(vec3 d){
 }
 vec3 skyFull(vec3 d, float disc){
   vec3 c = skyBase(d); float s = max(dot(d, uSun), 0.);
-  if (d.y > .0) {
+  if (d.y > .0 && uSkyOn > .5) {
+    vec3 p = textureLod(uSkyT, vec2(atan(d.z, d.x) / 6.2831853 + uSkyU + uTime * .00004, 1. - asin(min(d.y, 1.)) / 1.5707963), 0.).rgb;
+    p *= 1.15 + 1.1 * smoothstep(.25, 1., dot(p, vec3(.33))); // 구름과 해 둘레의 눌린 밝기를 되살림
+    c = mix(c, p, smoothstep(.0, .14, d.y));
+  } else if (d.y > .0) {
     if (uNight > .5) {
       vec2 q = d.xz / (d.y + .35) * 3.; float st = texture2D(uNoise, q).a * texture2D(uNoise, q * 1.7 + .3).a;
       c += vec3(.8, .9, 1.) * smoothstep(.8, .95, st) * smoothstep(.02, .3, d.y) * 1.2;
@@ -153,6 +158,6 @@ export const SEASONS = {
 };
 export const TIMES = {
   day: { name: '맑은 낮', sun: [-0.55, 0.5, 0.5], sunCol: '#fff1dc', sunI: 4.2, zen: '#2f6fc4', hor: '#b4d0e6', glow: '#ffe2b0', glowK: 0.35, env: 0.75, fog: 0.00026, cloud: 0.55, exp: 0.82, night: 0 },
-  sunset: { name: '노을', sun: [-0.86, 0.2, -0.2], sunCol: '#ffc48c', sunI: 4.6, zen: '#4a6aa8', hor: '#e9bfa2', glow: '#ff8a3c', glowK: 0.62, env: 0.95, fog: 0.0003, cloud: 0.7, exp: 0.98, night: 0.25 },
+  sunset: { name: '노을', sun: [-0.86, 0.17, -0.2], sunCol: '#ffc48c', sunI: 4.6, zen: '#4a6aa8', hor: '#e9bfa2', glow: '#ff8a3c', glowK: 0.62, env: 0.95, fog: 0.0003, cloud: 0.7, exp: 0.98, night: 0.25 },
   night: { name: '달밤', sun: [0.35, 0.42, -0.6], sunCol: '#9db8ff', sunI: 1.3, zen: '#0a1330', hor: '#243357', glow: '#4a6096', glowK: 0.3, env: 1.5, fog: 0.00034, cloud: 0.4, exp: 1.25, night: 1 },
 };

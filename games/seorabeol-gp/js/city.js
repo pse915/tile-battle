@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mat, canvasTex } from './gfx.js';
 import { rng, ss } from './course.js';
+import { PHOTO } from './photo.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const SIGNS = {
@@ -23,7 +24,7 @@ function facade(sign) {
   return mat({ roughness: 0.85 }, {
     uniforms: { uSign: { value: sign } },
     vh: 'attribute vec4 aB; varying vec4 vB; varying vec2 vF; varying float vTop;', v: 'vB = aB; vF = uv; vTop = normal.y;',
-    fh: 'varying vec4 vB; varying vec2 vF; varying float vTop; uniform sampler2D uSign; float gGl, gLit, gSg; vec3 gSc;\nfloat hh(float n){ return fract(sin(n * 91.345) * 47453.5453); }\nvec3 pick(float s, vec3 a, vec3 b, vec3 c, vec3 d){ return s < .3 ? a : s < .55 ? b : s < .8 ? c : d; }',
+    fh: PHOTO + 'varying vec4 vB; varying vec2 vF; varying float vTop; uniform sampler2D uSign; float gGl, gLit, gSg; vec3 gSc;\nfloat hh(float n){ return fract(sin(n * 91.345) * 47453.5453); }\nvec3 pick(float s, vec3 a, vec3 b, vec3 c, vec3 d){ return s < .3 ? a : s < .55 ? b : s < .8 ? c : d; }',
     color: /* glsl */ `
       gGl = 0.; gLit = 0.; gSg = 0.; gSc = vec3(0.); float k = vB.x, s = vB.y, len = vB.z, H = vB.w, n = texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .11).g, s2 = hh(s * 7.1), s3 = hh(s * 13.7);
       float px = max(fwidth(vF.x), fwidth(vF.y)), far = smoothstep(.25, 1.1, px);
@@ -33,11 +34,13 @@ function facade(sign) {
       else if (k < 2.5) wall = pick(s, vec3(.6, .57, .52), vec3(.45, .24, .17), vec3(.66, .66, .64), vec3(.36, .37, .4));
       else if (k < 3.5) wall = pick(s, vec3(.66, .6, .52), vec3(.55, .3, .22), vec3(.7, .7, .68), vec3(.6, .62, .62));
       else wall = pick(s, vec3(.48, .58, .66), vec3(.62, .64, .64), vec3(.3, .42, .52), vec3(.6, .57, .5));
-      vec3 col = wall * (.84 + .28 * n);
+      bool bk = wall.r > wall.b * 2.4; vec2 fx = dFdx(vF), fy = dFdy(vF); vec3 pw = phg(vF, fx, fy, bk ? 2.2 : 3.6, bk ? 5 : 6); if (bk) wall = mix(wall, vec3(.4, .2, .125), .5);
+      float str = texture2D(uNoise, vec2(vW.x + vW.z, vW.y * .05) * .5).r, gri = 1. - .3 * smoothstep(.45, .75, str) * step(vTop, .15); // 빗물 자국
+      vec3 col = wall * pw * gri * (.84 + .28 * n);
       if (vTop > .5) { // 옥상: 초록 방수 칠이 흔함
         col = s2 < .5 ? vec3(.12, .3, .17) : s2 < .7 ? vec3(.36, .36, .35) : s2 < .85 ? vec3(.42, .17, .1) : vec3(.15, .26, .38);
         if (k > .5 && k < 1.5) col = vec3(.34, .34, .33); if (k > 3.5) col = s2 < .5 ? vec3(.2, .34, .5) : vec3(.5, .52, .53);
-        col *= .7 + .5 * n;
+        col *= (.7 + .5 * n) * dot(ph2(vW.xz / 4., 6), vec3(.33));
       } else if (vTop > .15) { // 기운 지붕
         col = s2 < .35 ? vec3(.5, .14, .06) : s2 < .62 ? vec3(.06, .16, .34) : s2 < .8 ? vec3(.13, .14, .16) : vec3(.12, .28, .18);
         col *= .75 + .4 * n; col *= mix(.8 + .2 * step(.2, fract(vF.y / .42)), .96, far);
@@ -186,7 +189,7 @@ export function buildTunnels(scene, world, K) {
     i = b;
   }
   for (const q of world.portals) {
-    const i = p.at(q.i - q.s * 5), s = new THREE.Shape([[-15, -3], [15, -3], [15, 8.6], [11, 10.6], [-11, 10.6], [-15, 8.6]].map((a) => new THREE.Vector2(...a))); s.holes.push(new THREE.Path([...sec].reverse().map((a) => new THREE.Vector2(a[0] * 0.985, a[1]))));
+    const i = p.at(q.i - q.s * 5), s = new THREE.Shape([[-15, -3], [15, -3], [15, 8.6], [11, 10.6], [-11, 10.6], [-15, 8.6]].map((a) => new THREE.Vector2(...a))); s.holes.push(new THREE.Path([...sec].reverse().map((a) => new THREE.Vector2(a[0] * 1.035, a[1] > 2.4 ? a[1] + 0.3 : a[1]))));
     K.at(p.x[i], p.y[i], p.z[i], Math.atan2(p.tx[i] * q.s, p.tz[i] * q.s)); K.add('conc', new THREE.ExtrudeGeometry(s, { depth: 11, bevelEnabled: false, curveSegments: 4 })); K.box('conc', 24, 0.9, 1, 0, 8.6, -0.5);
   }
 }
