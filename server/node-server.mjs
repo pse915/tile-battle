@@ -156,4 +156,4 @@ const httpServer = http
   })
 httpServer.listen(PORT, () => console.log(`학교 게임 서버: http://localhost:${PORT}  (데이터: ${DATA_DIR})`));
 attachSpark(httpServer, () => ctx); // 번개 광장 실시간 경기 (ws://서버/spark)
-attachRace(httpServer, () => ctx); // 서라벌 그랑프리 실시간 경주 (ws://서버/race)
+attachRace(httpServer, () => ctx); // 그랑프리 실시간 경주 (ws://서버/race)

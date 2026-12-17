@@ -1,4 +1,4 @@
-// 실시간 게임(번개 광장·서라벌 그랑프리)이 같이 쓰는 WebSocket 바탕 (외부 패키지 없음)
+// 실시간 게임(번개 광장·그랑프리)이 같이 쓰는 WebSocket 바탕 (외부 패키지 없음)
 import { createHash } from 'node:crypto';
 
 // ---------- 아주 작은 WebSocket (RFC 6455, 텍스트만) ----------

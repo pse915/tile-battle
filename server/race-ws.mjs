@@ -1,4 +1,4 @@
-// 서라벌 그랑프리 온라인 경주: WebSocket으로 차 위치를 1초에 20번 나눠 줌
+// 그랑프리 온라인 경주: WebSocket으로 차 위치를 1초에 20번 나눠 줌
 // 차는 각자 기기에서 움직이고(조작이 바로 반응), 서버는 출발 시각·완주 기록·끊긴 사람 처리를 맡음.
 // AI 차와 끊긴 사람의 차는 연결된 사람 중 한 명(lead)의 기기가 대신 몰아 줌.
 //  보내는 것: {t:'hello', code, pid} | {t:'rdy'} | {t:'ping', c} | {t:'s', c:[[자리, 시각, x,y,z,h,vx,vy,r,steer,flag,total], …]} | {t:'fin', i, ms}
@@ -14,7 +14,7 @@ const IDLE_MS = 30000;
 const MAX_MS = 15 * 60000;
 const SLOTS = 8, NUM = 12; // 자리 수, 차 한 대의 숫자 개수
 const AI = ['김유신', '선덕', '처용', '장보고', '최치원', '설총', '원효', '관창', '문무'];
-const CARS = ['model3', 'modely', 'model3p'];
+const CARS = ['model3', 'modely', 'model3p', 'cybertruck'];
 const PAINTS = ['#1450b8', '#eceae4', '#e8a50e', '#0f7a5a', '#7d858d', '#6a1f86', '#121417', '#b3121c'];
 
 export const races = new Map(); // 테스트에서 들여다봄
@@ -26,8 +26,8 @@ class Race {
     this.opts = room.gp;
     const seed = room.gp.seed;
     const list = room.players.filter((p) => !p.left).slice(0, SLOTS).map((p) => ({ pid: p.bot ? null : p.id, name: p.name, car: p.car || CARS[0], color: p.color || PAINTS[7], stripe: p.stripe || 0 }));
-    list.forEach((p, i) => p.pid || Object.assign(p, { car: CARS[(seed + i) % 3], color: PAINTS[(seed + i * 3) % 8] }));
-    if (room.gp.fill) for (let i = list.length; i < SLOTS; i++) list.push({ pid: null, name: AI[(seed + i) % AI.length], car: CARS[(seed + i) % 3], color: PAINTS[(seed + i * 3) % 8], stripe: (seed >> i) % 3 === 1 ? 1 : 0 });
+    list.forEach((p, i) => p.pid || Object.assign(p, { car: CARS[(seed + i) % CARS.length], color: PAINTS[(seed + i * 3) % 8] }));
+    if (room.gp.fill) for (let i = list.length; i < SLOTS; i++) list.push({ pid: null, name: AI[(seed + i) % AI.length], car: CARS[(seed + i) % CARS.length], color: PAINTS[(seed + i * 3) % 8], stripe: (seed >> i) % 3 === 1 ? 1 : 0 });
     // 출발 자리는 섞되, 사람을 뒤쪽에 두어 앞지르는 재미가 있게
     let s = seed;
     const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;

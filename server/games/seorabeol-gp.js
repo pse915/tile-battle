@@ -1,19 +1,19 @@
-// ===== 게임 모듈: 서라벌 그랑프리 (1~8인 실시간 레이싱) =====
+// ===== 게임 모듈: 그랑프리 (1~8인 실시간 레이싱) =====
 // 대기방·코스 고르기·차 고르기·기록만 여기서 맡고, 달리는 동안은 server/race-ws.mjs(WebSocket)가 맡음
 // 실시간이라 집 서버(홀수 방)에서만 열림
 
 const GP_OPTS = {
-  course: ['grand', 'old', 'lake'],
+  course: ['grand', 'old', 'lake', 'tongyeong', 'jungnim', 'hansando', 'gohyeon', 'geoga', 'sadeung'],
   season: ['spring', 'summer', 'autumn'],
   time: ['day', 'sunset', 'night'],
   wet: [0, 1],
   level: [0, 1, 2],
   fill: [0, 1], // 빈자리를 AI 차로 채움
 };
-const GP_CARS = ['model3', 'modely', 'model3p'];
+const GP_CARS = ['model3', 'modely', 'model3p', 'cybertruck'];
 
 registerGame('seorabeol-gp', {
-  title: '서라벌 그랑프리',
+  title: '그랑프리',
   minPlayers: 1,
   maxPlayers: 8,
   reset(room) {

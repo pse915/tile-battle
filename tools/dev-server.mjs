@@ -91,4 +91,4 @@ const httpServer = http
   })
 httpServer.listen(PORT, () => console.log(`dev server: http://localhost:${PORT}/?api=/api`));
 attachSpark(httpServer, server); // 번개 광장 실시간 경기
-attachRace(httpServer, server); // 서라벌 그랑프리 실시간 경주
+attachRace(httpServer, server); // 그랑프리 실시간 경주
