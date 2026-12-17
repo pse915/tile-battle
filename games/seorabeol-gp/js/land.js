@@ -158,8 +158,8 @@ function farHills(group, map, x0, z0, x1, z1) {
 function buildRoads(group, world) {
   const ST = [-12.5, -9.5, -8, -7.1, -6.5, 0, 6.5, 7.1, 8, 9.5, 12.5], S = ST.length;
   const m = mat({ roughness: 0.9, metalness: 0 }, {
-    vh: 'attribute vec4 aRoad; varying vec4 vRoad;', v: 'vRoad = aRoad;',
-    fh: 'varying vec4 vRoad; float gH, gPud, gRoad, gTun; vec3 gAlb;' + GROUND + BUMP + /* glsl */ `
+    vh: 'attribute vec4 aRoad; attribute float aLn; varying vec4 vRoad; varying float vLn;', v: 'vRoad = aRoad; vLn = aLn;',
+    fh: 'varying vec4 vRoad; varying float vLn; float gH, gPud, gRoad, gTun; vec3 gAlb;' + GROUND + BUMP + /* glsl */ `
       float line(float x, float c, float w){ float e = fwidth(x); return smoothstep(w + e, w - e * .2, abs(x - c)); }`,
     color: /* glsl */ `
       float lat = vRoad.x, sD = vRoad.y, al = abs(lat);
@@ -170,7 +170,9 @@ function buildRoads(group, world) {
       float crack = smoothstep(.02, .0, abs(texture2D(uNoise, vW.xz * .021).r - .5)) * smoothstep(.45, .7, n2.r); asp *= 1. - .35 * crack * (1. - far);
       float wear = .55 + .45 * smoothstep(.25, .6, n1.r * .6 + n3.r * .4);
       float dash = step(fract(sD / 16.), .5);
-      float wh = max(line(al, 3.25, .07) * dash, line(al, 6.12, .09));
+      float one = step(vLn, 1.5); // 왕복 2차로: 차선은 3.5m에서 끝나고 바깥은 낡은 갓길
+      float wh = mix(max(line(al, 3.25, .07) * dash, line(al, 6.12, .09)), line(al, 3.55, .08), one);
+      float sh = one * smoothstep(3.7, 3.9, al) * (1. - smoothstep(6.45, 6.5, al)); asp = mix(asp, (asp * 1.5 + vec3(.025, .022, .018)) * (.8 + .4 * n1.g), sh * .85);
       vec3 col = mix(asp, vec3(.78, .46, .04), line(al, .16, .07) * wear);
       col = mix(col, vec3(.72), wh * wear);
       float cb = smoothstep(6.48, 6.52, al) * (1. - smoothstep(7.08, 7.12, al));
@@ -200,7 +202,7 @@ function buildRoads(group, world) {
   world.roads.forEach((r, ri) => {
     const { map } = world, p = r.path, cnt = r.to - r.from, SEG = 120, lift = r.lift, tmp = {};
     for (let a = 0; a < cnt; a += SEG) {
-      const len = Math.min(SEG, cnt - a), pos = [], rd = [], idx = [];
+      const len = Math.min(SEG, cnt - a), pos = [], rd = [], ln = [], idx = [];
       for (let k = 0; k <= len; k++) {
         const i = p.at(r.from + a + k), zone = p.kind?.[i] ? p.kind[i] + 1 : map.urban ? Math.min(1, map.urban(p.x[i], p.z[i]) * 1.6) : 0;
         for (let q = 0; q < S; q++) {
@@ -210,13 +212,13 @@ function buildRoads(group, world) {
           else if (al > 7.2) y = world.ground(x, z, world.near(x, z, tmp)) + (al > 12 ? -0.25 : 0.04);
           else y += al > 6.4 ? 0.05 : 0.05 * (1 - (lat / 6.5) ** 2);
           if (!br && al > 7.2 && al < 9) y = Math.min(y, p.y[i]);
-          pos.push(x, y, z); rd.push(lat, (r.from + a + k) * p.ds, Math.abs(p.k[i]), zone);
+          pos.push(x, y, z); rd.push(lat, (r.from + a + k) * p.ds, Math.abs(p.k[i]), zone); ln.push(map.lanes ? map.lanes(p, i) : 2);
           if (k < len && q < S - 1) { const o = k * S + q; idx.push(o, o + S, o + 1, o + 1, o + S, o + S + 1); }
         }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('aRoad', new THREE.Float32BufferAttribute(rd, 4));
+      g.setAttribute('aRoad', new THREE.Float32BufferAttribute(rd, 4)); g.setAttribute('aLn', new THREE.Float32BufferAttribute(ln, 1));
       g.setIndex(idx);
       g.computeVertexNormals();
       if (g.attributes.normal.getY(5) < 0) {

@@ -197,6 +197,7 @@ export function buildTunnels(scene, world, K) {
 /** 전봇대와 전선: 로드뷰에서 본 한국 시내·시골길의 콘크리트 전주와 처진 전선. 다리·굴 위에는 세우지 않음 */
 export function buildPoles(scene, world) {
   const { map } = world, r = rng(23), GAP = 34, OFF = 9.4, spots = [], wires = [];
+  if (map.poles === false) return spots;
   const box = (w, h, d, x, y, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
   const geo = mergeAll([new THREE.CylinderGeometry(0.13, 0.2, 10.6, 8).translate(0, 5.3, 0), box(0.11, 0.11, 2.3, 0, 9.7, 0), box(0.1, 0.1, 1.5, 0, 8.7, 0), box(0.16, 0.5, 0.16, 0, 10.5, 0)]);
   const can = new THREE.CylinderGeometry(0.26, 0.26, 0.9, 10).translate(0.36, 7.6, 0);

@@ -3,6 +3,7 @@
 import { rawPath, ss, rng, noise, fbm, RAIL_AT } from '../course.js';
 
 export const SEA = 40;
+const NARROW = { tongyeong: [[650, 1290], [1670, 2510]], jungnim: [[0, 160], [1775, 99999]], hansando: [[0, 99999]], gohyeon: [[1100, 1730]] };
 const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
 const bytes = (s) => { if (typeof Buffer !== 'undefined') { const b = Buffer.from(s, 'base64'); return new Uint8Array(b); } const t = atob(s), o = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) o[i] = t.charCodeAt(i); return o; };
 const plain = (s) => new Int16Array(bytes(s).buffer);
@@ -72,6 +73,9 @@ export function coastMap(J) {
       return p.y[i] > SEA + 22 || w.heightAt(...at(20)) < p.y[i] - 2.5 || rv.length && river(...c) < 4 ? 1 : 0;
     },
     deck: (p, i) => kind[i] > 0, noLamp: (x, z, i) => kind[i] === 2,
+    // 한 방향 차로 수: 로드뷰로 확인한 왕복 2차로 구간(실제 거리 m). 나머지는 왕복 4차로
+    lanes: (p, i) => ((NARROW[J.id] || []).some(([a, b]) => i * p.ds >= a * scale && i * p.ds < b * scale) ? 1 : 2),
+    poles: J.id !== 'jungnim', // 죽림 신도시는 전선을 땅에 묻어 전봇대가 없음
     mix(w, x, z) {
       const h = w.heightAt(x, z) - SEA, rd = w.roadDist(x, z), u = urban(x, z), d = shore(x, z), sl = Math.abs(w.heightAt(x + 8, z) - w.heightAt(x - 8, z)) + Math.abs(w.heightAt(x, z + 8) - w.heightAt(x, z - 8));
       let pave = Math.max(ss(0.12, 0.5, u), d < 14 ? 1 - ss(3, 14, d) : 0);
