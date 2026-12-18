@@ -7,7 +7,8 @@ import { buildLand, LOD } from './land.js';
 import { buildSky, buildWater } from './skywater.js';
 import { buildFoliage } from './foliage.js';
 import { buildCoastal } from './coastal.js';
-import { makeCar, loadCars, CARS, PAINTS } from './car.js';
+import { makeCar, loadCars, CARS, PAINTS, N_PAINTS, N_NAMES } from './car.js';
+const paintsOf = (C) => (C.n ? N_PAINTS : PAINTS); // N 차는 N 전용 도색만
 import { loadPhotos, photoSky } from './photo.js';
 import { newBody, place, stepCar } from './physics.js';
 import { Tracker, aiDrive, steerHelp, bump } from './driver.js';
@@ -160,7 +161,7 @@ function setupRace(preview, grid) {
       else if (c.human) { c.tag = document.createElement('div'); c.tag.textContent = c.name; $('#names').append(c.tag); }
     } else if (i === my) me = addCar(spec(S.car), S.color, S.stripe, true, preview ? -9 : slot, preview ? 0 : lat);
     else {
-      const r = rng(i * 91 + 7), others = PAINTS.filter((p) => p !== S.color), c = addCar(CARS[(i + CARS.indexOf(spec(S.car))) % CARS.length], others[i % others.length], r() < 0.4 ? 1 : 0, false, slot, lat);
+      const r = rng(i * 91 + 7), others = paintsOf(CARS[(i + CARS.indexOf(spec(S.car))) % CARS.length]).filter((p) => p !== S.color), c = addCar(CARS[(i + CARS.indexOf(spec(S.car))) % CARS.length], others[i % others.length], r() < 0.4 ? 1 : 0, false, slot, lat);
       c.name = NAMES[(i * 5 + k) % 9]; c.base = [0.8, 0.9, 0.985][S.level] + (0.028 * (3.5 - i)) / 3.5; c.seed = r() * 9;
     }
   }
@@ -543,7 +544,12 @@ const marks2 = []; let region = courseOf(S.course).region, shown = '';
 const save = () => store.save('opt', S);
 /** key: 온라인 방에서 함께 쓰는 값. 방장이 바꾸면 모두에게 전해짐 */
 function radios(el, items, get, set, key) { el = $(el); el.textContent = ''; for (const [v, label] of items) { const b = document.createElement('button'); b.setAttribute('role', 'radio'); if (typeof label === 'string') b.textContent = label; else label(b); b.onclick = () => { audio.unlock(); if (key && locked()) return say(room.host ? '지금은 바꿀 수 없어요.' : '코스와 날씨는 방장이 골라요.'); audio.click(); set(v); save(); refreshMenu(); if (key) room.active && room.send('config', { [key]: v }); else if (el.id === 'paints' || el.id === 'stripes') sendCar(); }; b._v = v; el.append(b); } const mark = () => [...el.children].forEach((b) => b.setAttribute('aria-checked', b._v === get())); marks2.push(mark); mark(); }
-function carInfo() { const C = spec(S.car); $('#car-name').textContent = C.name; $('#car-desc').textContent = C.desc; $('#stats').innerHTML = ['빠르기', '코너', '다루기 쉬움'].map((n, i) => `<dt>${n}</dt><dd style="--v:${C.stat[i] * 10}%" aria-label="${C.stat[i]}점"></dd>`).join(''); }
+function paintMenu(C) {
+  const L = paintsOf(C), names = C.n ? N_NAMES : ['빨강', '파랑', '하양', '검정', '노랑', '초록', '은색', '보라', '스테인리스'];
+  if (!L.includes(S.color)) S.color = L[0];
+  radios('#paints', L.map((c, i) => [c, (b) => { b.style.background = c; b.setAttribute('aria-label', names[i]); b.title = names[i]; }]), () => S.color, (v) => ((S.color = v), me.m.paint(v)));
+}
+function carInfo() { const C = spec(S.car); paintMenu(C); $('#car-name').textContent = C.name; $('#car-desc').textContent = C.desc; $('#stats').innerHTML = ['빠르기', '코너', '다루기 쉬움'].map((n, i) => `<dt>${n}</dt><dd style="--v:${C.stat[i] * 10}%" aria-label="${C.stat[i]}점"></dd>`).join(''); }
 function buildMenu() {
   radios('#modes', [['race', '시합'], ['time', '기록 도전'], ['free', '자유 주행'], ['online', '친구와']], () => S.mode, (v) => (S.mode = v));
   radios('#regions', [...new Set(COURSES.map((c) => c.region))].map((r) => [r, r]), () => region, (v) => (region = v));
@@ -555,7 +561,6 @@ function buildMenu() {
   radios('#wets', [[0, '마른 길'], [1, '비 갠 길']], () => S.wet, (v) => ((S.wet = v), setSky()), 'wet');
   radios('#quals', [['auto', '자동'], ['0', '가볍게'], ['1', '보통'], ['2', '최고'], ['3', '울트라']], () => S.qual, (v) => { S.qual = v; slow.down = 0; setQuality(v === 'auto' ? GPU.start : +v); });
   radios('#stripes', [[0, '줄 없음'], [1, '흰 줄'], [2, '검은 줄']], () => S.stripe, (v) => ((S.stripe = v), me.m.paint(S.color, v)));
-  radios('#paints', PAINTS.map((c, i) => [c, (b) => { b.style.background = c; b.setAttribute('aria-label', ['빨강', '파랑', '하양', '검정', '노랑', '초록', '은색', '보라', '스테인리스'][i]); }]), () => S.color, (v) => ((S.color = v), me.m.paint(v)));
   const turn = (d) => { audio.unlock(); audio.click(); S.car = CARS[(CARS.indexOf(spec(S.car)) + d + CARS.length) % CARS.length].id; if (S.car === 'cybertruck' && !S.steel) { S.steel = 1; S.color = PAINTS.at(-1); } save(); carInfo(); refreshMenu(); setupRace(true); sendCar(); };
   $('#car-prev').onclick = () => turn(-1); $('#car-next').onclick = () => turn(1); carInfo();
   for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => { document.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-selected', x === b)); document.querySelectorAll('[data-page]').forEach((p) => (p.hidden = p.dataset.page !== b.dataset.tab)); };

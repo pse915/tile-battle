@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mat, canvasTex } from './gfx.js';
-import { CARS, PAINTS } from './specs.js';
-export { CARS, PAINTS };
+import { CARS, PAINTS, N_PAINTS, N_NAMES } from './specs.js';
+export { CARS, PAINTS, N_PAINTS, N_NAMES };
 
 const parts = {}; // 파일 이름 → { body0, glass0, wheel0, body1, wheel1 }
 const HUB = 0.12; // 바퀴 바깥면에서 조향 축까지
