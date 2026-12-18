@@ -71,8 +71,8 @@ export function mat(params, p = {}, Type = THREE.MeshStandardMaterial) {
   m.customProgramCacheKey = () => key;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, m.userData.u);
-    const V = `varying vec3 vW; varying vec3 vO; uniform float uTime; ${p.vh || ''}\n`;
-    const F = `\n#define SUN_U\nuniform vec3 uSun; varying vec3 vW; varying vec3 vO; uniform float uTime, uNight, uWet; uniform sampler2D uNoise; uniform vec3 uSunCol;\n`;
+    const V = `varying highp vec3 vW; varying vec3 vO; uniform float uTime; ${p.vh || ''}\n`;
+    const F = `\n#define SUN_U\nuniform vec3 uSun; varying highp vec3 vW; varying vec3 vO; uniform float uTime, uNight, uWet; uniform sampler2D uNoise; uniform vec3 uSunCol;\n`;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\n' + V)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + (p.vn || ''))
