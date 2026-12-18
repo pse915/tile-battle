@@ -34,8 +34,14 @@ vec3 groundCol(vec3 w, vec4 m, float up, out float h){
   return mix(col, rk, r);
 }`;
 
+/** 항공사진을 건물 지붕에서도 씀 */
+export const AERU = { uAer: { value: null }, uAB: { value: new THREE.Vector4(0, 0, 1, 1) }, uAerOn: { value: 0 } };
+
 export async function buildLand(scene, world, onStep) {
   const { map, portals = [] } = world, { x0, z0, x1, z1, cell } = world.bounds, { H, RD, W, D } = world, T = map.tex;
+  // 항공사진(국토지리정보원 정사영상, 브이월드): 땅 색을 실제처럼
+  let aer = null; try { aer = await new THREE.TextureLoader().loadAsync(new URL(`../maps/${map.id}.aer.jpg`, import.meta.url).href); aer.colorSpace = THREE.SRGBColorSpace; aer.anisotropy = 8; aer.wrapS = aer.wrapT = THREE.ClampToEdgeWrapping; } catch { aer = null; }
+  AERU.uAer.value = aer; AERU.uAerOn.value = aer ? 1 : 0; AERU.uAB.value.set(x0, z0, x1 - x0, z1 - z0);
   const group = new THREE.Group();
   scene.add(group);
   const mw = (W + 1) >> 1, md = (D + 1) >> 1, MX = new Uint8Array(mw * md * 4);
@@ -48,6 +54,11 @@ export async function buildLand(scene, world, onStep) {
   // 골목 무늬: 길 가장자리까지 거리를 담은 그림으로 또렷하게 그림. 굴 입구에서는 땅을 뚫음
   let street = null; if (T) { street = new THREE.DataTexture(T.data, T.w, T.h, THREE.RedFormat); street.magFilter = THREE.LinearFilter; street.minFilter = THREE.LinearFilter; street.unpackAlignment = 1; street.needsUpdate = true; }
   const NP = portals.length, U = street ? { uStreet: { value: street }, uBox: { value: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) } } : {};
+  if (aer) { U.uAer = { value: aer }; U.uAB = { value: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) }; }
+  const photo = aer ? `{ vec2 t = (vW.xz - uAB.xy) / uAB.zw; vec3 a = texture2D(uAer, t).rgb * 1.08;
+      float e = smoothstep(0., .012, min(min(t.x, t.y), min(1. - t.x, 1. - t.y))) * step(.03, a.r + a.g + a.b), near = smoothstep(60., 6., distance(vW, cameraPosition));
+      float L = dot(diffuseColor.rgb, vec3(.33)), det = clamp(L / max(dot(a, vec3(.33)), .02), .7, 1.35);
+      diffuseColor.rgb = mix(diffuseColor.rgb, a * mix(1., det, near * .5), e * (.92 - .25 * near)); }` : '';
   if (NP) { U.uPa = { value: portals.map((p) => new THREE.Vector4(p.x, p.y, p.z, p.slope)) }; U.uPb = { value: portals.map((p) => new THREE.Vector2(p.tx, p.tz)) }; }
   const extra = (street ? `{ float q = (.50196 - texture2D(uStreet, (vW.xz - uBox.xy) / uBox.zw).r) * 12.75, e = fwidth(vW.x) + fwidth(vW.z) + .02, r = 1. - smoothstep(-e, e, q);
       vec4 n = texture2D(uNoise, vW.xz * .7); vec3 c = vec3(.085, .087, .09) * (.75 + .6 * n.r); float far = smoothstep(.25, .05, e);
@@ -57,8 +68,8 @@ export async function buildLand(scene, world, onStep) {
   const ground = mat({}, {
     uniforms: U,
     vh: 'attribute vec4 aMix; varying vec4 vMix; varying float vUp;', v: 'vMix = aMix; vUp = normal.y;',
-    fh: 'varying vec4 vMix; varying float vUp; float gH;' + (street ? 'uniform sampler2D uStreet; uniform vec4 uBox;' : '') + (NP ? `uniform vec4 uPa[${NP}]; uniform vec2 uPb[${NP}];` : '') + GROUND + BUMP,
-    color: 'diffuseColor.rgb = groundCol(vW, vMix, vUp, gH);' + extra + 'diffuseColor.rgb *= mix(1., .62, uWet * .8);',
+    fh: 'varying vec4 vMix; varying float vUp; float gH;' + (aer ? 'uniform sampler2D uAer; uniform vec4 uAB;' : '') + (street ? 'uniform sampler2D uStreet; uniform vec4 uBox;' : '') + (NP ? `uniform vec4 uPa[${NP}]; uniform vec2 uPb[${NP}];` : '') + GROUND + BUMP,
+    color: 'diffuseColor.rgb = groundCol(vW, vMix, vUp, gH);' + photo + extra + 'diffuseColor.rgb *= mix(1., .62, uWet * .8);',
     normal: 'normal = bump(normal, gH, smoothstep(160., 10., length(vViewPosition)));',
   }, THREE.MeshLambertMaterial);
   const CH = 64, cx = (W - 1) / CH, cz = (D - 1) / CH, chunks = [];
@@ -156,7 +167,7 @@ function farHills(group, map, x0, z0, x1, z1) {
 }
 
 function buildRoads(group, world) {
-  const ST = [-12.5, -9.5, -8, -7.1, -6.5, 0, 6.5, 7.1, 8, 9.5, 12.5], S = ST.length;
+  const ST = [-12.5, -11, -9.5, -8, -7.1, -6.56, -6.5, 0, 6.5, 6.56, 7.1, 8, 9.5, 11, 12.5], S = ST.length;
   const m = mat({ roughness: 0.9, metalness: 0 }, {
     vh: 'attribute vec4 aRoad; attribute vec2 aLn; varying vec4 vRoad; varying vec2 vLn;', v: 'vRoad = aRoad; vLn = aLn;',
     fh: 'varying vec4 vRoad; varying vec2 vLn; float gH, gPud, gRoad, gTun; vec3 gAlb;' + GROUND + BUMP + /* glsl */ `
@@ -188,9 +199,10 @@ function buildRoads(group, world) {
       gRoad = 1. - smoothstep(7.1, 7.2, al);
       // 보도(시내·다리)와 굴: vRoad.w 0~1 시가지, 2 다리, 3 굴
       gTun = step(2.5, vRoad.w); float br = step(1.5, vRoad.w), urb = max(br, clamp(vRoad.w, 0., 1.));
-      vec2 tl = vec2(al, sD) / .5, te = abs(fract(tl) - .5); float tj = smoothstep(.5, .44, max(te.x, te.y));
-      vec3 sw = mix(vec3(.34, .33, .31), vec3(.42, .3, .25), step(.72, fract(floor(tl.x) * .37 + floor(tl.y) * .61)) * (1. - br)) * (.72 + .28 * mix(tj, .8, far)) * (.85 + .3 * n1.r);
+      vec2 tl = vec2(al, sD) / vec2(.2, .1); tl.x += .5 * step(.5, fract(tl.y * .5)); vec2 te = abs(fract(tl) - .5); float tj = smoothstep(.5, .44, max(te.x, te.y));
+      vec3 sw = mix(vec3(.34, .33, .31), vec3(.42, .3, .25), step(.93, fract(floor(tl.x) * .37 + floor(tl.y) * .61)) * (1. - br)) * (.72 + .28 * mix(tj, .8, far)) * (.85 + .3 * n1.r);
       vec2 q2 = vec2(sD, al), qx = dFdx(q2), qy = dFdy(q2); vec3 ps2 = vec3(1.); if (gSee * urb > .1) ps2 = phg(q2, qx, qy, 2.4, 4); sw = mix(sw, mix(vec3(.33, .31, .285), vec3(.36, .27, .22), .35 * (1. - br)) * ps2, .8);
+      float tac = (1. - br) * (1. - smoothstep(2.6, 2.8, abs(dc))) * step(7.4, al) * step(al, 8.); vec2 dt = abs(fract(vec2(al, sD) / .1) - .5); sw = mix(sw, vec3(.75, .58, .05) * (.8 + .3 * smoothstep(.3, .15, length(dt))), tac); // 횡단보도 앞 노란 점자블록
       gr = mix(gr, sw, smoothstep(.2, .45, urb) * (1. - smoothstep(10.6, 11.2, al) * (1. - br)));
       col = mix(gr, col, gRoad);
       gPud = (1. - step(2.5, vRoad.w)) * smoothstep(.46, .58, n2.g * .75 + n2.r * .35 - .1 * (1. - smoothstep(4.6, 6.4, al))) * uWet * gRoad;
@@ -220,6 +232,7 @@ function buildRoads(group, world) {
           else if (al > 7.2) y = world.ground(x, z, world.near(x, z, tmp)) + (al > 12 ? -0.25 : 0.04);
           else y += al > 6.4 ? 0.05 : 0.05 * (1 - (lat / 6.5) ** 2);
           if (!br && al > 7.2 && al < 9) y = Math.min(y, p.y[i]);
+          if (!br && zone > 0.2 && al > 6.53 && al < 11.5) y = Math.max(y, p.y[i] + lift + 0.15 * Math.min(1, zone * 2)); // 시내: 15cm 올린 연석과 보도
           pos.push(x, y, z); rd.push(lat, (r.from + a + k) * p.ds, Math.abs(p.k[i]), zone); ln.push(map.lanes ? map.lanes(p, i) : 2, cwAt(r.from + a + k));
           if (k < len && q < S - 1) { const o = k * S + q; idx.push(o, o + S, o + 1, o + 1, o + S, o + S + 1); }
         }
@@ -229,7 +242,7 @@ function buildRoads(group, world) {
       g.setAttribute('aRoad', new THREE.Float32BufferAttribute(rd, 4)); g.setAttribute('aLn', new THREE.Float32BufferAttribute(ln, 2));
       g.setIndex(idx);
       g.computeVertexNormals();
-      if (g.attributes.normal.getY(5) < 0) {
+      if (g.attributes.normal.getY(ST.indexOf(0)) < 0) {
         for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]];
         g.setIndex(idx); g.computeVertexNormals();
       }
