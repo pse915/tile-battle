@@ -93,7 +93,7 @@ function facade(sign, real) {
 }
 
 export function buildCity(scene, world) {
-  const slots = world.modelSlots = []; CELL_LOD.length = 0;
+  const slots = world.modelSlots = []; CELL_LOD.length = 0; MODEL_IMS.length = 0;
   const { map } = world, r = rng(19), solids = [], cells = new Map(), island = map.id === 'hansando' || map.id === 'geoga' || map.id === 'sadeung';
   const M = facade(signTex(['tongyeong', 'jungnim', 'hansando'].includes(map.id)), map.real);
   for (const h of map.houses) { const k = Math.floor(h.x / 420) + ',' + Math.floor(h.z / 420), mk = modelSlot(world, h, slots, k) ? 'm' + k : k; (cells.get(mk) || cells.set(mk, []).get(mk)).push(h); } // m으로 시작: 모델로 바뀐 건물(멀 때만 보이는 단순한 모양)
@@ -208,6 +208,29 @@ function modelSlot(world, h, slots, ck) {
   return true;
 }
 const MODEL_CACHE = {};
+/** 모델 인스턴스 목록: 화면 밖이나 먼 건물은 그리지 않게 하나하나 골라냄 */
+export const MODEL_IMS = [];
+const DETAIL = ['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'];
+let rich = true;
+/** 낮은 화질에선 건물 모델의 세부 그림(울퉁불퉁·거칠기·금속·그늘)을 빼서 그래픽 칩 일을 줄임 */
+export function modelDetail(on) { rich = on; for (const im of MODEL_IMS) { const m = im.material, k = m.userData.keep ||= Object.fromEntries(DETAIL.map((d) => [d, m[d]])); let ch = false; for (const d of DETAIL) { const v = on ? k[d] : null; if (m[d] !== v) { m[d] = v; ch = true; } } if (ch) m.needsUpdate = true; } }
+const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), SP = new THREE.Sphere();
+export function cullModels(camera, R, near = 70) {
+  PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
+  const cx = camera.position.x, cz = camera.position.z;
+  for (const im of MODEL_IMS) {
+    if (!im.visible) continue;
+    const all = im.userData.all, B = im.userData.ball, dst = im.instanceMatrix.array; let n = 0, sig = 0;
+    for (let i = 0; i < B.length / 4; i++) {
+      const x = B[i * 4], z = B[i * 4 + 2], r = B[i * 4 + 3], d = Math.hypot(x - cx, z - cz);
+      if (d - r > R) continue;
+      if (d - r > near) { SP.center.set(x, B[i * 4 + 1], z); SP.radius = r; if (!FR.intersectsSphere(SP)) continue; } // 가까운 건 그림자 때문에 남김
+      sig = (sig * 31 + i + 1) | 0; for (let j = 0; j < 16; j++) dst[n * 16 + j] = all[i * 16 + j];
+      n++;
+    }
+    if (sig !== im.userData.sig) { im.userData.sig = sig; im.count = n; im.instanceMatrix.needsUpdate = true; } // 바뀐 때만 올림
+  }
+}
 /** 바꾼 자리에 모델을 놓음(종류별 인스턴싱). 모델을 못 읽으면 그 자리는 상자로 채움 */
 export async function placeModels(scene, world) {
   const S = world.modelSlots || []; if (!S.length) return [];
@@ -225,6 +248,7 @@ export async function placeModels(scene, world) {
       const im = new THREE.InstancedMesh(m.geometry, m.material, list.length);
       list.forEach((s, i) => { o.position.set(s.x, s.y, s.z); o.rotation.set(0, s.rot, 0); o.scale.set(s.w / sz.x, s.h / sz.y, s.d / sz.z); o.updateMatrix(); M.copy(o.matrix).multiply(norm).multiply(N.copy(m.matrixWorld)); im.setMatrixAt(i, M); });
       im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.visible = cell.on !== false; scene.add(im); cell.near.push(im);
+      im.userData.all = im.instanceMatrix.array.slice(); im.userData.ball = Float32Array.from(list.flatMap((s) => [s.x, s.y + s.h / 2, s.z, Math.hypot(s.w, s.h, s.d) / 2])); MODEL_IMS.push(im); if (!rich) modelDetail(false);
     });
     for (const s of list) if (s.y - s.lo > 0.3) { const f = new THREE.Mesh(new THREE.BoxGeometry(s.w, s.y - s.lo + 0.3, s.d), new THREE.MeshStandardMaterial({ color: '#8a8580', roughness: 0.9 })); f.position.set(s.x, (s.y + s.lo - 0.3) / 2, s.z); f.rotation.y = s.rot; scene.add(f); cell.near.push(f); } // 비탈 밑 받침
   }

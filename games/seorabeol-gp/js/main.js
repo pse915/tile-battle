@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { buildWorld, racingLine, rng } from './course.js';
 import { COURSES, idsOf, loadMap } from './maps/index.js';
 import { G, SEASONS, TIMES, makeNoise } from './gfx.js';
-import { buildLand, LOD } from './land.js';
+import { buildLand, LOD, CELL_LOD } from './land.js';
+import { cullModels, modelDetail } from './city.js';
 import { buildSky, buildWater } from './skywater.js';
 import { buildFoliage } from './foliage.js';
 import { buildCoastal } from './coastal.js';
@@ -32,7 +33,12 @@ const NAMES = ['김유신', '선덕', '처용', '장보고', '최치원', '설�
 
 // ---------------------------------------------------------------- 그리기 준비
 const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance', stencil: false });
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; // 그림자는 frame()에서 필요할 때만 다시 그림
+/** 그래픽 칩이 실제로 쓴 시간(ms)을 재는 도구. 지원하지 않으면 null */
+const gpuT = (() => { const gl = renderer.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); if (!ext) return null; const live = []; let q = null; const T = { ms: 0, n: 0, sum: 0,
+  begin() { if (q || live.length > 3) return; q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); },
+  end() { if (!q) return; gl.endQuery(ext.TIME_ELAPSED_EXT); live.push(q); q = null; while (live.length && gl.getQueryParameter(live[0], gl.QUERY_RESULT_AVAILABLE)) { const a = live.shift(); if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) { T.sum += gl.getQueryParameter(a, gl.QUERY_RESULT) / 1e6; T.n++; } gl.deleteQuery(a); } } }; return T; })();
+let cpuSum = 0, cpuN = 0, frameN = 0;
 renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // 톤과 색 변환은 후처리에서
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.3, 12000), post = new Post(renderer);
 scene.fog = new THREE.FogExp2(0xffffff, 0.0003);
@@ -41,7 +47,7 @@ sun.castShadow = true; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; 
 
 let world, root, land, sky, water, trees, marks, fx, solidHash, quality = 1, ratio = 1;
 // 화질 단계: 0 가볍게(패드·휴대폰), 1 보통(내장 그래픽), 2 최고, 3 울트라(외장 그래픽). mr: 실제 건물 모델을 보여 주는 거리(m)
-const Q = [{ sh: 1024, px: 0.55e6, ms: 0, refl: false, k: 0.6, ext: 45, mr: 230, msh: false }, { sh: 1536, px: 0.95e6, ms: 0, refl: false, k: 0.85, ext: 60, mr: 380, msh: true }, { sh: 2048, px: 2.1e6, ms: 4, refl: true, k: 1, ext: 75, mr: 480, msh: true }, { sh: 4096, px: 3.7e6, ms: 4, refl: true, k: 1.25, ext: 95, mr: 700, msh: true }];
+const Q = [{ sh: 1024, px: 0.55e6, ms: 0, refl: false, k: 0.6, ext: 45, mr: 230, msh: false }, { sh: 1536, px: 0.95e6, ms: 0, refl: false, k: 0.85, ext: 60, mr: 380, msh: false }, { sh: 2048, px: 2.1e6, ms: 4, refl: true, k: 1, ext: 75, mr: 480, msh: true }, { sh: 4096, px: 3.7e6, ms: 4, refl: true, k: 1.25, ext: 95, mr: 700, msh: true }];
 /** 그래픽 칩 이름으로 처음 화질과 올라갈 수 있는 최고 단계를 정함 */
 const GPU = (() => {
   let s = ''; try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); s = String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch {}
@@ -61,7 +67,7 @@ function setQuality(q) {
   quality = q; const o = Q[q], c = sun.shadow.camera;
   sun.shadow.mapSize.set(o.sh, o.sh); sun.shadow.map?.dispose(); sun.shadow.map = null;
   c.left = c.bottom = -o.ext; c.right = c.top = o.ext; c.near = 1; c.far = 420; c.updateProjectionMatrix();
-  trees.setQuality(q); LOD.R = o.mr; LOD.shadow = o.msh; slack = 1; resize();
+  trees.setQuality(q); LOD.R = o.mr; LOD.shadow = o.msh; for (const cl of CELL_LOD) for (const ob of cl.near) ob.castShadow = o.msh; modelDetail(q >= 2); slack = 1; resize();
 }
 function resize() {
   const w = innerWidth, h = innerHeight, k = (ratio = best() * slack);
@@ -303,6 +309,7 @@ function updateCamera(dt) {
 let last = 0, now = 0, lastHud = '', noteT = 0, slow = { n: 0, t: 0, good: 0 };
 const proj = new THREE.Vector3(), look = new THREE.Vector3();
 function frame(ms) {
+  const t0 = performance.now();
   const raw = (ms - last) / 1000; last = ms; const dt = clamp(raw, 0.001, 0.1), v = document.body.dataset.view, live = v === 'race' || (v === 'result' && race.state === 'done') || (v === 'pause' && !!race.net);
   adapt(raw); // 크기를 바꾸면 화면이 지워지므로 그리기 전에 함
   if (v !== 'pause' || live) now += dt;
@@ -331,8 +338,11 @@ function frame(ms) {
   proj.copy(camera.position).addScaledVector(sd, 1000).project(camera); const sv = proj.z < 1 ? clamp(1.35 - Math.max(Math.abs(proj.x), Math.abs(proj.y)), 0, 1) : 0;
   post.u.sun.value.set(proj.x / 2 + 0.5, proj.y / 2 + 0.5, quality > 0 && G.uNight.value < 0.5 && dim < 0.2 ? sv : 0);
   post.u.blur.value = S.shake && live ? clamp((Math.abs(me.b.vx) - 18) / 70, 0, 1) * (camMode ? 0.115 : 0.03) : 0; post.u.vp.value.set(0.5, 0.52);
+  cullModels(camera, LOD.R); renderer.shadowMap.needsUpdate = quality >= 2 || (++frameN & 1) === 0 || !sun.shadow.map; // 낮은 화질에선 그림자를 한 프레임 걸러 그림
+  gpuT?.begin();
   if (Q[quality].refl && sun.shadow.map) water.reflect(renderer, scene, camera, [fx.pts, trees.grass.m].filter(Boolean)); else water.off();
   post.render(scene, camera, G.uNight.value > 0.5 ? 0.7 : 1.5);
+  gpuT?.end(); cpuSum += performance.now() - t0; cpuN++;
   if (race.net) tags(live);
   if (live) { hud(dt); audio.drive(me.b, me.inp.throttle); }
 }
@@ -341,9 +351,12 @@ function adapt(raw) {
   if (document.hidden || raw > 0.5 || raw <= 0) return;
   slow.n++; slow.t += raw; if (slow.t < 1.5) return;
   const fps = slow.n / slow.t; slow.n = slow.t = 0; window.__fps = fps;
+  // 한 프레임에 실제로 든 시간(CPU와 그래픽 칩 중 긴 쪽). 창이 가려져 브라우저가 느리게 돌릴 때 화질을 잘못 내리지 않게 함
+  const cpu = cpuN ? cpuSum / cpuN : 0, gpu = gpuT?.n ? gpuT.sum / gpuT.n : 0, work = Math.max(cpu, gpu); cpuSum = cpuN = 0; if (gpuT) gpuT.sum = gpuT.n = 0; window.__work = { cpu: +cpu.toFixed(1), gpu: +gpu.toFixed(1) };
   if (S.qual !== 'auto') return;
-  if (fps < 43) { slow.good = 0; if (slack > 0.72) (slack *= fps < 28 ? 0.78 : 0.88), resize(); else if (quality > 0) (slow.down = 1), setQuality(quality - 1); else if (slack > 0.55) (slack *= 0.9), resize(); }
-  else if (fps > 57 && ++slow.good > 4) { slow.good = 0; if (slack < 0.97) (slack = Math.min(1, slack * 1.08)), resize(); else if (!slow.down && quality < GPU.max) setQuality(quality + 1); } // 여유가 있으면 한 단계 올림(내렸던 적이 있으면 안 올림)
+  const busy = gpuT ? work > 17 : true, idle = gpuT ? work < 9 : fps > 57;
+  if (fps < 43 && busy) { slow.good = 0; if (slack > 0.72) (slack *= fps < 28 ? 0.78 : 0.88), resize(); else if (quality > 0) (slow.down = 1), setQuality(quality - 1); else if (slack > 0.55) (slack *= 0.9), resize(); }
+  else if ((fps > 57 || idle) && work < 13 && ++slow.good > 4) { slow.good = 0; if (slack < 0.97) (slack = Math.min(1, slack * 1.08)), resize(); else if (!slow.down && quality < GPU.max) setQuality(quality + 1); } // 여유가 있으면 한 단계 올림(내렸던 적이 있으면 안 올림)
 }
 function effects(dt) {
   for (const c of cars) {

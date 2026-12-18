@@ -120,10 +120,11 @@ export function buildFoliage(scene, renderer, world, onStep) {
   });
   // 멀리 보이는 그림판
   const rt = new THREE.WebGLRenderTarget(1024, 384, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
-  const U = { uNearR: { value: 120 }, uEye: { value: new THREE.Vector3() } };
+  const U = { uNearR: { value: 120 }, uEye: { value: new THREE.Vector3() }, uThin: { value: 1 } };
   const farMat = mat({ map: rt.texture, alphaTest: 0.35, side: THREE.DoubleSide }, {
-    uniforms: U, vh: 'uniform float uNearR; uniform vec3 uEye;',
-    v: 'if (distance(instanceMatrix[3].xyz, uEye) < uNearR) transformed *= 0.;',
+    uniforms: U, vh: 'uniform float uNearR; uniform vec3 uEye; uniform float uThin;',
+    // 멀수록 나무를 솎아 내고 남은 나무를 키움(겹쳐 그리는 양을 줄임)
+    v: 'float dd = distance(instanceMatrix[3].xyz, uEye), keep = clamp(uThin * 700. / max(dd, 1.), .2, 1.), hh = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453); if (dd < uNearR || hh > keep) transformed *= 0.; else transformed *= 1. + (1. - keep) * .55;',
     color: 'diffuseColor.rgb /= max(diffuseColor.a, .05); diffuseColor.a *= 1. + min(length(vViewPosition) * .0022, 1.4);',
     normal: 'normal = normalize(vNormal);',
     emis: 'totalEmissiveRadiance += diffuseColor.rgb * uSunCol * .12 * pow(max(dot(normalize(vW - cameraPosition), uSun), 0.), 3.);',
@@ -180,7 +181,7 @@ export function buildFoliage(scene, renderer, world, onStep) {
     dispose() { rt.dispose(); },
     trees: T, far, near, hash, HC, lamps, grass, petals,
     setSeason(S) { leafAll = /가을/.test(S.name); S.leaves.forEach((c, i) => tint[i].set(c)); bake(); petals.set(S.fall); last = null; },
-    setQuality(q) { R = [60, 95, 140, 190][q]; U.uNearR.value = R; grass.set([0, 5000, 11000, 16000][q]); last = null; },
+    setQuality(q) { R = [60, 95, 140, 190][q]; U.uThin.value = [0.6, 0.9, 1.4, 2.2][q]; U.uNearR.value = R; grass.set([0, 5000, 11000, 16000][q]); last = null; },
     /** fx, fz: 보는 방향. 등 뒤의 나무는 그림자에 필요한 것만 남김 */
     update(cam, fx = 0, fz = 0) {
       petals.m.material.uniforms.uEye.value.copy(cam); grass.u.uEye.value.copy(cam);
