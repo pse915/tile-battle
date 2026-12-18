@@ -410,14 +410,18 @@ function hud(dt) {
   // 계기판
   if (camMode === 0) { // 리얼리티 뷰: 차 화면처럼 숫자와 기어만
     const c = tc, g = b.vx < -0.6 ? 'R' : 'D'; c.clearRect(0, 0, 440, 300); c.textAlign = 'center'; c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 14;
-    c.font = '600 38px "IBM Plex Sans KR"'; [...'PRND'].forEach((k, i) => { c.fillStyle = k === g ? '#fff' : 'rgba(255,255,255,.45)'; c.fillText(k, 148 + i * 48, 40); });
+    c.font = '600 38px "IBM Plex Sans KR"'; [...'PRND'].forEach((k, i) => { c.fillStyle = k === g ? '#fff' : 'rgba(255,255,255,.45)'; c.fillText(k === 'D' && g === 'D' && b.C.ice ? 'D' + b.gear : k, 148 + i * 48 + (k === 'D' && b.C.ice ? 10 : 0), 40); });
+    if (b.C.ice) { // 내연기관: 회전계(×1000 r/min)와 빨간 한계 구간
+      const n = Math.min(1, b.erpm / 7000); c.shadowBlur = 0; c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(70, 64, 300, 10); c.fillStyle = 'rgba(230,60,50,.55)'; c.fillRect(70 + 300 * (6000 / 7000), 64, 300 * (1000 / 7000), 10);
+      c.fillStyle = b.erpm > 5800 ? '#ff6a4d' : '#fff'; c.fillRect(70, 64, 300 * n, 10); c.font = '400 22px "IBM Plex Sans KR"'; c.fillStyle = 'rgba(255,255,255,.75)'; c.textAlign = 'left'; c.fillText((b.erpm / 1000).toFixed(1) + ' ×1000rpm', 376, 76); c.textAlign = 'center'; c.shadowBlur = 14; }
     c.fillStyle = '#fff'; c.font = '600 168px "IBM Plex Sans KR"'; c.fillText(kmh, 220, 192); c.font = '400 36px "IBM Plex Sans KR"'; c.fillText('km/h', 220, 238);
     c.shadowBlur = 0; c.fillStyle = 'rgba(255,255,255,.28)'; c.fillRect(120, 262, 200, 7); const p = me.inp.brake > 0.05 ? -me.inp.brake : me.inp.throttle || 0; c.fillStyle = p < 0 ? '#38c172' : '#fff'; c.fillRect(p < 0 ? 220 + p * 100 : 220, 262, Math.abs(p) * 100, 7);
     return;
   }
-  const c = tc, cx = 250, cy = 170, R = 138, A = Math.PI * 0.8, Z = Math.PI * 2.02, q = A + (Z - A) * Math.min(1, b.rpm); c.clearRect(0, 0, 440, 300); c.lineCap = 'butt';
+  const c = tc, cx = 250, cy = 170, R = 138, A = Math.PI * 0.8, Z = Math.PI * 2.02, q = A + (Z - A) * Math.min(1, b.C.ice ? b.erpm / 7000 : b.rpm); c.clearRect(0, 0, 440, 300); c.lineCap = 'butt';
   c.strokeStyle = 'rgba(12,20,17,.6)'; c.lineWidth = 26; c.beginPath(); c.arc(cx, cy, R, A, Z); c.stroke(); c.strokeStyle = '#57b598'; c.lineWidth = 16; c.beginPath(); c.arc(cx, cy, R, A, q); c.stroke();
-  c.fillStyle = '#f5efe0'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 10; c.textAlign = 'center'; c.font = '112px "Do Hyeon"'; c.fillText(kmh, cx, cy + 34); c.font = '34px "Do Hyeon"'; c.fillStyle = '#b9c6bd'; c.fillText('km/h', cx, cy + 76); c.font = '62px "Do Hyeon"'; c.fillStyle = '#f2b632'; c.fillText(b.vx < -0.6 ? 'R' : 'D', cx + 2, cy + 128 - 4); c.shadowBlur = 0;
+  c.fillStyle = '#f5efe0'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 10; c.textAlign = 'center'; c.font = '112px "Do Hyeon"'; c.fillText(kmh, cx, cy + 34); c.font = '34px "Do Hyeon"'; c.fillStyle = '#b9c6bd'; c.fillText('km/h', cx, cy + 76); c.font = '62px "Do Hyeon"'; c.fillStyle = '#f2b632'; c.fillText(b.vx < -0.6 ? 'R' : b.C.ice ? 'D' + b.gear : 'D', cx + 2, cy + 128 - 4); c.shadowBlur = 0;
+  if (b.C.ice) { const a0 = A + (Z - A) * (6000 / 7000); c.strokeStyle = 'rgba(230,60,50,.85)'; c.lineWidth = 6; c.beginPath(); c.arc(cx, cy, R + 16, a0, Z); c.stroke(); c.fillStyle = '#b9c6bd'; c.font = '26px "Do Hyeon"'; c.fillText('×1000 rpm', cx, cy - 62); for (let k = 0; k <= 7; k++) { const t = A + (Z - A) * (k / 7); c.fillStyle = k >= 6 ? '#e8604c' : '#b9c6bd'; c.fillText(k, cx + Math.cos(t) * (R - 34), cy + Math.sin(t) * (R - 34) + 9); } }
 }
 
 // ---------------------------------------------------------------- 친구와 달리기 (대기방 + 실시간)

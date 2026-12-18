@@ -14,14 +14,27 @@ export class RaceAudio extends AudioCore {
     ws.connect(lp).connect(bus).connect(this.sfxBus);
     const loop = (type, f, q) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = G(0); s.buffer = this.noise; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; s.connect(b).connect(g).connect(this.sfxBus); s.start(0, Math.random()); return { b, g }; };
     this.e = { bus, lp, osc, wind: loop('lowpass', 500, 0.3), tyre: loop('bandpass', 950, 5), road: loop('lowpass', 180, 0.7), scrape: loop('bandpass', 2600, 1.2), intake: loop('bandpass', 420, 1.5) };
+    // 내연기관(6기통): 폭발 주파수 = 회전수/60 × 3. 톱니파 여러 겹을 찌그러뜨리고 걸러 '부릉' 소리, 아래에 낮은 울림
+    const ib = G(0), iws = c.createWaveShaper(), ilp = c.createBiquadFilter(), ic = new Float32Array(513);
+    for (let i = 0; i < 513; i++) { const x = i / 256 - 1; ic[i] = Math.tanh(x * 3.2) * 0.9; }
+    iws.curve = ic; ilp.type = 'lowpass'; ilp.frequency.value = 500; ilp.Q.value = 2.2;
+    const iosc = [[0.5, 'sawtooth', 0.32], [1, 'sawtooth', 0.42], [1.5, 'square', 0.08], [2, 'sawtooth', 0.14], [0.25, 'sine', 0.35]].map(([m, t, v]) => { const o = c.createOscillator(), g = G(v); o.type = t; o.connect(g).connect(iws); o.start(); return { o, m }; });
+    const lfo = c.createOscillator(), lg = G(6); lfo.frequency.value = 7; lfo.connect(lg); for (const { o } of iosc) lg.connect(o.detune); lfo.start(); // 실린더마다 조금씩 다른 울퉁불퉁함
+    iws.connect(ilp).connect(ib).connect(this.sfxBus);
+    this.ice = { bus: ib, lp: ilp, osc: iosc, gear: 1 };
     if (this.wantEngine) this.engine(true);
   }
-  engine(on) { this.wantEngine = on; if (this.e && !on) for (const g of [this.e.bus, this.e.wind.g, this.e.tyre.g, this.e.road.g, this.e.scrape.g, this.e.intake.g]) g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08); }
+  engine(on) { this.wantEngine = on; if (this.e && !on) for (const g of [this.ice.bus, this.e.bus, this.e.wind.g, this.e.tyre.g, this.e.road.g, this.e.scrape.g, this.e.intake.g]) g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08); }
   drive(b, thr) {
     if (!this.e || !this.wantEngine) return;
     const t = this.ctx.currentTime, S = (p, v, k = 0.04) => Number.isFinite(v) && p.setTargetAtTime(v, t, k), v = Math.abs(b.vx), e = this.e, f = 110 + b.rpm * 1150;
-    for (const { o, m } of e.osc) S(o.frequency, f * m, 0.025);
-    S(e.lp.frequency, 700 + b.rpm * 2600 + thr * 1200); S(e.bus.gain, Math.min(1, v / 3) * (0.035 + 0.1 * thr + b.rpm * 0.03));
+    if (b.C?.ice) { // 내연기관: 전기 모터 소리는 끄고 엔진 소리
+      const k = this.ice, fr = Math.max(30, (b.erpm || 800) / 60 * 3);
+      for (const { o, m } of k.osc) S(o.frequency, fr * m, 0.02);
+      S(k.lp.frequency, 260 + b.rpm * 1700 + thr * 900); S(k.bus.gain, 0.05 + thr * 0.09 + b.rpm * 0.05, 0.03); S(e.bus.gain, 0);
+      if (b.gear !== k.gear) { const up = b.gear > k.gear; k.gear = b.gear; if (up && thr > 0.1) { k.bus.gain.setTargetAtTime(0.02, t, 0.015); this.noiseHit({ dur: 0.06, gain: 0.06 * thr, filter: 'lowpass', freq: 400, q: 0.8 }); } } // 변속할 때 잠깐 숨을 쉼
+    } else { S(this.ice.bus.gain, 0); for (const { o, m } of e.osc) S(o.frequency, f * m, 0.025); }
+    S(e.lp.frequency, 700 + b.rpm * 2600 + thr * 1200); if (!b.C?.ice) S(e.bus.gain, Math.min(1, v / 3) * (0.035 + 0.1 * thr + b.rpm * 0.03));
     S(e.intake.g.gain, thr * b.rpm * 0.1); S(e.intake.b.frequency, 250 + b.rpm * 700);
     S(e.wind.g.gain, Math.min(0.3, (v / 80) ** 2 * 0.34)); S(e.wind.b.frequency, 300 + v * 14);
     S(e.road.g.gain, b.air ? 0 : b.road ? Math.min(0.14, v * 0.0035) : Math.min(0.5, v * 0.02)); S(e.tyre.g.gain, b.slip > 0.12 && b.road ? Math.min(0.3, b.slip * 0.34) : 0, 0.05); S(e.tyre.b.frequency, 780 + b.slip * 520);
