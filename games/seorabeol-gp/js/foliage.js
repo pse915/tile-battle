@@ -180,7 +180,7 @@ export function buildFoliage(scene, renderer, world, onStep) {
     dispose() { rt.dispose(); },
     trees: T, far, near, hash, HC, lamps, grass, petals,
     setSeason(S) { leafAll = /가을/.test(S.name); S.leaves.forEach((c, i) => tint[i].set(c)); bake(); petals.set(S.fall); last = null; },
-    setQuality(q) { R = [60, 95, 140][q]; U.uNearR.value = R; grass.set([0, 5000, 11000][q]); last = null; },
+    setQuality(q) { R = [60, 95, 140, 190][q]; U.uNearR.value = R; grass.set([0, 5000, 11000, 16000][q]); last = null; },
     /** fx, fz: 보는 방향. 등 뒤의 나무는 그림자에 필요한 것만 남김 */
     update(cam, fx = 0, fz = 0) {
       petals.m.material.uniforms.uEye.value.copy(cam); grass.u.uEye.value.copy(cam);

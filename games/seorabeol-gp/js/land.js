@@ -36,7 +36,8 @@ vec3 groundCol(vec3 w, vec4 m, float up, out float h){
 
 /** 모델로 바꾼 건물 칸: 가까우면 모델(near), 멀면 단순한 모양(far). city.js가 채움 */
 export const CELL_LOD = [];
-export const lodUpdate = (cam, R = 420) => { for (const c of CELL_LOD) { const d = Math.hypot(c.x - cam.x, c.z - cam.z), on = c.on ? d < R + 60 : d < R; if (on === c.on) continue; c.on = on; for (const o of c.near) o.visible = on; for (const o of c.far) o.visible = !on; } };
+export const LOD = { R: 420, shadow: true }; // 화질 단계에 따라 main.js가 바꿈
+export const lodUpdate = (cam, R = LOD.R) => { for (const c of CELL_LOD) { const d = Math.hypot(c.x - cam.x, c.z - cam.z), on = c.on ? d < R + 60 : d < R; if (on === c.on) continue; c.on = on; for (const o of c.near) { o.visible = on; o.castShadow = LOD.shadow; } for (const o of c.far) o.visible = !on; } };
 
 /** 항공사진을 건물 지붕에서도 씀 */
 export const AERU = { uAer: { value: null }, uAB: { value: new THREE.Vector4(0, 0, 1, 1) }, uAerOn: { value: 0 } };

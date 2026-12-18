@@ -64,7 +64,7 @@ export function makeCar(C, color, { stripe = 0, rich = false } = {}) {
   const q = parts[C.file], { m, u } = paintMat(color, stripe, rich, C), own = [m];
   const root = new THREE.Group(), shell = new THREE.Group(), body = new THREE.Mesh(q[rich ? 'body0' : 'body1'], m);
   body.castShadow = body.receiveShadow = true; shell.add(body); root.add(shell);
-  if (rich) { const gm = glassMat(), g = new THREE.Mesh(q.glass0, gm); own.push(gm); g.renderOrder = 3; shell.add(g); }
+  if (rich && q.glass0) { const gm = glassMat(), g = new THREE.Mesh(q.glass0, gm); own.push(gm); g.renderOrder = 3; shell.add(g); }
   const pm = new THREE.MeshStandardMaterial({ map: plate(), roughness: 0.5 }); own.push(pm); shell.add(new THREE.Mesh(q.plate, pm));
   const wheels = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([s, f]) => {
     const pivot = new THREE.Group(), w = new THREE.Mesh(q[rich ? 'wheel0' : 'wheel1'], m), flip = new THREE.Group();
