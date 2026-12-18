@@ -7,7 +7,7 @@ import { buildLand, LOD } from './land.js';
 import { buildSky, buildWater } from './skywater.js';
 import { buildFoliage } from './foliage.js';
 import { buildCoastal } from './coastal.js';
-import { makeCar, loadCars, CARS, PAINTS, N_PAINTS, N_NAMES } from './car.js';
+import { makeCar, loadCars, loadCar, carLoaded, CARS, PAINTS, N_PAINTS, N_NAMES } from './car.js';
 const paintsOf = (C) => (C.n ? N_PAINTS : PAINTS); // N 차는 N 전용 도색만
 import { loadPhotos, photoSky } from './photo.js';
 import { newBody, place, stepCar } from './physics.js';
@@ -85,7 +85,7 @@ const courseOf = (id) => COURSES.find((c) => c.id === id) || COURSES[0];
 const step = (a, b, text) => (p) => { $('#load-bar').style.width = `${(a + (b - a) * p) * 100}%`; if (text) $('#load-text').textContent = text; }, tick = () => new Promise((r) => setTimeout(r));
 async function load() {
   S.course = courseOf(S.course).id; makeNoise(); await document.fonts?.load('40px "Jua"', '그랑프리').catch(() => {});
-  const carsReady = loadCars(), photos = loadPhotos(renderer, matchMedia('(pointer: coarse)').matches);
+  const carsReady = loadCars(undefined, spec(S.car).file), photos = loadPhotos(renderer, matchMedia('(pointer: coarse)').matches);
   sky = buildSky(scene, renderer); fx = buildFx(scene);
   await openMap(courseOf(S.course));
   step(0.94, 0.94, '자동차를 충전하는 중…')(0); await carsReady; await photos; setSky(); await tick(); setupRace(true);
@@ -161,7 +161,7 @@ function setupRace(preview, grid) {
       else if (c.human) { c.tag = document.createElement('div'); c.tag.textContent = c.name; $('#names').append(c.tag); }
     } else if (i === my) me = addCar(spec(S.car), S.color, S.stripe, true, preview ? -9 : slot, preview ? 0 : lat);
     else {
-      const r = rng(i * 91 + 7), others = paintsOf(CARS[(i + CARS.indexOf(spec(S.car))) % CARS.length]).filter((p) => p !== S.color), c = addCar(CARS[(i + CARS.indexOf(spec(S.car))) % CARS.length], others[i % others.length], r() < 0.4 ? 1 : 0, false, slot, lat);
+      const r = rng(i * 91 + 7), AI = CARS.filter((c) => carLoaded(c.file)), ai = AI[(i + Math.max(0, AI.indexOf(spec(S.car)))) % AI.length], others = paintsOf(ai).filter((p) => p !== S.color), c = addCar(ai, others[i % others.length], r() < 0.4 ? 1 : 0, false, slot, lat);
       c.name = NAMES[(i * 5 + k) % 9]; c.base = [0.8, 0.9, 0.985][S.level] + (0.028 * (3.5 - i)) / 3.5; c.seed = r() * 9;
     }
   }
@@ -561,7 +561,7 @@ function buildMenu() {
   radios('#wets', [[0, '마른 길'], [1, '비 갠 길']], () => S.wet, (v) => ((S.wet = v), setSky()), 'wet');
   radios('#quals', [['auto', '자동'], ['0', '가볍게'], ['1', '보통'], ['2', '최고'], ['3', '울트라']], () => S.qual, (v) => { S.qual = v; slow.down = 0; setQuality(v === 'auto' ? GPU.start : +v); });
   radios('#stripes', [[0, '줄 없음'], [1, '흰 줄'], [2, '검은 줄']], () => S.stripe, (v) => ((S.stripe = v), me.m.paint(S.color, v)));
-  const turn = (d) => { audio.unlock(); audio.click(); S.car = CARS[(CARS.indexOf(spec(S.car)) + d + CARS.length) % CARS.length].id; if (S.car === 'cybertruck' && !S.steel) { S.steel = 1; S.color = PAINTS.at(-1); } save(); carInfo(); refreshMenu(); setupRace(true); sendCar(); };
+  const turn = (d) => { audio.unlock(); audio.click(); S.car = CARS[(CARS.indexOf(spec(S.car)) + d + CARS.length) % CARS.length].id; if (S.car === 'cybertruck' && !S.steel) { S.steel = 1; S.color = PAINTS.at(-1); } save(); carInfo(); refreshMenu(); const id = S.car; loadCar(spec(id).file).then(() => { if (S.car === id) setupRace(true); }); sendCar(); }; // 아직 안 받은 차면 받은 뒤 보여 줌
   $('#car-prev').onclick = () => turn(-1); $('#car-next').onclick = () => turn(1); carInfo();
   for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => { document.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-selected', x === b)); document.querySelectorAll('[data-page]').forEach((p) => (p.hidden = p.dataset.page !== b.dataset.tab)); };
   for (const [id, k] of [['line', 'line'], ['assist', 'assist'], ['auto', 'auto'], ['shake', 'shake']]) { const e = $('#opt-' + id); e.checked = S[k]; e.onchange = () => { S[k] = e.checked; save(); }; }
