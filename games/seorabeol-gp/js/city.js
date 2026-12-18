@@ -165,6 +165,13 @@ export function buildCity(scene, world) {
               if (l >= 9) { const n = Math.floor(Math.abs(Math.sin(h.x * 3.1 + h.z * 7.7) * 1e4)) % 16, u0 = (n % 4) / 4, v0 = 1 - Math.floor(n / 4) / 4, W = Math.min(6, (l / 2 - 2.2) * 0.85), Hn = W * 0.55, c0 = l / 2 + 1.6 + W / 2, y0 = y1 - 2 - Hn, cx0 = a[0] + t[0] * c0 + o[0] * 0.08, cz0 = a[1] + t[1] * c0 + o[1] * 0.08, rx = o[1], rz = -o[0], P3 = (s2, y) => [cx0 + rx * s2 * W / 2, y, cz0 + rz * s2 * W / 2], A = P3(-1, y0), B2 = P3(1, y0), C = P3(1, y0 + Hn), D = P3(-1, y0 + Hn); NP.push(...A, ...B2, ...C, ...A, ...C, ...D); NU.push(u0, v0 - 0.25, u0 + 0.25, v0 - 0.25, u0 + 0.25, v0, u0, v0 - 0.25, u0 + 0.25, v0, u0, v0); /* 밖에서 볼 때 오른쪽 = 위 x 바깥 */ } } // 동 번호
             continue;
           }
+          if (k === 3 && l >= 8) { // 관공서·학교: 층마다 가로 유리 띠, 흰 벽 띠, 정면 현관 캐노피, 국기 게양대
+            const gl = [0.16, 0.22, 0.27], wh = [0.9, 0.89, 0.85], cn = [0.68, 0.67, 0.64];
+            for (let f = 0; f < lv; f++) { const y = yb + f * fh; dbox(a[0], a[1], t, o, 0.5, l - 0.5, y + 0.95, y + 2.55, 0.01, 0.07, gl); dbox(a[0], a[1], t, o, 0.2, l - 0.2, y + 2.55, y + fh + 0.95, 0.01, 0.12, wh); for (let m = 0.5; m < l - 0.5; m += 1.8) dbox(a[0], a[1], t, o, m, m + 0.07, y + 0.95, y + 2.55, 0.01, 0.11, [0.6, 0.62, 0.64]); }
+            if (front && l >= 12 && !h._gate) { h._gate = 1; const c = l / 2; dbox(a[0], a[1], t, o, c - 3.2, c + 3.2, yb + 3.05, yb + 3.4, 0, 3.4, cn); for (const q of [-2.8, 2.8]) dbox(a[0], a[1], t, o, c + q - 0.2, c + q + 0.2, yb, yb + 3.05, 3.0, 3.4, cn); dbox(a[0], a[1], t, o, c - 1.6, c + 1.6, yb, yb + 2.6, 0.02, 0.1, [0.25, 0.3, 0.33]);
+              [[-6, [0.95, 0.95, 0.95]], [-4.8, [0.2, 0.35, 0.65]], [-3.6, [0.9, 0.9, 0.85]]].forEach(([q, fc]) => { const u = c + q - 3.5, px = a[0] + t[0] * u + o[0] * 7, pz = a[1] + t[1] * u + o[1] * 7; if (world.roadDist(px, pz) < 11 || (world.map.street && world.map.street(px, pz) < 1)) return; dbox(a[0], a[1], t, o, u, u + 0.1, yb, yb + 9, 7, 7.1, [0.75, 0.76, 0.78]); dbox(a[0], a[1], t, o, u + 0.1, u + 1.6, yb + 7.9, yb + 8.9, 7.03, 7.07, fc); }); } // 국기 게양대 3개
+            continue;
+          }
           if (!front) continue;
           if (k !== 1 && lv > 1 && (k > 1 || sd < 0.6)) for (let f = 1; f < lv; f++) dbox(a[0], a[1], t, o, 0, l, yb + f * fh - 0.18, yb + f * fh, 0, 0.22, wc); // 층 띠
           if (k === 2) {
@@ -206,7 +213,7 @@ const PICK = {
   0: [[2, ['jhome1']], [99, ['multi']]],
   1: [[3, ['multi']]], // 4층 넘는 아파트는 직접 만든 한국 아파트(발코니·칸막이)로
   2: [[1, ['notredame']], [2, ['samhui', 'streethouse', 'dotumal']], [3, ['tailor', 'gungjeon']], [5, ['sinseong', 'gungjeon']], [8, ['mbc']], [99, ['office_low']]],
-  3: [[1, ['station']], [2, ['jejungwon']], [4, ['speer']], [8, ['mbc']], [99, ['office_mid']]],
+  3: [[1, ['station']]], // 2층 넘는 공공건물은 직접 만든 한국 관공서·학교 모양으로
   4: [[99, ['jhome3']]], 5: [[99, ['warehouse']]],
 };
 function modelSlot(world, h, slots, ck) {
