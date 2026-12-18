@@ -5,6 +5,10 @@ import { rng, ss } from './course.js';
 import { PHOTO } from './photo.js';
 import { AERU } from './land.js';
 
+// 고층 외벽 사진 4장(ambientCG, CC0)
+const FAC = new THREE.TextureLoader().load(new URL('../photo/facades.jpg', import.meta.url).href, (t) => { t.needsUpdate = true; });
+FAC.colorSpace = THREE.SRGBColorSpace; FAC.anisotropy = 8;
+
 const lerp = (a, b, t) => a + (b - a) * t;
 const SIGNS = {
   common: ['미용실', '약국', '분식', '중국집', '세탁소', '치과의원', '커피', '문구점', '빵집', '철물점', '안경원', '꽃집', '부동산', '태권도', '피아노 학원', '수학 학원', '정육점', '치킨', '노래방', '은행', '서점', '사진관', '슈퍼', '이발소'],
@@ -23,9 +27,9 @@ function signTex(ty) {
 /** kind 0 집, 1 아파트, 2 상가, 3 공공, 4 공장, 5 창고 */
 function facade(sign, real) {
   return mat({ roughness: 0.85 }, {
-    uniforms: { uSign: { value: sign }, uReal: { value: real ? 1 : 0 }, ...AERU },
+    uniforms: { uSign: { value: sign }, uReal: { value: real ? 1 : 0 }, uFac: { value: FAC }, ...AERU },
     vh: 'attribute vec4 aB; attribute vec4 aL; varying vec4 vB; varying vec4 vL; varying vec2 vF; varying float vTop;', v: 'vB = aB; vL = aL; vF = uv; vTop = normal.y;',
-    fh: PHOTO + 'varying vec4 vB; varying vec4 vL; varying vec2 vF; varying float vTop; uniform sampler2D uSign; uniform float uReal; uniform sampler2D uAer; uniform vec4 uAB; uniform float uAerOn; float gGl, gLit, gSg; vec3 gSc;\nfloat hh(float n){ return fract(sin(n * 91.345) * 47453.5453); }\nvec3 pick(float s, vec3 a, vec3 b, vec3 c, vec3 d){ return s < .3 ? a : s < .55 ? b : s < .8 ? c : d; }',
+    fh: PHOTO + 'varying vec4 vB; varying vec4 vL; varying vec2 vF; varying float vTop; uniform sampler2D uSign; uniform float uReal; uniform sampler2D uAer; uniform vec4 uAB; uniform float uAerOn; uniform sampler2D uFac; float gGl, gLit, gSg; vec3 gSc;\nfloat hh(float n){ return fract(sin(n * 91.345) * 47453.5453); }\nvec3 pick(float s, vec3 a, vec3 b, vec3 c, vec3 d){ return s < .3 ? a : s < .55 ? b : s < .8 ? c : d; }',
     color: /* glsl */ `
       gGl = 0.; gLit = 0.; gSg = 0.; gSc = vec3(0.); float k = vB.x, s = vB.y, len = vB.z, H = vB.w, n = texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .11).g, s2 = hh(s * 7.1), s3 = hh(s * 13.7);
       float px = max(fwidth(vF.x), fwidth(vF.y)), far = smoothstep(.25, 1.1, px);
@@ -77,6 +81,10 @@ function facade(sign, real) {
         col *= mix(.86 + .14 * smoothstep(0., .5, fv * fh), .97, far);
       } else if (k > 3.5) col *= mix(.8 + .2 * smoothstep(.2, .5, abs(fract(vF.x / .9) - .5)), .93, far);
       if (vTop > .15 && uAerOn > .5) { vec3 ac = texture2D(uAer, (vW.xz - uAB.xy) / uAB.zw).rgb * 1.12; col = mix(col, ac * (.88 + .24 * n), .85); } // 항공사진 지붕 색
+      if (vTop < .15 && H > 14. && k > 1.5 && k < 3.5 && !own && !(k < 2.5 && vF.y < 3.5)) { // 5층 넘는 상가·공공건물: 실제 외벽 사진(ambientCG)
+        float ti = floor(hh(s * 3.3) * 4.); vec2 fu = vF / 20.4, tl = (vec2(mod(ti, 2.), 1. - floor(ti / 2.)) + vec2(fract(fu.x), fract(fu.y)) * .996 + .002) * .5;
+        vec3 fc = textureGrad(uFac, tl, dFdx(fu) * .5, dFdy(fu) * .5).rgb; col = fc * (.9 + .2 * n); gGl = smoothstep(.3, .22, dot(fc, vec3(.33))) * (1. - far) * .6; gLit = gGl * step(.7, hh(floor(fu.x * 6.) + floor(fu.y * 6.) * 7.1 + s)); gSc = vec3(0.); gSg = 0.;
+      }
       col *= .72 + .28 * smoothstep(-.5, 2.5, vF.y); diffuseColor.rgb = col;`,
     rough: 'roughnessFactor = mix(roughnessFactor, .12, gGl);', metal: 'metalnessFactor = .25 * gGl;',
     emis: `{ float nt = smoothstep(.12, 1., uNight); totalEmissiveRadiance += mix(vec3(1., .72, .4), vec3(.85, .93, 1.), step(.8, hh(vB.y * 3.))) * gLit * nt * 1.1 + gSc * gSg * (.08 + 1.6 * nt); if (vTop < .15) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .66, .36) * nt * .35 * exp(-max(vF.y, 0.) / 5.); }`,
