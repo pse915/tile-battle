@@ -253,6 +253,7 @@ function buildRoads(group, world) {
         for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]];
         g.setIndex(idx); g.computeVertexNormals();
       }
+      m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -8; // 멀리서 깊이 정밀도가 모자라 아래 땅(그려진 길)이 비쳐 번들거리는 것 막기: 도로가 늘 땅보다 앞
       const mesh = new THREE.Mesh(g, m);
       mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh);
     }
