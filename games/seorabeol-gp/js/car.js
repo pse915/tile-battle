@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { mat, canvasTex } from './gfx.js';
 import { CARS, PAINTS, N_PAINTS, N_NAMES } from './specs.js';
 export { CARS, PAINTS, N_PAINTS, N_NAMES };
@@ -22,11 +22,13 @@ function unpack(mesh) {
 const loading = {}, LD = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 /** 차 파일 하나를 (한 번만) 불러옴 */
 export function loadCar(f) {
-  return (loading[f] ||= LD.loadAsync(new URL(`../cars/${f}.glb`, import.meta.url).href).then((g) => {
+  return (loading[f] ||= LD.loadAsync(new URL(`../cars/${f}.glb`, import.meta.url).href).then(async (g) => {
     const o = {}; g.scene.traverse((m) => { if (m.isMesh) o[m.name] = unpack(m); });
     o.ex = g.scene.userData || {};
     if (!o.ex.bike) for (const w of ['wheel0', 'wheel1']) o[w].translate(HUB, 0, 0);
-    o.plate = o.ex.bike ? null : plateAt(o.body0); parts[f] = o;
+    o.plate = o.ex.bike ? null : plateAt(o.body0);
+    if (o.ex.bike) await loadRider().catch(() => {}); // 타는 사람도 함께
+    parts[f] = o;
   }));
 }
 export const carLoaded = (f) => !!parts[f];
@@ -75,7 +77,8 @@ export function makeCar(C, color, { stripe = 0, rich = false } = {}) {
   if (rich && q.glass0) { const gm = glassMat(), g = new THREE.Mesh(q.glass0, gm); own.push(gm); g.renderOrder = 3; shell.add(g); }
   const ex = q.ex || {}, bike = !!ex.bike;
   if (q.plate) { const pm = new THREE.MeshStandardMaterial({ map: plate(), roughness: 0.5 }); own.push(pm); shell.add(new THREE.Mesh(q.plate, pm)); }
-  if (bike) { const rd = makeRider(ex, color, C.style || 'sport'); shell.add(rd.g); own.push(...rd.own); }
+  const rd = bike ? makeRider(ex, color, C.style || 'sport') : null;
+  if (rd) { shell.add(rd.g); own.push(...rd.own); }
   // 바이크: 앞뒤 바퀴 하나씩, 차체와 함께 기울도록 shell에 닮
   const wheels = bike ? [[q[rich ? 'wheel0' : 'wheel1'], ex.r, ex.wb / 2, 1], [q[rich ? 'wheelR0' : 'wheelR1'], ex.rr, -ex.wb / 2, -1]].map(([geo, r, z, f]) => {
     const pivot = new THREE.Group(), w = new THREE.Mesh(geo, m); pivot.position.set(0, r, z); w.castShadow = true; pivot.add(w); shell.add(pivot);
@@ -91,7 +94,7 @@ export function makeCar(C, color, { stripe = 0, rich = false } = {}) {
   let spin = 0;
   return {
     root, shell, u, C, shadow: sh,
-    paint(c, st) { u.uPaint.value.set(c); if (st != null) u.uStripe.value = st; },
+    paint(c, st) { u.uPaint.value.set(c); rd?.paint(c); if (st != null) u.uStripe.value = st; },
     /** steer: 오른쪽 +, dist: 굴러간 거리 */
     pose(steer, dist, brake, lamp) {
       spin = (spin + dist) % (6.2832 * 0.29 * 0.31 * 100);
@@ -103,44 +106,97 @@ export function makeCar(C, color, { stripe = 0, rich = false } = {}) {
   };
 }
 
-/** 바이크 타는 사람: 헬멧(차 색)·가죽 옷·장갑·부츠. 앉는 자리(seat)와 손잡이(grip)에 맞춰 팔다리를 굽혀 붙임
- *  style: sport(엎드림) · naked(바로 앉음) · cruiser(느긋하게, 발은 앞으로) */
-const V = (x, y, z) => new THREE.Vector3(x, y, z), Y = V(0, 1, 0);
-function limb(a, b, r) {
-  const d = b.clone().sub(a), l = d.length(), g = new THREE.CapsuleGeometry(r, Math.max(0.001, l), 3, 9);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, d.normalize())); const c = a.clone().add(b).multiplyScalar(0.5); return g.translate(c.x, c.y, c.z);
+/** 바이크 타는 사람: "race driver"(BELAZ, CC BY) 모델의 뼈대를 바이크마다 굽혀, 엉덩이는 안장·손은 손잡이·발은 발판에 붙임
+ *  style: sport(엎드림) · naked(바로 앉음) · cruiser(느긋하게, 발은 앞으로). 자세를 잡은 모양은 바이크·자세별로 한 번만 굳혀 나눠 씀 */
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const RIDE = {
+  sport: { lean: 1.35, hip: [0.08, -0.1], head: 1.05, peg: [0.16, 0.36, -0.2] },
+  naked: { lean: 0.4, hip: [0.1, -0.02], head: 0.3, peg: [0.17, 0.32, -0.02] },
+  cruiser: { lean: 0.05, hip: [0.05, 0.02], head: 0.03, peg: [0.25, 0.3, 0.5] },
+};
+let rider = null, riderLoad = null;
+export function loadRider() {
+  return (riderLoad ||= LD.loadAsync(new URL('../cars/rider.glb', import.meta.url).href).then((g) => { rider = g.scene; }));
 }
-/** 두 마디 팔다리: 뿌리 a에서 끝 c로, hint 쪽으로 굽힘 → [가운데 관절, 실제 끝] */
-function bend(a, c, l1, l2, hint) {
-  const d = c.clone().sub(a), L = Math.min(d.length(), l1 + l2 - 0.002), u = d.normalize(), x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
-  const p = hint.clone().sub(u.clone().multiplyScalar(hint.dot(u))).normalize();
-  return [a.clone().addScaledVector(u, x).addScaledVector(p, h), a.clone().addScaledVector(u, L)];
+const wp = (b) => b.getWorldPosition(new THREE.Vector3());
+/** 세계 기준 회전 q를 뼈에 더함 */
+function turn(b, q) {
+  const pw = b.parent.getWorldQuaternion(new THREE.Quaternion()).invert(), w = b.getWorldQuaternion(new THREE.Quaternion());
+  b.quaternion.copy(pw.multiply(q.clone().multiply(w))); b.updateMatrixWorld(true);
 }
-const RIDE = { sport: { lean: 1.0, back: 0.0, peg: [0.16, 0.4, -0.12] }, naked: { lean: 0.38, back: 0.02, peg: [0.17, 0.33, 0.06] }, cruiser: { lean: 0.08, back: 0.04, peg: [0.24, 0.3, 0.5] } };
-export function makeRider(ex, color, style) {
-  const R = RIDE[style] || RIDE.sport, [sy, sz] = ex.seat || [0.82, -0.05], [gx, gy, gz] = ex.grip || [0.34, 0.9, 0.45], suit = [], dark = [], helm = [], vis = [];
-  const hip = V(0, sy + 0.1, sz - R.back), td = V(0, Math.cos(R.lean), Math.sin(R.lean)), sh = hip.clone().addScaledVector(td, 0.5);
-  // 몸통·골반·어깨
-  for (const s of [-1, 1]) suit.push(limb(hip.clone().add(V(s * 0.065, 0, 0)), sh.clone().add(V(s * 0.07, -0.05, 0)), 0.13));
-  suit.push(new THREE.SphereGeometry(0.14, 12, 9).scale(1.2, 0.9, 1).translate(hip.x, hip.y, hip.z));
-  suit.push(limb(sh.clone().add(V(-0.17, 0, 0)), sh.clone().add(V(0.17, 0, 0)), 0.085));
-  // 머리: 어깨 앞위, 앞을 봄
-  const head = sh.clone().addScaledVector(td, 0.07).add(V(0, 0.13, 0.07 * Math.sin(R.lean)));
-  suit.push(limb(sh.clone().addScaledVector(td, 0.04), head.clone().add(V(0, -0.08, 0)), 0.06));
-  helm.push(new THREE.SphereGeometry(0.15, 22, 14).scale(0.93, 0.97, 1.1).translate(head.x, head.y, head.z));
-  vis.push(new THREE.SphereGeometry(0.153, 18, 6, Math.PI / 2 - 0.78, 1.56, 1.05, 0.62).scale(0.93, 0.97, 1.1).translate(head.x, head.y, head.z));
-  for (const s of [-1, 1]) {
-    // 팔: 어깨 → 손잡이, 팔꿈치는 바깥 아래로
-    const shd = sh.clone().add(V(s * 0.19, -0.02, 0)), [el, hand] = bend(shd, V(s * (gx - 0.05), gy + 0.02, gz - 0.02), 0.29, 0.29, V(s * 0.8, -0.6, -0.2));
-    suit.push(limb(shd, el, 0.058), limb(el, hand, 0.05)); dark.push(new THREE.SphereGeometry(0.052, 9, 7).scale(1, 0.8, 1.25).translate(hand.x, hand.y, hand.z));
-    // 다리: 엉덩이 → 발판, 무릎은 앞·바깥으로
-    const hp = hip.clone().add(V(s * 0.1, -0.02, 0.02)), peg = V(s * R.peg[0], R.peg[1] + 0.07, sz + R.peg[2]), [kn, an] = bend(hp, peg, 0.45, 0.44, V(s * 0.35, 0.3, 1));
-    suit.push(limb(hp, kn, 0.08), limb(kn, an, 0.062));
-    dark.push(new THREE.BoxGeometry(0.1, 0.12, 0.27).translate(0, -0.03, 0.06).translate(an.x, an.y, an.z));
+const rotX = (b, a) => turn(b, new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), a));
+/** 뼈 b를 돌려 자식 c가 점 t 쪽을 향하게 */
+function point(b, c, t) {
+  const o = wp(b); turn(b, new THREE.Quaternion().setFromUnitVectors(wp(c).sub(o).normalize(), t.clone().sub(o).normalize()));
+}
+/** 두 마디(a→b→c)를 굽혀 c를 t에 닿게, 가운데 관절은 pole 쪽으로 */
+function reach(a, b, c, t, pole) {
+  const A = wp(a), l1 = wp(b).distanceTo(A), l2 = wp(c).distanceTo(wp(b)), d = t.clone().sub(A), L = Math.min(d.length(), (l1 + l2) * 0.998), u = d.normalize();
+  const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = Math.sqrt(Math.max(0, l1 * l1 - x * x)), p = pole.clone().sub(u.clone().multiplyScalar(pole.dot(u))).normalize();
+  point(a, b, A.clone().addScaledVector(u, x).addScaledVector(p, h)); point(b, c, A.addScaledVector(u, L));
+}
+/** 자세를 잡은 뼈대대로 정점을 옮겨 굳힌 모양들 */
+function bakeRider(ex, style) {
+  const R = RIDE[style] || RIDE.sport, root = cloneSkinned(rider), B = {};
+  root.updateMatrixWorld(true); root.traverse((o) => { if (o.isBone) B[o.name.replace(/_\d+$/, '')] = o; });
+  const s = Math.sign(wp(B.LeftHand).x) || 1, [sy, sz] = ex.seat || [0.82, -0.05], [gx, gy, gz] = ex.grip || [0.34, 0.9, 0.45];
+  // 엉덩이를 안장 위로
+  const hip = V(0, sy + R.hip[0], sz + R.hip[1]); root.position.add(hip.sub(wp(B.Hips))); root.updateMatrixWorld(true);
+  const feet = ['Left', 'Right'].map((k) => B[k + 'Foot'].getWorldQuaternion(new THREE.Quaternion()));
+  // 허리를 숙이고 고개는 앞을 봄
+  rotX(B.Hips, R.lean * 0.25); for (const k of ['Spine', 'Spine1', 'Spine2']) rotX(B[k], R.lean * 0.25);
+  rotX(B.Neck, -R.head * 0.5); rotX(B.Head, -R.head * 0.5);
+  for (const [k, q] of [['Left', 1], ['Right', -1]]) {
+    const side = s * q;
+    // 팔: 손목을 손잡이 조금 뒤에, 팔꿈치는 바깥 아래로
+    reach(B[k + 'Arm'], B[k + 'ForeArm'], B[k + 'Hand'], V(side * (gx - 0.04), gy + 0.02, gz - 0.07), V(side * 0.8, -0.5, -0.3));
+    // 손: 앞을 가리키고 손가락은 손잡이를 감쌈
+    const h = B[k + 'Hand'], f = wp(B[k + 'HandMiddle1']).sub(wp(h)).normalize();
+    turn(h, new THREE.Quaternion().setFromUnitVectors(f, V(side * 0.25, -0.25, 1).normalize()));
+    for (const n of ['Index', 'Middle', 'Ring', 'Pinky']) for (let i = 1; i <= 3; i++) if (B[k + 'Hand' + n + i]) rotX(B[k + 'Hand' + n + i], 0.75);
+    // 다리: 발목을 발판 위에, 무릎은 앞·바깥으로. 발은 앞을 보게 되돌림
+    reach(B[k + 'UpLeg'], B[k + 'Leg'], B[k + 'Foot'], V(side * R.peg[0], R.peg[1] + 0.09, sz + R.peg[2]), V(side * 0.35, 0.25, 1));
+    const ft = B[k + 'Foot'], pw = ft.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+    ft.quaternion.copy(pw.multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), style === 'sport' ? 0.35 : 0.1).multiply(feet[q > 0 ? 0 : 1]))); ft.updateMatrixWorld(true);
   }
-  const ms = [new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.55, metalness: 0.05 }), new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.7 }),
-    new THREE.MeshPhysicalMaterial({ color, roughness: 0.2, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 }), new THREE.MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.06, metalness: 0.7 })];
-  const g = new THREE.Group(), own = [...ms];
-  [suit, dark, helm, vis].forEach((l, i) => { const geo = mergeGeometries(l.map((x) => (x.index ? x : x)), false); l.forEach((x) => x.dispose()); const m = new THREE.Mesh(geo, ms[i]); m.castShadow = true; g.add(m); own.push(geo); });
-  return { g, own };
+  // 굳히기: 정점마다 뼈 행렬을 섞어 옮김
+  const out = [], M = new THREE.Matrix4(), F = new THREE.Matrix4(), e = new Array(16), v = new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  root.traverse((m) => {
+    if (!m.isSkinnedMesh) return;
+    m.skeleton.update(); const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, J = g.attributes.skinIndex, Wt = g.attributes.skinWeight, bm = m.skeleton.boneMatrices, n = P.count;
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      e.fill(0);
+      for (let k = 0; k < 4; k++) { const w = Wt.getComponent(i, k); if (!w) continue; const o = J.getComponent(i, k) * 16; for (let t = 0; t < 16; t++) e[t] += w * bm[o + t]; }
+      F.multiplyMatrices(m.matrixWorld, m.bindMatrixInverse).multiply(M.fromArray(e)).multiply(m.bindMatrix);
+      v.fromBufferAttribute(P, i).applyMatrix4(F).toArray(pos, i * 3); v.fromBufferAttribute(N, i).transformDirection(F).toArray(nor, i * 3);
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('uv', g.attributes.uv); geo.setIndex(g.index); geo.computeBoundingSphere();
+    out.push({ geo, mat: m.material });
+  });
+  return out;
+}
+const baked = new WeakMap(); // 바이크 모양(ex) → { 자세: 굳힌 모양 }
+/** 헬멧·재킷의 빨간 자리(텍스처 알파가 0인 곳)를 고른 색으로 칠함 */
+function tint(src, color) {
+  const m = src.clone(), u = { value: new THREE.Color(color) }; m.userData.paint = u;
+  m.onBeforeCompile = (sh) => { sh.uniforms.uPaint = u; sh.fragmentShader = 'uniform vec3 uPaint;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor = vec4(mix(diffuseColor.rgb * uPaint * 1.15, diffuseColor.rgb, sampledDiffuseColor.a), 1.0);'); };
+  m.customProgramCacheKey = () => 'rider-tint'; return m;
+}
+export function makeRider(ex, color, style) {
+  const g = new THREE.Group(), own = [], paints = [];
+  if (!rider) return { g, own, paint() {} };
+  const per = baked.get(ex) || {}; baked.set(ex, per);
+  for (const { geo, mat } of (per[style] ||= bakeRider(ex, style))) {
+    const nm = mat.name || '';
+    let m;
+    if (/Headwear|Outfit_Top/.test(nm)) { m = tint(mat, color); paints.push(m.userData.paint); }
+    else if (/Body/.test(nm)) m = new THREE.MeshStandardMaterial({ color: 0x1c1d20, roughness: 0.6 }); // 맨손 → 검은 장갑
+    else m = mat.clone();
+    m.side = THREE.FrontSide; own.push(m);
+    const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o);
+  }
+  return { g, own, paint(c) { for (const u of paints) u.value.set(c); } };
 }
