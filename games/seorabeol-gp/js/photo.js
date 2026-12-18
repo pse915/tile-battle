@@ -11,10 +11,12 @@ export const PHOTO = /* glsl */ `
 uniform highp sampler2DArray uPh;
 const vec3 phM[8] = vec3[8](${MEAN.map((m) => `vec3(${m})`).join(', ')});
 vec3 lin(vec3 c){ return c * c * (c * .3 + .7); } // sRGB→선형(근사). 그림을 sRGB로 올리면 축소본(밉맵)이 안 생겨 멀리서 점처럼 반짝임
-vec3 ph(vec2 p, int l){ return lin(texture(uPh, vec3(p, float(l))).rgb) / phM[l]; }
+// 한 화면 점에 사진 칸이 여러 개 들어가면(멀리) 평균색으로 눅임: 축소본을 못 만드는 기기에서도 반짝이지 않게
+float phF(vec2 dx, vec2 dy){ return smoothstep(1.5, 6., max(length(dx), length(dy)) * 1024.); }
+vec3 ph(vec2 p, int l){ return mix(lin(texture(uPh, vec3(p, float(l))).rgb) / phM[l], vec3(1.), phF(dFdx(p), dFdy(p))); }
 // 갈림길 안에서 읽는 것: 무늬가 얼마나 빨리 변하는지(dx, dy)를 밖에서 미리 구해 넘김
 vec3 phg(vec2 p, vec2 dx, vec2 dy, float s, int l){
-  vec3 c = lin(textureGrad(uPh, vec3(p / s, float(l)), dx / s, dy / s).rgb) / phM[l];
+  vec3 c = mix(lin(textureGrad(uPh, vec3(p / s, float(l)), dx / s, dy / s).rgb) / phM[l], vec3(1.), phF(dx / s, dy / s));
   float t = s * 4.3; mat2 m = mat2(.8, -.6, .6, .8); return c * mix(vec3(1.), lin(textureGrad(uPh, vec3(m * p / t + .37, float(l)), m * dx / t, m * dy / t).rgb) / phM[l], .55);
 }
 vec3 ph2(vec2 p, int l){ return ph(p, l) * mix(vec3(1.), ph(mat2(.8, -.6, .6, .8) * p * .23 + .37, l), .55); } // 크기가 다른 두 장을 겹쳐 되풀이를 감춤
