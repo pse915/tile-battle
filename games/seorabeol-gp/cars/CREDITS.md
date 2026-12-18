@@ -28,6 +28,23 @@
 | bmwix.glb | [2024 BMW iX](https://sketchfab.com/3d-models/b277d6b6109845ffb3cc5de325e71948) | supercarmodels |
 | eqs.glb | [2024 Mercedes-Benz EQS 580](https://sketchfab.com/3d-models/b351c436890f4198b6aae86ffc9b0222) | supercarmodels |
 | g80.glb | [Genesis G80](https://sketchfab.com/3d-models/e9abf10cfee04ea480951d3c2f71f060) | Nieve5677 |
+| p911.glb | [Porsche 911 GT3](https://sketchfab.com/3d-models/78d5c47ab2554c2592b7e499179a0792) | ChevroletSS |
+| panamera.glb | [Porsche Panamera S](https://sketchfab.com/3d-models/5868449370ee4a498642737dbaa397ca) | Nieve5677 |
+| macan.glb | [Porsche Macan GTS 2022](https://sketchfab.com/3d-models/b5a64fc6e75f4618bd43cf81aecce3f1) | Nieve5677 |
+| r8.glb | [Audi R8](https://sketchfab.com/3d-models/e17e438f076f4427a58d93aa779edaed) | wallon |
+| a4.glb | [Audi A4 B9](https://sketchfab.com/3d-models/7ba4f7fa8f32436a9685a8abaa5da302) | Nieve5677 |
+| q7.glb | [Audi Q7](https://sketchfab.com/3d-models/2ef3b73a139f4aa89b5afe24fba621de) | Nieve5677 |
 | byd_atto3.glb | [2024 BYD Atto 3](https://sketchfab.com/3d-models/3e9408e95e3a4d7db8c332b31019e30d) | tangwang920 |
+| r3.glb | [Yamaha YZF R3 2015](https://sketchfab.com/3d-models/3b1aa6970bc944299c3f1e4914e630ca) | Nieve5677 |
+| mt07.glb | [Motorcycle Yamaha - MT 07 2024](https://sketchfab.com/3d-models/5dc9fd1a7d81449e853c12f4f8858972) | Nell_A4 |
+| r6.glb | [Yamaha R6 -Sportbike](https://sketchfab.com/3d-models/97cbd14896e04b538e302e609d17ce5e) | AwEsZ |
+| r1.glb | [Yamaha R1](https://sketchfab.com/3d-models/7b3343ad0c0f4cbe94238c734e1b731a) | ejsnowy |
+| s1000r.glb | [BMW S1000 R](https://sketchfab.com/3d-models/8d99bca5326244d8a986781cd29adf8a) | Nieve5677 |
+| zx10r.glb | [Kawasaki Ninja ZX-10R](https://sketchfab.com/3d-models/4f121416591b41a6b60e2026551d0e88) | Nieve5677 |
+| v4.glb | [Ducati Panigale V4](https://sketchfab.com/3d-models/47f87e3d70f644289e34cbff91255d0c) | ROY |
+| gsxr.glb | [Suzuki GSX-R 1000](https://sketchfab.com/3d-models/bd269daa31b542bb829e4c70e4bf31ba) | Belzar Sirus |
+| cbr600.glb | [Cbr600rr](https://sketchfab.com/3d-models/c55de4b5e63847e188add3736aed58bf) | Digital Sloppy |
+| iron883.glb | [Harley Davidson Iron 883 2018](https://sketchfab.com/3d-models/94c9d48a23a1407190e973001da63e50) | e-restrepo1114 |
 
-- BMW·메르세데스-벤츠·BYD·제네시스 모델도 팬이 만든 것이며, 이 게임은 각 회사와 관계가 없습니다.
+- 바이크를 탄 사람은 게임 코드로 만든 모양입니다.
+- BMW·메르세데스-벤츠·BYD·제네시스·포르쉐·아우디와 바이크(야마하·BMW·가와사키·두카티·스즈키·혼다·할리데이비슨) 모델도 팬이 만든 것이며, 이 게임은 각 회사와 관계가 없습니다.

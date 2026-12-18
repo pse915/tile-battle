@@ -29,7 +29,7 @@ export class RaceAudio extends AudioCore {
     if (!this.e || !this.wantEngine) return;
     const t = this.ctx.currentTime, S = (p, v, k = 0.04) => Number.isFinite(v) && p.setTargetAtTime(v, t, k), v = Math.abs(b.vx), e = this.e, f = 110 + b.rpm * 1150;
     if (b.C?.ice) { // 내연기관: 전기 모터 소리는 끄고 엔진 소리
-      const k = this.ice, fr = Math.max(30, (b.erpm || 800) / 60 * 3);
+      const k = this.ice, fr = Math.max(30, (b.erpm || 800) / 60 * (b.C.cyl || 6) / 2); // 폭발 횟수: 기통 수의 절반 × 초당 회전
       for (const { o, m } of k.osc) S(o.frequency, fr * m, 0.02);
       S(k.lp.frequency, 260 + b.rpm * 1700 + thr * 900); S(k.bus.gain, 0.05 + thr * 0.09 + b.rpm * 0.05, 0.03); S(e.bus.gain, 0);
       if (b.gear !== k.gear) { const up = b.gear > k.gear; k.gear = b.gear; if (up && thr > 0.1) { k.bus.gain.setTargetAtTime(0.02, t, 0.015); this.noiseHit({ dur: 0.06, gain: 0.06 * thr, filter: 'lowpass', freq: 400, q: 0.8 }); } } // 변속할 때 잠깐 숨을 쉼

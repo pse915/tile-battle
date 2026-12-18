@@ -11,7 +11,7 @@ import { buildCoastal } from './coastal.js';
 import { makeCar, loadCars, loadCar, carLoaded, CARS, PAINTS, N_PAINTS, N_NAMES } from './car.js';
 const paintsOf = (C) => (C.n ? N_PAINTS : PAINTS); // N 차는 N 전용 도색만
 import { loadPhotos, photoSky } from './photo.js';
-import { newBody, place, stepCar } from './physics.js';
+import { newBody, place, stepCar, iceOf } from './physics.js';
 import { Tracker, aiDrive, steerHelp, bump } from './driver.js';
 import { buildFx, buildLine } from './fx.js';
 import { Post } from './post.js';
@@ -293,9 +293,9 @@ function updateCamera(dt) {
   if (cam.init) { cam.h = dir; cam.y = v.y; }
   let dh = dir - cam.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); cam.h += dh * Math.min(1, dt * (camMode === 2 ? 60 : 5.2)); cam.y = cam.init ? v.y : lerp(cam.y, v.y, Math.min(1, dt * 14)); cam.init = false;
   const tall = Math.max(0, b.C.H - 1.44), long = Math.max(0, b.C.L - 4.7); // 크고 긴 차는 더 높이, 더 멀리서 봐야 앞길이 보임
-  if (camMode === 2) { const f = b.C.L / 2 + 0.12; camera.position.set(v.x + sn * f, v.y + 0.78 + Math.sin(b.gp) * f, v.z + cs * f); camera.lookAt(v.x + sn * 20, v.y + 0.75 + Math.sin(b.gp) * 20, v.z + cs * 20); }
+  if (camMode === 2) { const bk = b.C.bike, f = bk ? 0.05 : b.C.L / 2 + 0.12, e = bk ? 1.32 : 0.78; camera.position.set(v.x + sn * f, v.y + e + Math.sin(b.gp) * f, v.z + cs * f); camera.lookAt(v.x + sn * 20, v.y + e - 0.1 + Math.sin(b.gp) * 20, v.z + cs * 20); if (bk) { camera.rotateZ(-(b.lean || 0) * 0.55); camera.position.x -= cs * Math.sin(b.lean || 0) * 0.9; camera.position.z += sn * Math.sin(b.lean || 0) * 0.9; } } // 바이크: 타는 사람 눈높이, 기울면 화면도 기욺
   else {
-    const pull = (d0 + long * 1.2) * (portrait ? 1.18 : 1) + clamp(b.ax * 0.035, -0.5, 0.45) + sp * 0.006, hx = Math.sin(cam.h), hz = Math.cos(cam.h);
+    const pull = (d0 + long * 1.2) * (portrait ? 1.18 : 1) * (b.C.bike ? 0.72 : 1) + clamp(b.ax * 0.035, -0.5, 0.45) + sp * 0.006, hx = Math.sin(cam.h), hz = Math.cos(cam.h);
     camera.position.set(v.x - hx * pull, cam.y + h0 - (camMode ? 0 : 1.5 * dim) + tall * (camMode ? 3.1 : 1.6) - Math.sin(b.gp) * pull * 0.75, v.z - hz * pull);
     const gy = world.ground(camera.position.x, camera.position.z) + 0.55; if (camera.position.y < gy) camera.position.y = gy;
     tmp.set(v.x + hx * 5, cam.y + l0 + tall * (camMode ? 1.5 : 0.6) + Math.sin(b.gp) * 5, v.z + hz * 5); camera.lookAt(tmp);
@@ -319,7 +319,7 @@ function frame(ms) {
     const { b, p, v: w, m } = c, k = live && p.x != null && !c.hold ? al : 1, q = k < 1 ? p : b;
     let dh = b.h - q.h; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     w.x = lerp(q.x, b.x, k); w.y = lerp(q.y, b.y, k); w.z = lerp(q.z, b.z, k); w.h = q.h + dh * k;
-    m.root.position.set(w.x, w.y, w.z); m.root.rotation.set(-b.gp, w.h, b.gr, 'YXZ'); m.shell.rotation.set(-b.pitch * 0.9, 0, b.roll * 0.9); m.shell.position.y = -(m.C.low || 0) + Math.sin(now * 37 + b.x) * Math.min(0.004, Math.abs(b.vx) * 0.0001);
+    m.root.position.set(w.x, w.y, w.z); m.root.rotation.set(-b.gp, w.h, b.gr, 'YXZ'); m.shell.rotation.set(-b.pitch * (m.C.bike ? 0.5 : 0.9), 0, m.C.bike ? (b.lean || 0) : b.roll * 0.9); m.shell.position.y = -(m.C.low || 0) + Math.sin(now * 37 + b.x) * Math.min(0.004, Math.abs(b.vx) * 0.0001);
     m.pose(b.steer, live ? b.vx * dt : 0, c.inp.brake > 0.05 ? 1 : 0, b.kind === 2 ? Math.max(0.6, G.uNight.value) : G.uNight.value); m.shadow.visible = !b.air;
   }
   if (live) effects(dt);
@@ -412,16 +412,16 @@ function hud(dt) {
     const c = tc, g = b.vx < -0.6 ? 'R' : 'D'; c.clearRect(0, 0, 440, 300); c.textAlign = 'center'; c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 14;
     c.font = '600 38px "IBM Plex Sans KR"'; [...'PRND'].forEach((k, i) => { c.fillStyle = k === g ? '#fff' : 'rgba(255,255,255,.45)'; c.fillText(k === 'D' && g === 'D' && b.C.ice ? 'D' + b.gear : k, 148 + i * 48 + (k === 'D' && b.C.ice ? 10 : 0), 40); });
     if (b.C.ice) { // 내연기관: 회전계(×1000 r/min)와 빨간 한계 구간
-      const n = Math.min(1, b.erpm / 7000); c.shadowBlur = 0; c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(70, 64, 300, 10); c.fillStyle = 'rgba(230,60,50,.55)'; c.fillRect(70 + 300 * (6000 / 7000), 64, 300 * (1000 / 7000), 10);
-      c.fillStyle = b.erpm > 5800 ? '#ff6a4d' : '#fff'; c.fillRect(70, 64, 300 * n, 10); c.font = '400 22px "IBM Plex Sans KR"'; c.fillStyle = 'rgba(255,255,255,.75)'; c.textAlign = 'left'; c.fillText((b.erpm / 1000).toFixed(1) + ' ×1000rpm', 376, 76); c.textAlign = 'center'; c.shadowBlur = 14; }
+      const E = iceOf(b.C), n = Math.min(1, b.erpm / E.dial), rz = Math.floor((E.red - 300) / 500) * 500 / E.dial; c.shadowBlur = 0; c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(70, 64, 300, 10); c.fillStyle = 'rgba(230,60,50,.55)'; c.fillRect(70 + 300 * rz, 64, 300 * (1 - rz), 10);
+      c.fillStyle = b.erpm > E.red * 0.92 ? '#ff6a4d' : '#fff'; c.fillRect(70, 64, 300 * n, 10); c.font = '400 22px "IBM Plex Sans KR"'; c.fillStyle = 'rgba(255,255,255,.75)'; c.textAlign = 'left'; c.fillText((b.erpm / 1000).toFixed(1) + ' ×1000rpm', 376, 76); c.textAlign = 'center'; c.shadowBlur = 14; }
     c.fillStyle = '#fff'; c.font = '600 168px "IBM Plex Sans KR"'; c.fillText(kmh, 220, 192); c.font = '400 36px "IBM Plex Sans KR"'; c.fillText('km/h', 220, 238);
     c.shadowBlur = 0; c.fillStyle = 'rgba(255,255,255,.28)'; c.fillRect(120, 262, 200, 7); const p = me.inp.brake > 0.05 ? -me.inp.brake : me.inp.throttle || 0; c.fillStyle = p < 0 ? '#38c172' : '#fff'; c.fillRect(p < 0 ? 220 + p * 100 : 220, 262, Math.abs(p) * 100, 7);
     return;
   }
-  const c = tc, cx = 250, cy = 170, R = 138, A = Math.PI * 0.8, Z = Math.PI * 2.02, q = A + (Z - A) * Math.min(1, b.C.ice ? b.erpm / 7000 : b.rpm); c.clearRect(0, 0, 440, 300); c.lineCap = 'butt';
+  const c = tc, cx = 250, cy = 170, R = 138, A = Math.PI * 0.8, Z = Math.PI * 2.02, q = A + (Z - A) * Math.min(1, b.C.ice ? b.erpm / iceOf(b.C).dial : b.rpm); c.clearRect(0, 0, 440, 300); c.lineCap = 'butt';
   c.strokeStyle = 'rgba(12,20,17,.6)'; c.lineWidth = 26; c.beginPath(); c.arc(cx, cy, R, A, Z); c.stroke(); c.strokeStyle = '#57b598'; c.lineWidth = 16; c.beginPath(); c.arc(cx, cy, R, A, q); c.stroke();
   c.fillStyle = '#f5efe0'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 10; c.textAlign = 'center'; c.font = '112px "Do Hyeon"'; c.fillText(kmh, cx, cy + 34); c.font = '34px "Do Hyeon"'; c.fillStyle = '#b9c6bd'; c.fillText('km/h', cx, cy + 76); c.font = '62px "Do Hyeon"'; c.fillStyle = '#f2b632'; c.fillText(b.vx < -0.6 ? 'R' : b.C.ice ? 'D' + b.gear : 'D', cx + 2, cy + 128 - 4); c.shadowBlur = 0;
-  if (b.C.ice) { const a0 = A + (Z - A) * (6000 / 7000); c.strokeStyle = 'rgba(230,60,50,.85)'; c.lineWidth = 6; c.beginPath(); c.arc(cx, cy, R + 16, a0, Z); c.stroke(); c.fillStyle = '#b9c6bd'; c.font = '26px "Do Hyeon"'; c.fillText('×1000 rpm', cx, cy - 62); for (let k = 0; k <= 7; k++) { const t = A + (Z - A) * (k / 7); c.fillStyle = k >= 6 ? '#e8604c' : '#b9c6bd'; c.fillText(k, cx + Math.cos(t) * (R - 34), cy + Math.sin(t) * (R - 34) + 9); } }
+  if (b.C.ice) { const E = iceOf(b.C), D = E.dial / 1000, st = D > 10 ? 2 : 1, a0 = A + (Z - A) * (Math.floor((E.red - 300) / 500) * 500 / E.dial); c.strokeStyle = 'rgba(230,60,50,.85)'; c.lineWidth = 6; c.beginPath(); c.arc(cx, cy, R + 16, a0, Z); c.stroke(); c.fillStyle = '#b9c6bd'; c.font = '26px "Do Hyeon"'; c.fillText('×1000 rpm', cx, cy - 62); for (let k = 0; k <= D; k += st) { const t = A + (Z - A) * (k / D); c.fillStyle = k * 1000 >= E.red - 300 ? '#e8604c' : '#b9c6bd'; c.fillText(k, cx + Math.cos(t) * (R - 34), cy + Math.sin(t) * (R - 34) + 9); } }
 }
 
 // ---------------------------------------------------------------- 친구와 달리기 (대기방 + 실시간)

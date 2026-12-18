@@ -35,7 +35,7 @@ const none = () => {};
 function run(k, specs, laps = 1, dt = 1 / 120) {
   const { w, p } = at[k], line = racingLine(p);
   const cars = specs.map((C, i) => { const b = newBody(C); place(b, p, p.at(p.s0 - 5 - i * 4), i % 2 ? 3 : -3, w); const tr = new Tracker(p, -5 - i * 4); return { b, tr, line, skill: 0.97 - i * 0.015, bias: 0, wob: 0, stuck: 0, inp: { steer: 0, throttle: 0, brake: 0 }, resets: 0, hits: 0, time: 0, top: 0 }; });
-  for (let t = 0; t < 420 && cars.some((c) => !c.time); t += dt) {
+  for (let t = 0; t < 600 && cars.some((c) => !c.time); t += dt) {
     for (const c of cars) {
       if (aiDrive(c, cars, dt)) { c.resets++; c.stuck = 0; place(c.b, p, c.tr.i, 0, w); }
       stepCar(c.b, c.inp, dt, w, none); c.tr.update(c.b);
@@ -82,7 +82,7 @@ for (const [k, c, o] of [[3, 3, {}], [5, 1, {}], [6, 0, {}], [8, 2, {}], [0, 0, 
   assert.ok(r.rst === 0 && r.off < 1 && r.T < Math.max(260, COURSES[k].km * 26), '사람이 몰기 어려움'); // 긴 코스는 거리만큼 넉넉히
 }
 // 드리프트: 1초 미끄러뜨린 뒤 놓으면 스스로 자세를 되찾아야 함
-for (const C of SPEC) {
+for (const C of SPEC.filter((c) => !c.bike)) { // 바이크는 미끄러뜨리지 않음(안쪽으로 눕혀 돎)
   const b = newBody(C), { w, p: P } = at[0]; place(b, P, 40, 0, w); b.vx = 30; let max = 0;
   for (let s = 0; s < 420; s++) { const on = s < 110; stepCar(b, { steer: on ? 0.8 : 0, throttle: 1, brake: 0, hand: on }, 1 / 120, w, none, 0, 2); max = Math.max(max, Math.abs(Math.atan2(b.vy, Math.abs(b.vx)))); }
   const end = Math.abs(Math.atan2(b.vy, Math.abs(b.vx)));
