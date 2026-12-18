@@ -190,6 +190,7 @@ async function make(id, C) {
     if (C.cut) { const [p, q] = C.cut.map((v) => v >> 1), e = n - q; X = X.slice(p, e); Z = Z.slice(p, e); T = T.slice(p, e); n = e - p; } // 양 끝의 갈고리 모양 잘라냄
   }
   const near = (o) => { const p = xz(o); let b = 0, bd = 1e9; for (let i = 0; i < n; i++) { const e = Math.hypot(X[i] - p[0], Z[i] - p[1]); if (e < bd) (bd = e), (b = i); } return [b, bd]; };
+  const roadNear = (x, z) => { let v = 1e12, b = 0; for (let i = 0; i < n; i += 3) { const e = (X[i] - x) ** 2 + (Z[i] - z) ** 2; if (e < v) (v = e), (b = i); } for (let i = Math.max(0, b - 3); i < Math.min(n, b + 4); i++) { const e = (X[i] - x) ** 2 + (Z[i] - z) ** 2; if (e < v) (v = e), (b = i); } return [b, Math.sqrt(v)]; };
   const roadDist = (x, z) => { let v = 1e12; for (let i = 0; i < n; i += 3) { const e = (X[i] - x) ** 2 + (Z[i] - z) ** 2; if (e < v) v = e; } return Math.sqrt(v); };
 
   // ---- 세계 크기 (조각 64칸 단위) ----
@@ -342,11 +343,13 @@ async function make(id, C) {
   for (const w of BW) {
     const t = w.t;
     if (!t.building || ['roof', 'construction', 'greenhouse', 'ruins'].includes(t.building) || w.g.length < 4) continue;
-    const g = thin(w.g.map(xz), 0.45); g.pop(); if (g.length < 3 || g.length > 40) continue;
+    let g = thin(w.g.map(xz), 0.45); g.pop(); if (g.length < 3 || g.length > 40) continue;
+    // 길가 첫 줄 건물: 길(반폭 6.5m)과 보도 3m 안으로 들어온 꼭짓점만 바깥으로 밀어 앞벽을 보도에 맞춤 (실제 거리처럼 건물이 길에 붙음)
+    if (VW) { const FR = 9.7; g = g.map((p) => { const [i, dd] = roadNear(...p); if (dd >= FR) return p; const ux = (p[0] - X[i]) / (dd || 1), uz = (p[1] - Z[i]) / (dd || 1); return [X[i] + ux * FR, Z[i] + uz * FR]; }); }
     let a = 0, mx = 0, mz = 0; g.forEach((p, i) => { const r = g[(i + 1) % g.length]; a += p[0] * r[1] - r[0] * p[1]; mx += p[0]; mz += p[1]; });
     mx /= g.length; mz /= g.length; if (a > 0) g.reverse(); a = Math.abs(a / 2) / sc / sc;
     const nr = Math.min(roadDist(mx, mz), ...g.map((p) => roadDist(...p)));
-    if (nr < 12.2 || nr > (C.reach || 620) || !inside(mx, mz, -30) || a < 18) continue;
+    if (nr < (VW ? 9.5 : 12.2) || nr > (C.reach || 620) || !inside(mx, mz, -30) || a < 18) continue;
     const name = t.name || ''; if ((C.skip || []).some((s) => name.includes(s))) continue;
     let k = KIND[t.building] ?? (a > 170 ? 2 : 0), lv = +(t['building:levels'] || 0) || (t.height ? parseFloat(t.height) / 3 : 0);
     if (/아파트|푸르지오|자이|힐스|더샵|e편한/.test(name) && (lv > 4 || !lv)) k = 1;

@@ -181,7 +181,7 @@ function buildRoads(group, world) {
       vec3 col = mix(asp, vec3(.78, .46, .04), line(al, .16, .07) * wear * keep);
       col = mix(col, vec3(.72), max(wh * keep, max(zb, stp)) * wear);
       float cb = smoothstep(6.48, 6.52, al) * (1. - smoothstep(7.08, 7.12, al));
-      vec3 cc = mix(vec3(.36, .35, .33) * (.8 + .4 * n1.r), mix(vec3(.62, .03, .02), vec3(.75), step(.5, fract(sD / 3.2))), smoothstep(.006, .009, vRoad.z));
+      vec3 cc = vec3(.4, .39, .37) * (.8 + .4 * n1.r); // 실제 길처럼 회색 콘크리트 연석 (경주용 빨강·흰 연석 없음)
       col = mix(col, cc, cb);
       gSee = step(7.05, al); vec3 gr = groundCol(vW, vec4(0., 0., 0., 1.), 1., gH);
       gr = mix(vec3(.2, .17, .13) * (.7 + .6 * n1.r), gr, smoothstep(7.2, 8.4, al + (n1.r - .5) * 1.4));
