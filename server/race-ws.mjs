@@ -54,7 +54,7 @@ class Race {
     s.seen = Date.now();
     ws.onmessage = (m) => this.on(s, i, m);
     ws.onclose = () => {
-      if (s.ws === ws) (s.ws = null), (s.ready = false), this.assign();
+      if (s.ws === ws) (s.ws = null), (s.ready = false), (s.gone = Date.now()), this.assign();
     };
     this.assign();
     ws.send(this.grid(i));
@@ -107,8 +107,8 @@ class Race {
     const c = [];
     for (const s of this.slots) if (s.fresh) (s.fresh = false), c.push(s.state);
     if (c.length) this.send({ t: 's', c });
-    const on = humans.filter((s) => s.ws);
-    if ((on.length && on.every((s) => s.ms)) || (this.firstFin && now - this.firstFin > TAIL_MS) || now - this.goAt > MAX_MS) this.end();
+    const on = humans.filter((s) => s.ws), back = humans.some((s) => !s.ms && !s.ws && now - (s.gone || 0) < IDLE_MS); // 잠깐 끊긴 사람이 아직 달리는 중이면 돌아올 때까지 기다림
+    if ((on.length && on.every((s) => s.ms) && !back) || (this.firstFin && now - this.firstFin > TAIL_MS) || now - this.goAt > MAX_MS) this.end();
   }
   end(why) {
     clearInterval(this.timer);

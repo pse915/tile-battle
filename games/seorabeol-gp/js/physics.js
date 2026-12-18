@@ -5,12 +5,13 @@ import { RAIL_AT } from './course.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export function newBody(C) {
-  return { C, x: 0, y: 0, z: 0, h: 0, vx: 0, vy: 0, r: 0, vu: 0, steer: 0, air: false, rpm: 0, pitch: 0, roll: 0, gp: 0, gr: 0, ax: 0, ay: 0, slip: 0, lat: 0, road: false, hit: 0, scrape: 0, inWater: false, dist: 0 };
+  return { C, x: 0, y: 0, z: 0, h: 0, vx: 0, vy: 0, r: 0, vu: 0, steer: 0, air: false, rpm: 0, gear: 1, shift: 0, erpm: 800, pitch: 0, roll: 0, gp: 0, gr: 0, ax: 0, ay: 0, slip: 0, lat: 0, road: false, hit: 0, scrape: 0, inWater: false, dist: 0 };
 }
 export function place(b, path, i, lat, world) {
   i = path.at(i);
   b.x = path.x[i] + path.nx[i] * lat; b.z = path.z[i] + path.nz[i] * lat; b.h = Math.atan2(path.tx[i], path.tz[i]);
-  b.vx = b.vy = b.r = b.vu = b.steer = b.pitch = b.roll = b.ax = b.ay = b.slip = 0; b.up = 0; b.gy0 = undefined; b.air = false; b.y = world.ground(b.x, b.z); b.inWater = false;
+  b.gear = 1; b.shift = 0; b.erpm = 800;
+  b.vx = b.vy = b.r = b.vu = b.steer = b.pitch = b.roll = b.lean = b.ax = b.ay = b.slip = 0; b.up = 0; b.gy0 = undefined; b.air = false; b.y = world.ground(b.x, b.z); b.inWater = false;
 }
 
 const N = {}, HIT = [];
@@ -34,7 +35,9 @@ export function stepCar(b, inp, dt, world, hits, wet = 0, assist = 1) {
   let fx = 0, use = 0;
   const thr = b.air ? 0 : inp.throttle, brk = b.air ? 0 : inp.brake;
   if (thr > 0 && b.vx > -0.5) {
-    const want2 = Math.min((C.power * 1000) / Math.max(v, 6), m * 8.4) * thr;
+    // 내연기관: 회전수에 따라 힘이 달라지고(낮으면 약함), 기어를 바꾸는 동안 잠깐 힘이 끊김
+    const ice = C.ice ? (b.shift > 0 ? 0.15 : 0.62 + 0.38 * clamp((b.erpm / iceOf(C).red - 0.24) / 0.4, 0, 1)) * (b.erpm > iceOf(C).red * 0.99 ? 0.4 : 1) : 1;
+    const want2 = Math.min((C.power * 1000) / Math.max(v, 6), m * (C.acc || (C.ice ? 7.2 : 8.4))) * thr * ice;
     const lim = mu * (Fr + Ff * 0.5) * 0.92, f = Math.min(want2, lim);
     fx += f; use = clamp(want2 / (mu * Fr * 1.7), 0, assist ? 0.72 : 1);
   }
@@ -46,7 +49,7 @@ export function stepCar(b, inp, dt, world, hits, wet = 0, assist = 1) {
   if (inp.hand && sp > 1) fx -= Math.sign(b.vx) * m * 3.6;
   const drag = (C.power * 1000) / C.vmax ** 3;
   fx -= Math.sign(b.vx) * (drag * b.vx * b.vx + m * (on ? 0.14 : 0.5 + sp * 0.075)) * (sp > 0.2 ? 1 : 0);
-  if (!thr && sp > 1) fx -= Math.sign(b.vx) * m * 0.7; // 회생 제동
+  if (!thr && sp > 1) fx -= Math.sign(b.vx) * m * (C.ice ? 0.4 : 0.7); // 회생 제동(내연기관은 약한 엔진 브레이크)
 
   let fyf = 0, fyr = 0;
   if (!b.air) {
@@ -79,6 +82,8 @@ export function stepCar(b, inp, dt, world, hits, wet = 0, assist = 1) {
     const lim = (mu * 9.81 * 0.95) / sp, tgt = clamp((b.vx * Math.tan(inp.steer * maxA)) / L * 0.8, -lim, lim);
     b.r += (tgt - b.r) * Math.min(1, dt * 5.5); b.vy *= 1 - dt * 1.6;
   }
+  // 바이크: 팽이처럼 돌지 않음. 앞바퀴가 가리키는 대로 돌고 옆으로 흐르는 것을 타이어가 잡아 줌
+  if (C.bike && sp > 3 && !b.air) { b.r += ((b.vx * Math.tan(b.steer)) / L - b.r) * Math.min(1, dt * 6); b.vy *= 1 - Math.min(0.5, dt * 5); }
   b.r = clamp(b.r, -3.2, 3.2);
   if (!thr && !brk && Math.abs(b.vx) < 0.25) b.vx *= 1 - dt * 8;
   b.ax += (ax - b.ax) * Math.min(1, dt * 9); b.ay += (ay - b.ay) * Math.min(1, dt * 9);
@@ -132,10 +137,34 @@ export function stepCar(b, inp, dt, world, hits, wet = 0, assist = 1) {
   const side = world.ground(b.x - cs * 0.8, b.z + sn * 0.8) - world.ground(b.x + cs * 0.8, b.z - sn * 0.8), k = Math.min(1, dt * (b.air ? 1 : 14));
   b.gp += (Math.atan(slope) - b.gp) * k; b.gr += (Math.atan(side / 1.6) - b.gr) * k;
   b.pitch += (clamp(b.ax * 0.0042, -0.055, 0.045) - b.pitch) * Math.min(1, dt * 8); b.roll += (clamp(b.ay * 0.0048, -0.075, 0.075) - b.roll) * Math.min(1, dt * 8);
+  if (C.bike) b.lean = (b.lean || 0) + (clamp(Math.atan(b.ay / 9.81) * 1.08, -0.95, 0.95) - (b.lean || 0)) * Math.min(1, dt * 6); // 바이크는 돌 때 안쪽으로 눕힘
   b.kind = q.road ? q.kind : 0; // 1 다리, 2 굴
   b.inWater = !b.kind && b.y < world.waterAt(b.x, b.z) - 0.55;
 
+  if (C.ice) { gearbox(b, thr, brk, dt); return b; }
   // 모터 회전수(0~1). 전기차라 변속이 없음
   b.rpm += (Math.min(1, Math.abs(b.vx) / C.vmax + (b.air && thr ? 0.2 : 0)) - b.rpm) * Math.min(1, dt * 11);
   return b;
+}
+
+/** 내연기관 변속기: 차마다 단수(gears)·1단 최고 속도 비율(g1)·한계(red)·공회전(idle) 회전수. 각 단의 최고 속도는 최고 속도에 대한 비율 */
+export function iceOf(C) {
+  if (C._ice) return C._ice;
+  const n = C.gears || 8, g1 = C.g1 || 0.19, top = Array.from({ length: n }, (_, i) => g1 + (1.04 - g1) * (i / (n - 1)) ** 0.9);
+  const red = C.red || 6300, dial = Math.ceil((red + 600) / 1000) * 1000;
+  return (C._ice = { top, idle: C.idle || 800, red, dial });
+}
+function gearbox(b, thr, brk, dt) {
+  const C = b.C, sp = Math.abs(b.vx), ICE = iceOf(C), T = ICE.top;
+  if (b.shift > 0) b.shift -= dt;
+  const r = (g) => ICE.idle * 0.6 + (sp / (C.vmax * T[g - 1])) * (ICE.red - ICE.idle * 0.6);
+  if (b.vx < -0.5) b.gear = 1;
+  else if (b.shift <= 0) {
+    const up = thr > 0.6 ? 0.93 : thr > 0.2 ? 0.62 : 0.42, now = r(b.gear) / ICE.red;
+    if (b.gear < T.length && now > up && sp > 2) { b.gear++; b.shift = 0.28; }
+    else if (b.gear > 1 && (r(b.gear - 1) / ICE.red < (thr > 0.6 ? 0.78 : 0.55) || (brk > 0.3 && now < 0.38))) { b.gear--; b.shift = 0.18; }
+  }
+  const free = ICE.idle + thr * (b.air ? 4200 : 1400), want = Math.max(ICE.idle + (thr > 0.05 && sp < 4 ? thr * 1100 : 0), b.air ? free : r(b.gear));
+  b.erpm += (Math.min(ICE.red, want) - b.erpm) * Math.min(1, dt * (b.shift > 0 ? 18 : 12));
+  b.rpm = b.erpm / ICE.red;
 }
