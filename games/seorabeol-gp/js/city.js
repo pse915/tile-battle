@@ -92,6 +92,7 @@ function facade(sign, real) {
 }
 
 export function buildCity(scene, world) {
+  const slots = world.modelSlots = [];
   const { map } = world, r = rng(19), solids = [], cells = new Map(), island = map.id === 'hansando' || map.id === 'geoga' || map.id === 'sadeung';
   const M = facade(signTex(['tongyeong', 'jungnim', 'hansando'].includes(map.id)), map.real);
   for (const h of map.houses) { const k = Math.floor(h.x / 420) + ',' + Math.floor(h.z / 420); (cells.get(k) || cells.set(k, []).get(k)).push(h); }
@@ -120,6 +121,7 @@ export function buildCity(scene, world) {
     };
     const flat = (g, y, d) => { const V = g.map((p) => new THREE.Vector2(p[0], p[1])); for (const f of THREE.ShapeUtils.triangulateShape(V, [])) { let [a, b, c] = f.map((i) => [g[i][0], y, g[i][1]]); if ((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]) > 0) [b, c] = [c, b]; tri(a, b, c, [a[0], a[2]], [b[0], b[2]], [c[0], c[2]], d); } };
     for (const h of L) {
+      if (modelSlot(world, h, slots)) continue; // 실제 건물 모델로 바꿈
       cur = h.look || [0, 0, 0, -1];
       let g = h.p, ar = 0; for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length]; ar += a[0] * b[1] - b[0] * a[1]; }
       if (ar > 0) g = [...g].reverse(); ar = Math.abs(ar) / 2;
@@ -166,6 +168,50 @@ export function buildCity(scene, world) {
     if (DP.length) { const G2 = new THREE.BufferGeometry(); G2.setAttribute('position', new THREE.Float32BufferAttribute(DP, 3)); G2.setAttribute('normal', new THREE.Float32BufferAttribute(DN, 3)); G2.setAttribute('color', new THREE.Float32BufferAttribute(DC, 3)); G2.computeBoundingSphere(); const m2 = new THREE.Mesh(G2, DM); m2.castShadow = m2.receiveShadow = true; m2.matrixAutoUpdate = false; scene.add(m2); }
   }
   return solids;
+}
+
+// ---- 길가 건물 일부를 실제 한국 건물 3D 모델(Sketchfab, CC BY)로 바꿈. 앞면(+Z)을 길 쪽으로
+const MODELS = { notredame: { k: 2, lv: [1, 1], s: [10.3, 6, 7] }, samhui: { k: 2, lv: [2, 2], s: [11.6, 8.9, 9.5] }, gungjeon: { k: 2, lv: [3, 5], s: [7.3, 14.8, 22.8] }, multi: { k: 1, lv: [4, 7], s: [434, 260, 331] } }; // s: 모델 가로·높이·깊이
+function modelSlot(world, h, slots) {
+  const g = h.p, k = h.kind, lv = Math.max(1, h.lv); if (h.look || g.length < 4 || g.length > 6 || k > 2) return false;
+  const name = Object.keys(MODELS).find((n) => { const m = MODELS[n]; return (m.k === k || (m.k === 1 && k === 0 && lv >= 4)) && lv >= m.lv[0] && lv <= m.lv[1]; });
+  if (!name || world.roadDist(h.x, h.z) > (h.r || 8) + 30) return false;
+  let cx = 0, cz = 0, ar = 0; for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length]; cx += a[0] / g.length; cz += a[1] / g.length; ar += a[0] * b[1] - b[0] * a[1]; } ar = Math.abs(ar) / 2;
+  let best = null;
+  for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 2) continue; const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (const p of g) { const u = (p[0] - cx) * ux + (p[1] - cz) * uz, v = -(p[0] - cx) * uz + (p[1] - cz) * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } const A = (u1 - u0) * (v1 - v0); if (!best || A < best.A) best = { A, ux, uz, u0, u1, v0, v1 }; }
+  if (!best || ar / best.A < 0.82) return false;
+  const { ux, uz, u0, u1, v0, v1 } = best, mx = cx + ux * (u0 + u1) / 2 - uz * (v0 + v1) / 2, mz = cz + uz * (u0 + u1) / 2 + ux * (v0 + v1) / 2, LU = u1 - u0, LV = v1 - v0;
+  // 길에 가장 가까운 면 찾기: 네 방향 중
+  const dirs = [[ux, uz, LV, LU], [-ux, -uz, LV, LU], [-uz, ux, LU, LV], [uz, -ux, LU, LV]];
+  let f = null; for (const [dx, dz, w, d] of dirs) { const q = world.roadDist(mx + dx * d / 2, mz + dz * d / 2); if (!f || q < f.q) f = { q, dx, dz, w, d }; }
+  if (f.q > 26) return false;
+  const ys = g.map((p) => world.heightAt(p[0], p[1])), lo = Math.min(...ys), hi = Math.max(...ys);
+  if (hi - lo > 2.5) return false;
+  const fh = k === 2 ? 3.4 : 2.9, H = lv * fh + 0.9, ms = MODELS[name].s, q = H / ms[1], rw = f.w / (ms[0] * q), rd = f.d / (ms[2] * q);
+  if (rw < 0.6 || rw > 1.7 || rd < 0.5 || rd > 1.8) return false; // 너무 늘이거나 줄여야 하면 원래대로
+  slots.push({ name, x: mx, z: mz, y: Math.max(lerp(lo, hi, 0.6), hi - 2.4) + 0.05, rot: Math.atan2(f.dx, f.dz), w: f.w, d: f.d, h: H, lo });
+  return true;
+}
+const MODEL_CACHE = {};
+/** 바꾼 자리에 모델을 놓음(종류별 인스턴싱). 모델을 못 읽으면 그 자리는 상자로 채움 */
+export async function placeModels(scene, world) {
+  const S = world.modelSlots || []; if (!S.length) return [];
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const L = new GLTFLoader(), by = {}; for (const s of S) (by[s.name] ||= []).push(s);
+  const o = new THREE.Object3D(), M = new THREE.Matrix4(), N = new THREE.Matrix4();
+  for (const [name, list] of Object.entries(by)) {
+    let gs = MODEL_CACHE[name];
+    if (!gs) { try { gs = MODEL_CACHE[name] = (await L.loadAsync(new URL(`../models/${name}.glb`, import.meta.url).href)).scene; } catch { continue; } }
+    gs.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(gs), sz = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+    const norm = new THREE.Matrix4().makeTranslation(-c.x, -b.min.y, -c.z);
+    gs.traverse((m) => {
+      if (!m.isMesh) return;
+      const im = new THREE.InstancedMesh(m.geometry, m.material, list.length);
+      list.forEach((s, i) => { o.position.set(s.x, s.y, s.z); o.rotation.set(0, s.rot, 0); o.scale.set(s.w / sz.x, s.h / sz.y, s.d / sz.z); o.updateMatrix(); M.copy(o.matrix).multiply(norm).multiply(N.copy(m.matrixWorld)); im.setMatrixAt(i, M); });
+      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.frustumCulled = false; scene.add(im);
+    });
+    for (const s of list) if (s.y - s.lo > 0.3) { const f = new THREE.Mesh(new THREE.BoxGeometry(s.w, s.y - s.lo + 0.3, s.d), new THREE.MeshStandardMaterial({ color: '#8a8580', roughness: 0.9 })); f.position.set(s.x, (s.y + s.lo - 0.3) / 2, s.z); f.rotation.y = s.rot; scene.add(f); } // 비탈 밑 받침
+  }
 }
 
 /** 단면을 선을 따라 늘인 띠. line: {x,y,z,nx,nz} 배열, sec: [옆, 위] 배열 */
