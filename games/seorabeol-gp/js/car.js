@@ -61,7 +61,7 @@ function paintMat(color, stripe, rich, { dark, steel }) {
   }, rich ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial);
   return { m, u };
 }
-const glassMat = () => mat({ color: 0x07090b, roughness: 0.03, metalness: 0, transparent: true, side: THREE.FrontSide }, { alpha: 'diffuseColor.a = mix(.62, 1., pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.));' });
+const glassMat = () => mat({ color: 0x07090b, roughness: 0.03, metalness: 0, transparent: true, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }, { alpha: 'diffuseColor.a = mix(.62, 1., pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.));' });
 
 const shadowTex = (() => { let t; return () => (t ||= canvasTex(64, 128, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, 64, 128); c.filter = 'blur(7px)'; c.fillStyle = '#fff'; c.fillRect(13, 14, 38, 100); }, false)); })();
 

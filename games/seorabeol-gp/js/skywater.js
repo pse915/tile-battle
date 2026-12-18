@@ -60,9 +60,11 @@ export function buildWater(scene, world) {
       }`,
   });
   const meshes = [];
-  const add = (y, xa, za, xb, zb, st, sea) => {
+  /** 점이 다각형 안에 있는지, 아니면 바깥으로 얼마나 떨어졌는지(m) */
+  const outside = (P, x, z) => { let ins = false, d = 1e9; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [ax, az] = P[i], [bx, bz] = P[j]; if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) ins = !ins; const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))); d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t)); } return ins ? 0 : d; };
+  const add = (y, xa, za, xb, zb, st, sea, poly, lim) => {
     const nx = Math.ceil((xb - xa) / st), nz = Math.ceil((zb - za) / st), pos = [], dep = [], idx = [];
-    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = xa + i * st, z = za + j * st; pos.push(x, y, z); dep.push(y - world.heightAt(x, z) + (sea ? 0.7 : 0)); }
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = xa + i * st, z = za + j * st; pos.push(x, y, z); let dp = y - world.heightAt(x, z) + (sea ? 0.7 : 0); if (lim && (x < lim[0] || z < lim[1] || x > lim[2] || z > lim[3])) dp = -1; else if (poly && dp > 0) dp = Math.min(dp, 1.5 - outside(poly, x, z)); dep.push(dp); } // 호수는 호수 모양 안에만, 지도 밖엔 물 없음
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const q = j * (nx + 1) + i, r = q + nx + 1;
       if (Math.max(dep[q], dep[q + 1], dep[r], dep[r + 1]) > 0) idx.push(q, r, q + 1, q + 1, r, r + 1);
@@ -79,7 +81,7 @@ export function buildWater(scene, world) {
     const G2 = new THREE.BufferGeometry(); G2.setAttribute('position', new THREE.Float32BufferAttribute(o, 3)); G2.setAttribute('aDepth', new THREE.Float32BufferAttribute(new Float32Array(o.length / 3).fill(20), 1)); G2.setIndex(ix);
     const w2 = new THREE.Mesh(G2, m); w2.frustumCulled = false; w2.renderOrder = 3; scene.add(w2); meshes.push({ w: w2, y, box: [1e9, 1e9, 1e9, 1e9] });
   };
-  for (const q of world.map.waters) add(q.y, ...q.box, q.st, q.sea);
+  for (const q of world.map.waters) add(q.y, ...q.box, q.st, q.sea, q.poly, q.lim);
   // 비탈을 따라 흐르는 시내
   for (const r of world.map.rivers || []) {
     const pos = [], dep = [], idx = []; let low = 1e9, up = world.map.inland || (r.p[0] && world.map.demAt(...r.p[0]) > world.map.demAt(...r.p.at(-1))), L = []; // 내륙은 OSM이 그린 방향(물이 흐르는 쪽)을 믿음

@@ -93,16 +93,18 @@ function facade(sign, real) {
 }
 
 export function buildCity(scene, world) {
-  const slots = world.modelSlots = []; CELL_LOD.length = 0;
+  const slots = world.modelSlots = []; CELL_LOD.length = 0; MODEL_IMS.length = 0;
   const { map } = world, r = rng(19), solids = [], cells = new Map(), island = map.id === 'hansando' || map.id === 'geoga' || map.id === 'sadeung';
   const M = facade(signTex(['tongyeong', 'jungnim', 'hansando'].includes(map.id)), map.real);
   for (const h of map.houses) { const k = Math.floor(h.x / 420) + ',' + Math.floor(h.z / 420), mk = modelSlot(world, h, slots, k) ? 'm' + k : k; (cells.get(mk) || cells.set(mk, []).get(mk)).push(h); } // m으로 시작: 모델로 바뀐 건물(멀 때만 보이는 단순한 모양)
   const DM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide });
+  // 아파트 동 번호 글자판(101동~116동)
+  const DONG = typeof document === 'undefined' ? null : (() => { const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#ecebe6'; x.fillRect(0, 0, 1024, 1024); x.fillStyle = '#2f3b52'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'bold 88px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'; for (let i = 0; i < 16; i++) x.fillText(101 + i + '동', (i % 4) * 256 + 128, Math.floor(i / 4) * 256 + 135); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); })();
   const AW = [[0.55, 0.1, 0.08], [0.1, 0.32, 0.18], [0.1, 0.2, 0.45], [0.8, 0.6, 0.1], [0.45, 0.45, 0.45], [0.6, 0.3, 0.1]], VS = [[0.92, 0.92, 0.9], [0.1, 0.25, 0.55], [0.7, 0.12, 0.1], [0.95, 0.75, 0.1], [0.1, 0.4, 0.25]];
   for (const [ck, L] of cells) {
     const far = ck[0] === 'm';
     const P = [], N = [], U = [], B = [], LA = []; let cur = [0, 0, 0, -1];
-    const DP = [], DN = [], DC = [];
+    const DP = [], DN = [], DC = [], NP = [], NU = [];
     // 상가 장식: 벽 위의 점(ox,oz)에서 t(벽 방향), o(바깥) 기준 상자. u0..u1 벽 따라, y0..y1 높이, w0..w1 바깥
     const dq = (a, b, c, d, col) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1; for (const p of [a, b, c, a, c, d]) { DP.push(...p); DN.push(n[0] / l, n[1] / l, n[2] / l); DC.push(...col); } };
     const dbox = (ox, oz, t, o, u0, u1, y0, y1, w0, w1, col, y0f = y0) => {
@@ -151,6 +153,16 @@ export function buildCity(scene, world) {
           const t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; let o = [t[1], -t[0]]; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; if ((mx - cx) * o[0] + (mz - cz) * o[1] < 0) o = [-o[0], -o[1]];
           const rd = world.roadDist(mx, mz), front = rd < 22 && world.roadDist(mx + o[0] * 3, mz + o[1] * 3) < rd;
           if (!(g.length === 4 && k === 0 && lv < 3 && h._hip)) dbox(a[0], a[1], t, o, -0.05, l + 0.05, y1 - 0.5, y1 + (k === 1 ? 1.1 : 0.85), -0.05, 0.16, pc); // 옥상 난간벽
+          if (k === 1 && lv >= 4) { // 한국 아파트: 층마다 튀어나온 발코니 슬래브와 유리 난간, 세대 칸막이, 옆면 계단실
+            const lmax = Math.max(...g.map((_, j) => e(j)));
+            if (l >= 8 && l >= lmax * 0.6) {
+              const un = Math.max(1, Math.round(l / 7.2)), uw = l / un, wall = [0.93, 0.92, 0.88], gl = [0.42, 0.52, 0.56], rail = [0.82, 0.83, 0.82];
+              for (let f = 1; f <= lv; f++) { const y = yb + f * fh - fh + 0.05; if (f > 1) dbox(a[0], a[1], t, o, 0.25, l - 0.25, y - 0.16, y, 0, 1.15, wall); dbox(a[0], a[1], t, o, 0.3, l - 0.3, y + 0.05, y + 1.05, 1.05, 1.12, f === 1 ? wall : gl); dbox(a[0], a[1], t, o, 0.3, l - 0.3, y + 1.05, y + 1.12, 0.98, 1.15, rail); }
+              for (let q = 0; q <= un; q++) dbox(a[0], a[1], t, o, q * uw - 0.12, q * uw + 0.12, yb, yb + lv * fh, 0, 1.2, wall); // 세대 칸막이(세로 벽)
+            } else if (l >= 5) { dbox(a[0], a[1], t, o, l / 2 - 1.3, l / 2 + 1.3, yb, y1 + 1.6, 0, 0.45, [0.88, 0.86, 0.8]); // 옆면 계단실 세로 줄
+              if (l >= 9) { const n = Math.floor(Math.abs(Math.sin(h.x * 3.1 + h.z * 7.7) * 1e4)) % 16, u0 = (n % 4) / 4, v0 = 1 - Math.floor(n / 4) / 4, W = Math.min(6, (l / 2 - 2.2) * 0.85), Hn = W * 0.55, c0 = l / 2 + 1.6 + W / 2, y0 = y1 - 2 - Hn, cx0 = a[0] + t[0] * c0 + o[0] * 0.08, cz0 = a[1] + t[1] * c0 + o[1] * 0.08, rx = o[1], rz = -o[0], P3 = (s2, y) => [cx0 + rx * s2 * W / 2, y, cz0 + rz * s2 * W / 2], A = P3(-1, y0), B2 = P3(1, y0), C = P3(1, y0 + Hn), D = P3(-1, y0 + Hn); NP.push(...A, ...B2, ...C, ...A, ...C, ...D); NU.push(u0, v0 - 0.25, u0 + 0.25, v0 - 0.25, u0 + 0.25, v0, u0, v0 - 0.25, u0 + 0.25, v0, u0, v0); /* 밖에서 볼 때 오른쪽 = 위 x 바깥 */ } } // 동 번호
+            continue;
+          }
           if (!front) continue;
           if (k !== 1 && lv > 1 && (k > 1 || sd < 0.6)) for (let f = 1; f < lv; f++) dbox(a[0], a[1], t, o, 0, l, yb + f * fh - 0.18, yb + f * fh, 0, 0.22, wc); // 층 띠
           if (k === 2) {
@@ -167,6 +179,7 @@ export function buildCity(scene, world) {
     const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); G.setAttribute('aB', new THREE.Float32BufferAttribute(B, 4)); G.setAttribute('aL', new THREE.Float32BufferAttribute(LA, 4)); G.computeBoundingSphere();
     const m = new THREE.Mesh(G, M); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
     if (far) { const [a, b] = ck.slice(1).split(',').map(Number); lodCell(ck.slice(1), (a + 0.5) * 420, (b + 0.5) * 420).far.push(m); }
+    if (NP.length && DONG) { const G3 = new THREE.BufferGeometry(); G3.setAttribute('position', new THREE.Float32BufferAttribute(NP, 3)); G3.setAttribute('uv', new THREE.Float32BufferAttribute(NU, 2)); G3.computeVertexNormals(); G3.computeBoundingSphere(); const m3 = new THREE.Mesh(G3, DONG); m3.matrixAutoUpdate = false; scene.add(m3); }
     if (DP.length) { const G2 = new THREE.BufferGeometry(); G2.setAttribute('position', new THREE.Float32BufferAttribute(DP, 3)); G2.setAttribute('normal', new THREE.Float32BufferAttribute(DN, 3)); G2.setAttribute('color', new THREE.Float32BufferAttribute(DC, 3)); G2.computeBoundingSphere(); const m2 = new THREE.Mesh(G2, DM); m2.castShadow = m2.receiveShadow = true; m2.matrixAutoUpdate = false; scene.add(m2); }
   }
   return solids;
@@ -181,21 +194,28 @@ const MODELS = { // s: 모델 가로·높이·깊이(모델 단위)
 // 종류(kind)·층수별 고를 모델: [최고 층, 모델들]
 const PICK = {
   0: [[2, ['jhome1']], [99, ['multi']]],
-  1: [[7, ['multi']], [14, ['office_low']], [99, ['hirise']]],
+  1: [[3, ['multi']]], // 4층 넘는 아파트는 직접 만든 한국 아파트(발코니·칸막이)로
   2: [[1, ['notredame']], [2, ['samhui', 'streethouse', 'dotumal']], [3, ['tailor', 'gungjeon']], [5, ['sinseong', 'gungjeon']], [8, ['mbc']], [99, ['office_low']]],
   3: [[1, ['station']], [2, ['jejungwon']], [4, ['speer']], [8, ['mbc']], [99, ['office_mid']]],
   4: [[99, ['jhome3']]], 5: [[99, ['warehouse']]],
 };
 function modelSlot(world, h, slots, ck) {
   const g = h.p, k = h.kind, lv = Math.max(1, h.lv); if (h.look || g.length < 3 || !PICK[k]) return false;
-  const opts = PICK[k].find((p) => lv <= p[0])[1], name = opts[Math.floor(Math.abs(Math.sin(h.x * 12.9898 + h.z * 78.233) * 43758.5) % opts.length)];
+  const pk = PICK[k].find((p) => lv <= p[0]); if (!pk) return false; const opts = pk[1], name = opts[Math.floor(Math.abs(Math.sin(h.x * 12.9898 + h.z * 78.233) * 43758.5) % opts.length)];
   let cx = 0, cz = 0, ar = 0; for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length]; cx += a[0] / g.length; cz += a[1] / g.length; ar += a[0] * b[1] - b[0] * a[1]; } ar = Math.abs(ar) / 2;
   let best = null;
   for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 1.5) continue; const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (const p of g) { const u = (p[0] - cx) * ux + (p[1] - cz) * uz, v = -(p[0] - cx) * uz + (p[1] - cz) * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } const A = (u1 - u0) * (v1 - v0); if (!best || A < best.A) best = { A, ux, uz, u0, u1, v0, v1 }; }
   if (!best || ar / best.A < 0.6) return false; // ㄱ자처럼 크게 꺾인 건물은 원래대로
-  const { ux, uz, u0, u1, v0, v1 } = best, mx = cx + ux * (u0 + u1) / 2 - uz * (v0 + v1) / 2, mz = cz + uz * (u0 + u1) / 2 + ux * (v0 + v1) / 2, LU = u1 - u0, LV = v1 - v0;
+  const { ux, uz, u0, u1, v0, v1 } = best; let mx = cx + ux * (u0 + u1) / 2 - uz * (v0 + v1) / 2;
+  let mz = cz + uz * (u0 + u1) / 2 + ux * (v0 + v1) / 2; const LU = u1 - u0, LV = v1 - v0;
   const dirs = [[ux, uz, LV, LU], [-ux, -uz, LV, LU], [-uz, ux, LU, LV], [uz, -ux, LU, LV]];
   let f = null; for (const [dx, dz, w, d] of dirs) { const q = Math.min(world.roadDist(mx + dx * d / 2, mz + dz * d / 2), world.map.street ? world.map.street(mx + dx * d / 2, mz + dz * d / 2) + 4 : 1e9); if (!f || q < f.q) f = { q, dx, dz, w, d }; }
+  if (f.q > 45) return false; // 길에서 멀면 무거운 모델 대신 가벼운 원래 건물(가까운 길가만 자세하게)
+  // 모델 네모가 길(코스 차도+인도)이나 골목에 닿으면 앞을 잘라 뒤로 물림. 너무 많이 잘라야 하면 원래 건물로
+  { const tx = f.dz, tz = -f.dx, clear = (x, z) => world.roadDist(x, z) > 11.2 && (!world.map.street || world.map.street(x, z) > 1.2);
+    const fits = (c) => { const cxm = mx - f.dx * c / 2, czm = mz - f.dz * c / 2, D = f.d - c; for (const a of [-0.5, -0.25, 0, 0.25, 0.5]) for (const b of [-0.5, 0, 0.5]) { const x = cxm + tx * f.w * a + f.dx * D * b, z = czm + tz * f.w * a + f.dz * D * b; if (!clear(x, z)) return false; } return true; };
+    let c = 0; while (c <= f.d * 0.45 && !fits(c)) c += 0.5; if (c > f.d * 0.45) return false;
+    if (c) { mx -= f.dx * c / 2; mz -= f.dz * c / 2; f.d -= c; } }
   const ys = g.map((p) => world.heightAt(p[0], p[1])), lo = Math.min(...ys), hi = Math.max(...ys);
   if (hi - lo > 5) return false;
   const fh = k === 2 || k === 3 ? 3.4 : k > 3 ? 2.2 : 2.9, H = k > 3 ? 4.5 + lv * 2.2 : lv * fh + 0.9, ms = MODELS[name], q = H / ms[1];
@@ -208,6 +228,29 @@ function modelSlot(world, h, slots, ck) {
   return true;
 }
 const MODEL_CACHE = {};
+/** 모델 인스턴스 목록: 화면 밖이나 먼 건물은 그리지 않게 하나하나 골라냄 */
+export const MODEL_IMS = [];
+const DETAIL = ['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'];
+let rich = true;
+/** 낮은 화질에선 건물 모델의 세부 그림(울퉁불퉁·거칠기·금속·그늘)을 빼서 그래픽 칩 일을 줄임 */
+export function modelDetail(on) { rich = on; for (const im of MODEL_IMS) { const m = im.material, k = m.userData.keep ||= Object.fromEntries(DETAIL.map((d) => [d, m[d]])); let ch = false; for (const d of DETAIL) { const v = on ? k[d] : null; if (m[d] !== v) { m[d] = v; ch = true; } } if (ch) m.needsUpdate = true; } }
+const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), SP = new THREE.Sphere();
+export function cullModels(camera, R, near = 70) {
+  PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
+  const cx = camera.position.x, cz = camera.position.z;
+  for (const im of MODEL_IMS) {
+    if (!im.visible) continue;
+    const all = im.userData.all, B = im.userData.ball, dst = im.instanceMatrix.array; let n = 0, sig = 0;
+    for (let i = 0; i < B.length / 4; i++) {
+      const x = B[i * 4], z = B[i * 4 + 2], r = B[i * 4 + 3], d = Math.hypot(x - cx, z - cz);
+      if (d - r > R) continue;
+      if (d - r > near) { SP.center.set(x, B[i * 4 + 1], z); SP.radius = r; if (!FR.intersectsSphere(SP)) continue; } // 가까운 건 그림자 때문에 남김
+      sig = (sig * 31 + i + 1) | 0; for (let j = 0; j < 16; j++) dst[n * 16 + j] = all[i * 16 + j];
+      n++;
+    }
+    if (sig !== im.userData.sig) { im.userData.sig = sig; im.count = n; im.instanceMatrix.needsUpdate = true; } // 바뀐 때만 올림
+  }
+}
 /** 바꾼 자리에 모델을 놓음(종류별 인스턴싱). 모델을 못 읽으면 그 자리는 상자로 채움 */
 export async function placeModels(scene, world) {
   const S = world.modelSlots || []; if (!S.length) return [];
@@ -225,6 +268,7 @@ export async function placeModels(scene, world) {
       const im = new THREE.InstancedMesh(m.geometry, m.material, list.length);
       list.forEach((s, i) => { o.position.set(s.x, s.y, s.z); o.rotation.set(0, s.rot, 0); o.scale.set(s.w / sz.x, s.h / sz.y, s.d / sz.z); o.updateMatrix(); M.copy(o.matrix).multiply(norm).multiply(N.copy(m.matrixWorld)); im.setMatrixAt(i, M); });
       im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.visible = cell.on !== false; scene.add(im); cell.near.push(im);
+      im.userData.all = im.instanceMatrix.array.slice(); im.userData.ball = Float32Array.from(list.flatMap((s) => [s.x, s.y + s.h / 2, s.z, Math.hypot(s.w, s.h, s.d) / 2])); MODEL_IMS.push(im); if (!rich) modelDetail(false);
     });
     for (const s of list) if (s.y - s.lo > 0.3) { const f = new THREE.Mesh(new THREE.BoxGeometry(s.w, s.y - s.lo + 0.3, s.d), new THREE.MeshStandardMaterial({ color: '#8a8580', roughness: 0.9 })); f.position.set(s.x, (s.y + s.lo - 0.3) / 2, s.z); f.rotation.y = s.rot; scene.add(f); cell.near.push(f); } // 비탈 밑 받침
   }
