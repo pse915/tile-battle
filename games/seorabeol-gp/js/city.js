@@ -173,7 +173,7 @@ export function buildCity(scene, world) {
 // ---- 길가 건물 일부를 실제 한국 건물 3D 모델(Sketchfab, CC BY)로 바꿈. 앞면(+Z)을 길 쪽으로
 const MODELS = { notredame: { k: 2, lv: [1, 1], s: [10.3, 6, 7] }, samhui: { k: 2, lv: [2, 2], s: [11.6, 8.9, 9.5] }, gungjeon: { k: 2, lv: [3, 5], s: [7.3, 14.8, 22.8] }, multi: { k: 1, lv: [4, 7], s: [434, 260, 331] } }; // s: 모델 가로·높이·깊이
 function modelSlot(world, h, slots) {
-  const g = h.p, k = h.kind, lv = Math.max(1, h.lv); if (h.look || g.length < 4 || g.length > 6 || k > 2) return false;
+  const g = h.p, k = h.kind, lv = Math.max(1, h.lv); if (h.look || h.shops?.length || g.length < 4 || g.length > 6 || k > 2) return false; // 실제 간판이 달린 건물은 그대로
   const name = Object.keys(MODELS).find((n) => { const m = MODELS[n]; return (m.k === k || (m.k === 1 && k === 0 && lv >= 4)) && lv >= m.lv[0] && lv <= m.lv[1]; });
   if (!name || world.roadDist(h.x, h.z) > (h.r || 8) + 30) return false;
   let cx = 0, cz = 0, ar = 0; for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length]; cx += a[0] / g.length; cz += a[1] / g.length; ar += a[0] * b[1] - b[0] * a[1]; } ar = Math.abs(ar) / 2;
