@@ -151,6 +151,15 @@ export function buildCity(scene, world) {
           const t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; let o = [t[1], -t[0]]; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; if ((mx - cx) * o[0] + (mz - cz) * o[1] < 0) o = [-o[0], -o[1]];
           const rd = world.roadDist(mx, mz), front = rd < 22 && world.roadDist(mx + o[0] * 3, mz + o[1] * 3) < rd;
           if (!(g.length === 4 && k === 0 && lv < 3 && h._hip)) dbox(a[0], a[1], t, o, -0.05, l + 0.05, y1 - 0.5, y1 + (k === 1 ? 1.1 : 0.85), -0.05, 0.16, pc); // 옥상 난간벽
+          if (k === 1 && lv >= 4) { // 한국 아파트: 층마다 튀어나온 발코니 슬래브와 유리 난간, 세대 칸막이, 옆면 계단실
+            const lmax = Math.max(...g.map((_, j) => e(j)));
+            if (l >= 8 && l >= lmax * 0.6) {
+              const un = Math.max(1, Math.round(l / 7.2)), uw = l / un, wall = [0.93, 0.92, 0.88], gl = [0.42, 0.52, 0.56], rail = [0.82, 0.83, 0.82];
+              for (let f = 1; f <= lv; f++) { const y = yb + f * fh - fh + 0.05; if (f > 1) dbox(a[0], a[1], t, o, 0.25, l - 0.25, y - 0.16, y, 0, 1.15, wall); dbox(a[0], a[1], t, o, 0.3, l - 0.3, y + 0.05, y + 1.05, 1.05, 1.12, f === 1 ? wall : gl); dbox(a[0], a[1], t, o, 0.3, l - 0.3, y + 1.05, y + 1.12, 0.98, 1.15, rail); }
+              for (let q = 0; q <= un; q++) dbox(a[0], a[1], t, o, q * uw - 0.12, q * uw + 0.12, yb, yb + lv * fh, 0, 1.2, wall); // 세대 칸막이(세로 벽)
+            } else if (l >= 5) dbox(a[0], a[1], t, o, l / 2 - 1.3, l / 2 + 1.3, yb, y1 + 1.6, 0, 0.45, [0.88, 0.86, 0.8]); // 옆면 계단실 세로 줄
+            continue;
+          }
           if (!front) continue;
           if (k !== 1 && lv > 1 && (k > 1 || sd < 0.6)) for (let f = 1; f < lv; f++) dbox(a[0], a[1], t, o, 0, l, yb + f * fh - 0.18, yb + f * fh, 0, 0.22, wc); // 층 띠
           if (k === 2) {
@@ -181,14 +190,14 @@ const MODELS = { // s: 모델 가로·높이·깊이(모델 단위)
 // 종류(kind)·층수별 고를 모델: [최고 층, 모델들]
 const PICK = {
   0: [[2, ['jhome1']], [99, ['multi']]],
-  1: [[7, ['multi']], [14, ['office_low']], [99, ['hirise']]],
+  1: [[3, ['multi']]], // 4층 넘는 아파트는 직접 만든 한국 아파트(발코니·칸막이)로
   2: [[1, ['notredame']], [2, ['samhui', 'streethouse', 'dotumal']], [3, ['tailor', 'gungjeon']], [5, ['sinseong', 'gungjeon']], [8, ['mbc']], [99, ['office_low']]],
   3: [[1, ['station']], [2, ['jejungwon']], [4, ['speer']], [8, ['mbc']], [99, ['office_mid']]],
   4: [[99, ['jhome3']]], 5: [[99, ['warehouse']]],
 };
 function modelSlot(world, h, slots, ck) {
   const g = h.p, k = h.kind, lv = Math.max(1, h.lv); if (h.look || g.length < 3 || !PICK[k]) return false;
-  const opts = PICK[k].find((p) => lv <= p[0])[1], name = opts[Math.floor(Math.abs(Math.sin(h.x * 12.9898 + h.z * 78.233) * 43758.5) % opts.length)];
+  const pk = PICK[k].find((p) => lv <= p[0]); if (!pk) return false; const opts = pk[1], name = opts[Math.floor(Math.abs(Math.sin(h.x * 12.9898 + h.z * 78.233) * 43758.5) % opts.length)];
   let cx = 0, cz = 0, ar = 0; for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length]; cx += a[0] / g.length; cz += a[1] / g.length; ar += a[0] * b[1] - b[0] * a[1]; } ar = Math.abs(ar) / 2;
   let best = null;
   for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 1.5) continue; const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (const p of g) { const u = (p[0] - cx) * ux + (p[1] - cz) * uz, v = -(p[0] - cx) * uz + (p[1] - cz) * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } const A = (u1 - u0) * (v1 - v0); if (!best || A < best.A) best = { A, ux, uz, u0, u1, v0, v1 }; }
