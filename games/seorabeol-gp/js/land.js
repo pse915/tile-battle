@@ -42,6 +42,8 @@ export const lodUpdate = (cam, R = LOD.R) => { for (const c of CELL_LOD) { const
 /** 항공사진을 건물 지붕에서도 씀 */
 export const AERU = { uAer: { value: null }, uAB: { value: new THREE.Vector4(0, 0, 1, 1) }, uAerOn: { value: 0 } };
 
+/** 휴대폰은 4096칸보다 큰 그림을 못 읽음(도로가 하얗게 나옴): 넘으면 반씩 줄임(둘레 4칸 중 길에 가장 가까운 값) */
+const fitTex = (T, max = 4096) => { let { data, w, h } = T; while (w > max || h > max) { const w2 = w >> 1, h2 = h >> 1, d = new Uint8Array(w2 * h2); for (let j = 0; j < h2; j++) for (let i = 0; i < w2; i++) { const q = j * 2 * w + i * 2; d[j * w2 + i] = Math.max(data[q], data[q + 1], data[q + w], data[q + w + 1]); } data = d; w = w2; h = h2; } return { data, w, h }; };
 export async function buildLand(scene, world, onStep) {
   const { map, portals = [] } = world, { x0, z0, x1, z1, cell } = world.bounds, { H, RD, W, D } = world, T = map.tex;
   // 항공사진(국토지리정보원 정사영상, 브이월드): 땅 색을 실제처럼
@@ -57,7 +59,7 @@ export async function buildLand(scene, world, onStep) {
   world.mix = { MX, mw, md };
 
   // 골목 무늬: 길 가장자리까지 거리를 담은 그림으로 또렷하게 그림. 굴 입구에서는 땅을 뚫음
-  let street = null; if (T) { street = new THREE.DataTexture(T.data, T.w, T.h, THREE.RedFormat); street.magFilter = THREE.LinearFilter; street.minFilter = THREE.LinearFilter; street.unpackAlignment = 1; street.needsUpdate = true; }
+  let street = null; if (T) { const T2 = fitTex(T); street = new THREE.DataTexture(T2.data, T2.w, T2.h, THREE.RedFormat); street.magFilter = THREE.LinearFilter; street.minFilter = THREE.LinearFilter; street.unpackAlignment = 1; street.needsUpdate = true; }
   const NP = portals.length, U = street ? { uStreet: { value: street }, uBox: { value: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) } } : {};
   if (aer) { U.uAer = { value: aer }; U.uAB = { value: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) }; }
   const photo = aer ? `{ vec2 t = (vW.xz - uAB.xy) / uAB.zw; vec3 a = texture2D(uAer, t).rgb * 1.08;
