@@ -14,3 +14,5 @@
 | soil | [brown_mud_dry](https://polyhaven.com/a/brown_mud_dry) |
 | sky_day | [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) |
 | sky_sunset | [belfast_sunset_puresky](https://polyhaven.com/a/belfast_sunset_puresky) |
+
+고층 건물 외벽 `facades.jpg`: [ambientCG](https://ambientcg.com)의 CC0 자료 Facade018A, Facade019A, Facade020A, Facade021A의 색 그림을 한 장으로 합쳤습니다.
