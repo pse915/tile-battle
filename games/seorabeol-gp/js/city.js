@@ -250,12 +250,13 @@ const SIGN_C = [
   [['#0f6f7a', '#ffffff'], ['#1b1b1b', '#ffffff']], // 예술·스포츠
   [['#f2efe6', '#b3261e'], ['#f7f7f2', '#1c4fa0']], // 부동산
   [['#36454f', '#ffffff'], ['#f2efe6', '#1b1b1b']],
+  [['#1d3b6e', '#ffffff'], ['#ece8df', '#1d3b6e'], ['#5a3b22', '#f4e8cf']], // 학교·관공서·아파트 이름판
 ];
 const hashS = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
 /** 건물 바닥 높이 (buildCity와 같은 셈) */
 const baseY = (world, g) => { const ys = g.map((p) => world.heightAt(p[0], p[1])), lo = Math.min(...ys), hi = Math.max(...ys); return Math.max(lerp(lo, hi, 0.6), hi - 2.4) + 0.12; };
 export function buildSigns(scene, world) {
-  const { map } = world, list = map.houses.filter((h) => h.shops?.length && world.roadDist(h.x, h.z) < h.r + 70);
+  const { map } = world, list = [...map.houses, ...(map.hanok || []).map((q) => q.src)].filter((h) => h.shops?.length && world.roadDist(h.x, h.z) < h.r + 70);
   if (!list.length) return 0;
   list.sort((a, b) => world.roadDist(a.x, a.z) - world.roadDist(b.x, b.z));
   const COLS = 8, SW = 256, SH = 48, MAX = COLS * Math.floor(4096 / SH), slot = new Map(), names = [];
@@ -289,8 +290,13 @@ export function buildSigns(scene, world) {
     const { L, nx, nz } = best, rx = nz, rz = -nx; // 벽을 마주 본 사람의 오른쪽
     let [a, b] = [best.a, best.b]; if ((b[0] - a[0]) * rx + (b[1] - a[1]) * rz < 0) [a, b] = [b, a];
     const yb = baseY(world, g), fh = h.kind === 1 ? 2.9 : 3.4, at = (t, o) => [a[0] + (b[0] - a[0]) * t + nx * o, a[1] + (b[1] - a[1]) * t + nz * o];
-    const floors = new Map(); for (const s of h.shops) { const f = Math.min(s.f, Math.max(1, h.lv)); (floors.get(f) || floors.set(f, []).get(f)).push(s); }
+    const floors = new Map(); for (const s of h.shops) { const f = Math.min(s.f, Math.max(1, h.lv)) * (s.c === 10 ? -1 : 1); (floors.get(f) || floors.set(f, []).get(f)).push(s); }
     for (const [f, F] of floors) {
+      if (f < 0) { // 건물 이름판: 한 장, 크게, 그 층 윗부분
+        const k = slot.get(F[0].n + '|' + F[0].c); if (k === undefined) continue;
+        const ww = Math.min(L * 0.7, F[0].n.length * 1.5 + 2, 14), y0 = yb - f * fh - 1.45;
+        quad(at(0.5 - ww / 2 / L, 0.16), at(0.5 + ww / 2 / L, 0.16), y0, y0 + 1.1, [nx, nz], k); made++; continue;
+      }
       const m = Math.min(F.length, Math.max(1, Math.floor(L / (f === 1 ? 2.2 : 2.8)))), span = f === 1 ? L : L * 0.82, w = span / m, t0 = (L - span) / 2 / L;
       const y0 = f === 1 ? yb + 2.55 : yb + (f - 1) * fh + fh * 0.18, y1 = f === 1 ? yb + 3.4 : y0 + Math.min(0.85, fh * 0.3);
       for (let j = 0; j < m; j++) {

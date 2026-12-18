@@ -33,11 +33,11 @@ export function coastMap(J) {
   for (let i = 0; i < b.length; i += 3 + b[i + 2] * 2) { const p = []; for (let k = 0; k < b[i + 2]; k++) p.push([b[i + 3 + k * 2] / 5, b[i + 4 + k * 2] / 5]); houses.push({ kind: b[i], lv: b[i + 1], p, x: p.reduce((a, q) => a + q[0], 0) / p.length, z: p.reduce((a, q) => a + q[1], 0) / p.length }); }
   // 공공데이터: 실제 가게(건물마다 [층, 이름, 업종]), 신호등, 횡단보도. 1층에 가게가 있는 건물은 상가 모양으로
   if (J.shops) { const d = plain(J.shops.d); for (let i = 0; i < d.length; i += 4) { const h = houses[d[i]]; if (h) (h.shops ||= []).push({ f: d[i + 1], n: J.shops.names[d[i + 2]], c: d[i + 3] }); } }
-  for (const h of houses) if (h.shops?.some((q) => q.f === 1) && h.kind !== 1) { h.kind = 2; h.lv = Math.max(h.lv, ...h.shops.map((q) => q.f)); }
+  for (const h of houses) if (h.shops?.some((q) => q.f === 1 && q.c !== 10) && h.kind !== 1 && h.kind !== 3) { h.kind = 2; h.lv = Math.max(h.lv, ...h.shops.filter((q) => q.c !== 10).map((q) => q.f)); }
   const pts = (s, k) => { const d = s ? plain(s) : [], o = []; for (let i = 0; i < d.length; i += k) o.push(Array.from(d.subarray(i, i + k))); return o; };
   const signals = pts(J.sig, 4).map(([x, z, t, n]) => ({ x: x / 5, z: z / 5, t, n })), cross = pts(J.cw, 2).map(([x, z]) => ({ x: x / 5, z: z / 5 }));
   // 한옥(6)과 옛 건물(7)은 기와지붕으로 따로 빚음: 가장 긴 변의 방향과 폭
-  const hanok = []; for (let i = houses.length; i--; ) { const h = houses[i]; if (h.kind < 6) continue; houses.splice(i, 1); if (h.shops) continue;
+  const hanok = []; for (let i = houses.length; i--; ) { const h = houses[i]; if (h.kind < 6) continue; houses.splice(i, 1);
     let L = 0, a = 0; h.p.forEach((q, k) => { const e = h.p[(k + 1) % h.p.length], l = Math.hypot(e[0] - q[0], e[1] - q[1]); if (l > L) (L = l), (a = Math.atan2(e[0] - q[0], e[1] - q[1])); });
     const ux = Math.sin(a), uz = Math.cos(a), pr = h.p.map((q) => [(q[0] - h.x) * ux + (q[1] - h.z) * uz, (q[0] - h.x) * uz - (q[1] - h.z) * ux]), w = Math.max(...pr.map((q) => q[0])) - Math.min(...pr.map((q) => q[0])), d = Math.max(...pr.map((q) => q[1])) - Math.min(...pr.map((q) => q[1]));
     if (w > 3 && d > 3) hanok.push({ x: h.x, z: h.z, a: a - Math.PI / 2, w: Math.min(w, 40), d: Math.min(d, 24), hall: h.kind === 7, src: h }); }

@@ -319,8 +319,27 @@ async function make(id, C) {
 
   // ---- 건물: [종류, 층, 꼭짓점 수, x, z(0.2m) …]. 종류 0 집, 1 아파트, 2 상가, 3 공공, 4 공장, 5 창고 ----
   const B = [], KIND = { apartments: 1, dormitory: 1, commercial: 2, retail: 2, hotel: 2, office: 2, hospital: 3, school: 3, kindergarten: 3, public: 3, university: 3, church: 3, stadium: 3, industrial: 4, warehouse: 4, shed: 5, barn: 5, house: 0, detached: 0, residential: 0 };
-  let nb = 0;
-  for (const w of d.W) {
+  let nb = 0; const BN = [], PUBN = /학교|시청|군청|구청|청사|사무소|행정복지센터|주민센터|우체국|경찰서|파출소|지구대|소방서|안전센터|병원|의원|보건소|도서관|박물관|미술관|문화원|체육관|교회|성당|역사|터미널|은행|농협|수협|신협|새마을금고|마트|호텔|모텔|아파트|빌라|타워|센터|회관/;
+  // 브이월드 건물(도로명주소 건물 윤곽·층수·이름 + 건축물정보 용도·높이)이 있으면 OSM 건물 대신 씀. OSM은 옛 건물(사찰·유적)만 남김
+  const vwFile = `${RAW}/${C.src || id}.vw.json`, VW = fs.existsSync(vwFile) && JSON.parse(fs.readFileSync(vwFile, 'utf8'));
+  let BW = d.W;
+  if (VW) {
+    const IG = new Map(), cellOf = (x, y) => Math.floor(x * 2000) * 100003 + Math.floor(y * 2000); // 약 50m 칸
+    for (const r of VW.I) { const k = cellOf(r[0], r[1]); (IG.get(k) || IG.set(k, []).get(k)).push(r); }
+    const inP = (g, x, y) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) if (g[i][1] > y !== g[j][1] > y && x < ((g[j][0] - g[i][0]) * (y - g[i][1])) / (g[j][1] - g[i][1]) + g[i][0]) c = !c; return c; };
+    const USE = { '01': 'house', '02': 'apartments', '03': 'retail', '04': 'commercial', '05': 'public', '06': 'church', '07': 'retail', '08': 'public', '09': 'hospital', '10': 'school', '11': 'kindergarten', '12': 'public', '13': 'stadium', '14': 'office', '15': 'hotel', '16': 'commercial', '17': 'industrial', '18': 'warehouse', '19': 'industrial', '20': 'industrial', '21': 'barn' };
+    BW = VW.S.map(([fl, name, g], i) => {
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of g) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+      let best = null;
+      for (let a = Math.floor(x0 * 2000); a <= Math.floor(x1 * 2000); a++) for (let b = Math.floor(y0 * 2000); b <= Math.floor(y1 * 2000); b++) for (const r of IG.get(a * 100003 + b) || []) if (inP(g, r[0], r[1]) && (!best || r[4] > best[4] || (r[4] === best[4] && r[3] > best[3]))) best = r;
+      const u = best?.[2]?.slice(0, 2) || '', lv = fl || best?.[4] || (best?.[3] ? best[3] / 3 : 0), nm = name || best?.[5] || '';
+      let b = USE[u] || 'yes'; if (b === 'apartments' && lv < 5) b = 'house'; if (b === 'church' && /사$|암$|사 /.test(nm)) b = 'temple';
+      return { id: i, t: { building: b, ...(lv ? { 'building:levels': String(Math.round(lv)) } : {}), ...(best?.[3] ? { height: String(best[3]) } : {}), ...(nm ? { name: nm } : {}) }, g };
+    });
+    for (const w of d.W) if (w.t.building && (w.t.historic || ['temple', 'shrine', 'pagoda'].includes(w.t.building))) BW.push(w);
+    console.log(`   브이월드 건물 ${VW.S.length}채 (용도·높이 맞춤 ${BW.filter((w) => w.t.height).length})`);
+  }
+  for (const w of BW) {
     const t = w.t;
     if (!t.building || ['roof', 'construction', 'greenhouse', 'ruins'].includes(t.building) || w.g.length < 4) continue;
     const g = thin(w.g.map(xz), 0.45); g.pop(); if (g.length < 3 || g.length > 40) continue;
@@ -334,7 +353,8 @@ async function make(id, C) {
     if (!lv) lv = k === 1 ? C.apt || 15 : k === 2 ? (a > 250 ? 4 : 3) : k === 3 ? 4 : k === 0 ? 1 + (w.id % 3 === 0) : 1;
     if (k === 0 && lv > 5) k = a > 250 ? 1 : 2;
     if (k === 5 && lv > 2) k = 2;
-    if (t.historic || ['temple', 'shrine', 'pagoda'].includes(t.building) || (k === 0 && lv <= 2 && (C.hanok || []).some(([x, y, r]) => Math.hypot(...xz([x, y]).map((v, i) => v - [mx, mz][i])) < r * sc))) k = t.historic || t.building === 'temple' ? 7 : 6; // 6 한옥, 7 옛 건물(전각)
+    if (t.historic || ['temple', 'shrine', 'pagoda'].includes(t.building) || (k !== 1 && k !== 4 && lv <= 2 && (C.hanok || []).some(([x, y, r]) => Math.hypot(...xz([x, y]).map((v, i) => v - [mx, mz][i])) < r * sc))) k = t.historic || t.building === 'temple' ? 7 : 6; // 6 한옥, 7 옛 건물(전각)
+    if (name && (k === 1 || k === 3 || PUBN.test(name)) && nr < 160) BN.push([nb, name.slice(0, 14), k, Math.round(lv)]);
     B.push(k, Math.min(45, Math.round(lv)), g.length, ...g.flatMap((p) => [Math.round(p[0] * 5), Math.round(p[1] * 5)])); nb++;
   }
   // ---- 공공데이터: 가게(소상공인 상가정보), 신호등·횡단보도(전국 표준데이터). 위치는 그대로, 가게는 들어 있는 건물에 붙임 ----
@@ -369,6 +389,8 @@ async function make(id, C) {
       }
       const L = own.get(b) || own.set(b, []).get(b); if (L.some((o) => o.n === s.n)) continue; L.push(s);
     }
+    // 학교·시청·아파트처럼 이름 있는 건물은 이름판(종류 10). 아파트는 꼭대기, 나머지는 3층 높이까지
+    for (const [b, n, k, lv] of BN) { let i = NAMES.indexOf(n); if (i < 0) i = NAMES.push(n) - 1; SH.push(b, clamp(k === 1 ? lv : Math.min(lv, 3), 1, 29), i, 10); }
     for (const [b, L] of own) for (const s of L.slice(0, 14)) { let k = NAMES.indexOf(s.n); if (k < 0) k = NAMES.push(s.n) - 1; SH.push(b, s.f, k, s.c); }
     // 신호등과 횡단보도: 길 가운데에서 24m 안
     for (const r of pub.lights) { const q = xz([r.lon, r.lat]); if (roadDist(...q) < 24 * Math.max(sc, 0.8)) SIG.push(Math.round(q[0] * 5), Math.round(q[1] * 5), r.t, r.n); }
@@ -378,7 +400,7 @@ async function make(id, C) {
     for (const r of pub.cross.length ? pub.cross : (d.N || []).filter((o) => o.t.highway === 'crossing').map((o) => ({ lon: o.g[0], lat: o.g[1] }))) { const q = xz([r.lon, r.lat]); if (roadDist(...q) < 16 * Math.max(sc, 0.8)) CW.push(Math.round(q[0] * 5), Math.round(q[1] * 5)); }
   }
   // 건물 자료가 비어 있는 곳은 골목을 따라 집과 가게를 채움 (자리는 어림한 것)
-  if (C.fill) {
+  if (C.fill && !VW) {
     for (const o of C.places || []) if (o.r) put(...xz(o.at), o.r * sc);
     for (const o of C.clear || []) put(...xz(o), o[2] * sc);
     let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, zones = C.fill.map((z) => ({ ...z, c: xz(z.at), r: z.r * sc }));
