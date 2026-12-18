@@ -3,11 +3,12 @@ import * as THREE from 'three';
 import { buildWorld, racingLine, rng } from './course.js';
 import { COURSES, idsOf, loadMap } from './maps/index.js';
 import { G, SEASONS, TIMES, makeNoise } from './gfx.js';
-import { buildLand } from './land.js';
+import { buildLand, LOD } from './land.js';
 import { buildSky, buildWater } from './skywater.js';
 import { buildFoliage } from './foliage.js';
 import { buildCoastal } from './coastal.js';
-import { makeCar, loadCars, CARS, PAINTS } from './car.js';
+import { makeCar, loadCars, loadCar, carLoaded, CARS, PAINTS, N_PAINTS, N_NAMES } from './car.js';
+const paintsOf = (C) => (C.n ? N_PAINTS : PAINTS); // N 차는 N 전용 도색만
 import { loadPhotos, photoSky } from './photo.js';
 import { newBody, place, stepCar } from './physics.js';
 import { Tracker, aiDrive, steerHelp, bump } from './driver.js';
@@ -39,7 +40,18 @@ const sun = new THREE.DirectionalLight(0xffffff, 4), head = new THREE.SpotLight(
 sun.castShadow = true; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target, head, head.target);
 
 let world, root, land, sky, water, trees, marks, fx, solidHash, quality = 1, ratio = 1;
-const Q = [{ sh: 1024, px: 0.55e6, ms: 0, refl: false, k: 0.6, ext: 45 }, { sh: 1536, px: 0.95e6, ms: 0, refl: false, k: 0.85, ext: 60 }, { sh: 2048, px: 2.1e6, ms: 4, refl: true, k: 1, ext: 75 }];
+// 화질 단계: 0 가볍게(패드·휴대폰), 1 보통(내장 그래픽), 2 최고, 3 울트라(외장 그래픽). mr: 실제 건물 모델을 보여 주는 거리(m)
+const Q = [{ sh: 1024, px: 0.55e6, ms: 0, refl: false, k: 0.6, ext: 45, mr: 230, msh: false }, { sh: 1536, px: 0.95e6, ms: 0, refl: false, k: 0.85, ext: 60, mr: 380, msh: true }, { sh: 2048, px: 2.1e6, ms: 4, refl: true, k: 1, ext: 75, mr: 480, msh: true }, { sh: 4096, px: 3.7e6, ms: 4, refl: true, k: 1.25, ext: 95, mr: 700, msh: true }];
+/** 그래픽 칩 이름으로 처음 화질과 올라갈 수 있는 최고 단계를 정함 */
+const GPU = (() => {
+  let s = ''; try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); s = String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch {}
+  const ua = navigator.userAgent, pad = /iPad|iPhone|Android/i.test(ua) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+  if (pad || /Mali|Adreno|PowerVR|Apple GPU|Xclipse|Immortalis/i.test(s)) return { s, start: /Apple M\d|Adreno \(TM\) (7[3-9]|8)\d\d/i.test(s) ? 1 : 0, max: 1 };
+  if (/SwiftShader|llvmpipe|Basic Render/i.test(s)) return { s, start: 0, max: 0 };
+  if (/NVIDIA|GeForce|Quadro|RTX|GTX|Radeon RX|Radeon Pro|Arc\(TM\) A|Arc A\d|Apple M\d (Pro|Max|Ultra)/i.test(s)) return { s, start: /RTX|RX [67]\d\d\d|RX 9|Max|Ultra/i.test(s) ? 3 : 2, max: 3 };
+  return { s, start: 1, max: 2 }; // 인텔·AMD 내장 그래픽, 기본 M칩
+})();
+quality = GPU.start;
 
 /** 화면 크기와 상관없이 그리는 점의 수를 비슷하게 맞춤 */
 const best = () => Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(Q[quality].px / (innerWidth * innerHeight)));
@@ -49,7 +61,7 @@ function setQuality(q) {
   quality = q; const o = Q[q], c = sun.shadow.camera;
   sun.shadow.mapSize.set(o.sh, o.sh); sun.shadow.map?.dispose(); sun.shadow.map = null;
   c.left = c.bottom = -o.ext; c.right = c.top = o.ext; c.near = 1; c.far = 420; c.updateProjectionMatrix();
-  trees.setQuality(q); slack = 1; resize();
+  trees.setQuality(q); LOD.R = o.mr; LOD.shadow = o.msh; slack = 1; resize();
 }
 function resize() {
   const w = innerWidth, h = innerHeight, k = (ratio = best() * slack);
@@ -73,7 +85,7 @@ const courseOf = (id) => COURSES.find((c) => c.id === id) || COURSES[0];
 const step = (a, b, text) => (p) => { $('#load-bar').style.width = `${(a + (b - a) * p) * 100}%`; if (text) $('#load-text').textContent = text; }, tick = () => new Promise((r) => setTimeout(r));
 async function load() {
   S.course = courseOf(S.course).id; makeNoise(); await document.fonts?.load('40px "Jua"', '그랑프리').catch(() => {});
-  const carsReady = loadCars(), photos = loadPhotos(renderer, matchMedia('(pointer: coarse)').matches);
+  const carsReady = loadCars(undefined, spec(S.car).file), photos = loadPhotos(renderer, matchMedia('(pointer: coarse)').matches);
   sky = buildSky(scene, renderer); fx = buildFx(scene);
   await openMap(courseOf(S.course));
   step(0.94, 0.94, '자동차를 충전하는 중…')(0); await carsReady; await photos; setSky(); await tick(); setupRace(true);
@@ -149,7 +161,7 @@ function setupRace(preview, grid) {
       else if (c.human) { c.tag = document.createElement('div'); c.tag.textContent = c.name; $('#names').append(c.tag); }
     } else if (i === my) me = addCar(spec(S.car), S.color, S.stripe, true, preview ? -9 : slot, preview ? 0 : lat);
     else {
-      const r = rng(i * 91 + 7), others = PAINTS.filter((p) => p !== S.color), c = addCar(CARS[(i + CARS.indexOf(spec(S.car))) % CARS.length], others[i % others.length], r() < 0.4 ? 1 : 0, false, slot, lat);
+      const r = rng(i * 91 + 7), AI = CARS.filter((c) => carLoaded(c.file)), ai = AI[(i + Math.max(0, AI.indexOf(spec(S.car)))) % AI.length], others = paintsOf(ai).filter((p) => p !== S.color), c = addCar(ai, others[i % others.length], r() < 0.4 ? 1 : 0, false, slot, lat);
       c.name = NAMES[(i * 5 + k) % 9]; c.base = [0.8, 0.9, 0.985][S.level] + (0.028 * (3.5 - i)) / 3.5; c.seed = r() * 9;
     }
   }
@@ -330,8 +342,8 @@ function adapt(raw) {
   slow.n++; slow.t += raw; if (slow.t < 1.5) return;
   const fps = slow.n / slow.t; slow.n = slow.t = 0; window.__fps = fps;
   if (S.qual !== 'auto') return;
-  if (fps < 43) { slow.good = 0; if (slack > 0.72) (slack *= fps < 28 ? 0.78 : 0.88), resize(); else if (quality > 0) setQuality(quality - 1); else if (slack > 0.55) (slack *= 0.9), resize(); }
-  else if (fps > 57 && ++slow.good > 4) { slow.good = 0; if (slack < 0.97) (slack = Math.min(1, slack * 1.08)), resize(); }
+  if (fps < 43) { slow.good = 0; if (slack > 0.72) (slack *= fps < 28 ? 0.78 : 0.88), resize(); else if (quality > 0) (slow.down = 1), setQuality(quality - 1); else if (slack > 0.55) (slack *= 0.9), resize(); }
+  else if (fps > 57 && ++slow.good > 4) { slow.good = 0; if (slack < 0.97) (slack = Math.min(1, slack * 1.08)), resize(); else if (!slow.down && quality < GPU.max) setQuality(quality + 1); } // 여유가 있으면 한 단계 올림(내렸던 적이 있으면 안 올림)
 }
 function effects(dt) {
   for (const c of cars) {
@@ -532,7 +544,12 @@ const marks2 = []; let region = courseOf(S.course).region, shown = '';
 const save = () => store.save('opt', S);
 /** key: 온라인 방에서 함께 쓰는 값. 방장이 바꾸면 모두에게 전해짐 */
 function radios(el, items, get, set, key) { el = $(el); el.textContent = ''; for (const [v, label] of items) { const b = document.createElement('button'); b.setAttribute('role', 'radio'); if (typeof label === 'string') b.textContent = label; else label(b); b.onclick = () => { audio.unlock(); if (key && locked()) return say(room.host ? '지금은 바꿀 수 없어요.' : '코스와 날씨는 방장이 골라요.'); audio.click(); set(v); save(); refreshMenu(); if (key) room.active && room.send('config', { [key]: v }); else if (el.id === 'paints' || el.id === 'stripes') sendCar(); }; b._v = v; el.append(b); } const mark = () => [...el.children].forEach((b) => b.setAttribute('aria-checked', b._v === get())); marks2.push(mark); mark(); }
-function carInfo() { const C = spec(S.car); $('#car-name').textContent = C.name; $('#car-desc').textContent = C.desc; $('#stats').innerHTML = ['빠르기', '코너', '다루기 쉬움'].map((n, i) => `<dt>${n}</dt><dd style="--v:${C.stat[i] * 10}%" aria-label="${C.stat[i]}점"></dd>`).join(''); }
+function paintMenu(C) {
+  const L = paintsOf(C), names = C.n ? N_NAMES : ['빨강', '파랑', '하양', '검정', '노랑', '초록', '은색', '보라', '스테인리스'];
+  if (!L.includes(S.color)) S.color = L[0];
+  radios('#paints', L.map((c, i) => [c, (b) => { b.style.background = c; b.setAttribute('aria-label', names[i]); b.title = names[i]; }]), () => S.color, (v) => ((S.color = v), me.m.paint(v)));
+}
+function carInfo() { const C = spec(S.car); paintMenu(C); $('#car-name').textContent = C.name; $('#car-desc').textContent = C.desc; $('#stats').innerHTML = ['빠르기', '코너', '다루기 쉬움'].map((n, i) => `<dt>${n}</dt><dd style="--v:${C.stat[i] * 10}%" aria-label="${C.stat[i]}점"></dd>`).join(''); }
 function buildMenu() {
   radios('#modes', [['race', '시합'], ['time', '기록 도전'], ['free', '자유 주행'], ['online', '친구와']], () => S.mode, (v) => (S.mode = v));
   radios('#regions', [...new Set(COURSES.map((c) => c.region))].map((r) => [r, r]), () => region, (v) => (region = v));
@@ -542,10 +559,9 @@ function buildMenu() {
   radios('#seasons', Object.entries(SEASONS).map(([k, v]) => [k, v.name]), () => S.season, (v) => ((S.season = v), setSky()), 'season');
   radios('#times', Object.entries(TIMES).map(([k, v]) => [k, v.name]), () => S.time, (v) => ((S.time = v), setSky()), 'time');
   radios('#wets', [[0, '마른 길'], [1, '비 갠 길']], () => S.wet, (v) => ((S.wet = v), setSky()), 'wet');
-  radios('#quals', [['auto', '자동'], ['0', '가볍게'], ['1', '보통'], ['2', '최고']], () => S.qual, (v) => { S.qual = v; setQuality(v === 'auto' ? 1 : +v); });
+  radios('#quals', [['auto', '자동'], ['0', '가볍게'], ['1', '보통'], ['2', '최고'], ['3', '울트라']], () => S.qual, (v) => { S.qual = v; slow.down = 0; setQuality(v === 'auto' ? GPU.start : +v); });
   radios('#stripes', [[0, '줄 없음'], [1, '흰 줄'], [2, '검은 줄']], () => S.stripe, (v) => ((S.stripe = v), me.m.paint(S.color, v)));
-  radios('#paints', PAINTS.map((c, i) => [c, (b) => { b.style.background = c; b.setAttribute('aria-label', ['빨강', '파랑', '하양', '검정', '노랑', '초록', '은색', '보라', '스테인리스'][i]); }]), () => S.color, (v) => ((S.color = v), me.m.paint(v)));
-  const turn = (d) => { audio.unlock(); audio.click(); S.car = CARS[(CARS.indexOf(spec(S.car)) + d + CARS.length) % CARS.length].id; if (S.car === 'cybertruck' && !S.steel) { S.steel = 1; S.color = PAINTS.at(-1); } save(); carInfo(); refreshMenu(); setupRace(true); sendCar(); };
+  const turn = (d) => { audio.unlock(); audio.click(); S.car = CARS[(CARS.indexOf(spec(S.car)) + d + CARS.length) % CARS.length].id; if (S.car === 'cybertruck' && !S.steel) { S.steel = 1; S.color = PAINTS.at(-1); } save(); carInfo(); refreshMenu(); const id = S.car; loadCar(spec(id).file).then(() => { if (S.car === id) setupRace(true); }); sendCar(); }; // 아직 안 받은 차면 받은 뒤 보여 줌
   $('#car-prev').onclick = () => turn(-1); $('#car-next').onclick = () => turn(1); carInfo();
   for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => { document.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-selected', x === b)); document.querySelectorAll('[data-page]').forEach((p) => (p.hidden = p.dataset.page !== b.dataset.tab)); };
   for (const [id, k] of [['line', 'line'], ['assist', 'assist'], ['auto', 'auto'], ['shake', 'shake']]) { const e = $('#opt-' + id); e.checked = S[k]; e.onchange = () => { S[k] = e.checked; save(); }; }

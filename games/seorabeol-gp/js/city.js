@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { mat, canvasTex } from './gfx.js';
 import { rng, ss } from './course.js';
 import { PHOTO } from './photo.js';
-import { AERU } from './land.js';
+import { AERU, CELL_LOD } from './land.js';
+const lodCell = (k, x, z) => { let c = CELL_LOD.find((q) => q.k === k); if (!c) CELL_LOD.push((c = { k, x, z, near: [], far: [], on: null })); return c; };
 
 // 고층 외벽 사진 4장(ambientCG, CC0)
 const FAC = new THREE.TextureLoader().load(new URL('../photo/facades.jpg', import.meta.url).href, (t) => { t.needsUpdate = true; });
@@ -92,13 +93,14 @@ function facade(sign, real) {
 }
 
 export function buildCity(scene, world) {
-  const slots = world.modelSlots = [];
+  const slots = world.modelSlots = []; CELL_LOD.length = 0;
   const { map } = world, r = rng(19), solids = [], cells = new Map(), island = map.id === 'hansando' || map.id === 'geoga' || map.id === 'sadeung';
   const M = facade(signTex(['tongyeong', 'jungnim', 'hansando'].includes(map.id)), map.real);
-  for (const h of map.houses) { const k = Math.floor(h.x / 420) + ',' + Math.floor(h.z / 420); (cells.get(k) || cells.set(k, []).get(k)).push(h); }
+  for (const h of map.houses) { const k = Math.floor(h.x / 420) + ',' + Math.floor(h.z / 420), mk = modelSlot(world, h, slots, k) ? 'm' + k : k; (cells.get(mk) || cells.set(mk, []).get(mk)).push(h); } // m으로 시작: 모델로 바뀐 건물(멀 때만 보이는 단순한 모양)
   const DM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide });
   const AW = [[0.55, 0.1, 0.08], [0.1, 0.32, 0.18], [0.1, 0.2, 0.45], [0.8, 0.6, 0.1], [0.45, 0.45, 0.45], [0.6, 0.3, 0.1]], VS = [[0.92, 0.92, 0.9], [0.1, 0.25, 0.55], [0.7, 0.12, 0.1], [0.95, 0.75, 0.1], [0.1, 0.4, 0.25]];
-  for (const L of cells.values()) {
+  for (const [ck, L] of cells) {
+    const far = ck[0] === 'm';
     const P = [], N = [], U = [], B = [], LA = []; let cur = [0, 0, 0, -1];
     const DP = [], DN = [], DC = [];
     // 상가 장식: 벽 위의 점(ox,oz)에서 t(벽 방향), o(바깥) 기준 상자. u0..u1 벽 따라, y0..y1 높이, w0..w1 바깥
@@ -121,7 +123,6 @@ export function buildCity(scene, world) {
     };
     const flat = (g, y, d) => { const V = g.map((p) => new THREE.Vector2(p[0], p[1])); for (const f of THREE.ShapeUtils.triangulateShape(V, [])) { let [a, b, c] = f.map((i) => [g[i][0], y, g[i][1]]); if ((b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0]) > 0) [b, c] = [c, b]; tri(a, b, c, [a[0], a[2]], [b[0], b[2]], [c[0], c[2]], d); } };
     for (const h of L) {
-      if (modelSlot(world, h, slots)) continue; // 실제 건물 모델로 바꿈
       cur = h.look || [0, 0, 0, -1];
       let g = h.p, ar = 0; for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length]; ar += a[0] * b[1] - b[0] * a[1]; }
       if (ar > 0) g = [...g].reverse(); ar = Math.abs(ar) / 2;
@@ -142,7 +143,7 @@ export function buildCity(scene, world) {
           if (k !== 1 && r() < 0.6) bx(h.x + c * u * 2 - s * u, h.z + s * u * 2 + c * u, 1.5, 1.5, 1.7, 5, r() < 0.6 ? 0.7 : 0.1);
         }
       }
-      if (k < 4 && world.roadDist(h.x, h.z) < h.r + 60) { // 입체 장식: 층 띠, 옥상 난간, 차양, 돌출 간판, 실외기
+      if (!far && k < 4 && world.roadDist(h.x, h.z) < h.r + 60) { // 입체 장식: 층 띠, 옥상 난간, 차양, 돌출 간판, 실외기
         const fh = k === 0 || k === 1 ? 2.9 : 3.4, wc = [0.62, 0.6, 0.57], pc = k === 1 ? [0.75, 0.74, 0.7] : [0.7, 0.68, 0.64];
         let cx = 0, cz = 0; for (const p of g) { cx += p[0] / g.length; cz += p[1] / g.length; }
         for (let i = 0; i < g.length; i++) {
@@ -165,31 +166,45 @@ export function buildCity(scene, world) {
     }
     const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); G.setAttribute('aB', new THREE.Float32BufferAttribute(B, 4)); G.setAttribute('aL', new THREE.Float32BufferAttribute(LA, 4)); G.computeBoundingSphere();
     const m = new THREE.Mesh(G, M); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
+    if (far) { const [a, b] = ck.slice(1).split(',').map(Number); lodCell(ck.slice(1), (a + 0.5) * 420, (b + 0.5) * 420).far.push(m); }
     if (DP.length) { const G2 = new THREE.BufferGeometry(); G2.setAttribute('position', new THREE.Float32BufferAttribute(DP, 3)); G2.setAttribute('normal', new THREE.Float32BufferAttribute(DN, 3)); G2.setAttribute('color', new THREE.Float32BufferAttribute(DC, 3)); G2.computeBoundingSphere(); const m2 = new THREE.Mesh(G2, DM); m2.castShadow = m2.receiveShadow = true; m2.matrixAutoUpdate = false; scene.add(m2); }
   }
   return solids;
 }
 
 // ---- 길가 건물 일부를 실제 한국 건물 3D 모델(Sketchfab, CC BY)로 바꿈. 앞면(+Z)을 길 쪽으로
-const MODELS = { notredame: { k: 2, lv: [1, 1], s: [10.3, 6, 7] }, samhui: { k: 2, lv: [2, 2], s: [11.6, 8.9, 9.5] }, gungjeon: { k: 2, lv: [3, 5], s: [7.3, 14.8, 22.8] }, multi: { k: 1, lv: [4, 7], s: [434, 260, 331] } }; // s: 모델 가로·높이·깊이
-function modelSlot(world, h, slots) {
-  const g = h.p, k = h.kind, lv = Math.max(1, h.lv); if (h.look || g.length < 4 || g.length > 6 || k > 2) return false;
-  const name = Object.keys(MODELS).find((n) => { const m = MODELS[n]; return (m.k === k || (m.k === 1 && k === 0 && lv >= 4)) && lv >= m.lv[0] && lv <= m.lv[1]; });
-  if (!name || world.roadDist(h.x, h.z) > (h.r || 8) + 30) return false;
+const MODELS = { // s: 모델 가로·높이·깊이(모델 단위)
+  notredame: [10.3, 6, 7], samhui: [11.6, 8.9, 9.5], gungjeon: [7.3, 14.8, 22.8], multi: [434, 260, 331], dotumal: [6.8, 8.6, 9.2], streethouse: [2290.5, 720.9, 1300],
+  tailor: [8.8, 9.3, 20.4], sinseong: [13.6, 14.9, 8.8], mbc: [22.2, 36.3, 32.1], office_low: [3200, 3531, 3016], office_mid: [3200, 4945, 3329], hirise: [5580, 16135, 5580],
+  jejungwon: [30.9, 12.3, 18.5], speer: [36.1, 12.4, 24.7], station: [19.2, 12.9, 10], jhome1: [921, 815, 811], jhome3: [1180, 708, 1145], warehouse: [16, 5, 46.3],
+};
+// 종류(kind)·층수별 고를 모델: [최고 층, 모델들]
+const PICK = {
+  0: [[2, ['jhome1']], [99, ['multi']]],
+  1: [[7, ['multi']], [14, ['office_low']], [99, ['hirise']]],
+  2: [[1, ['notredame']], [2, ['samhui', 'streethouse', 'dotumal']], [3, ['tailor', 'gungjeon']], [5, ['sinseong', 'gungjeon']], [8, ['mbc']], [99, ['office_low']]],
+  3: [[1, ['station']], [2, ['jejungwon']], [4, ['speer']], [8, ['mbc']], [99, ['office_mid']]],
+  4: [[99, ['jhome3']]], 5: [[99, ['warehouse']]],
+};
+function modelSlot(world, h, slots, ck) {
+  const g = h.p, k = h.kind, lv = Math.max(1, h.lv); if (h.look || g.length < 3 || !PICK[k]) return false;
+  const opts = PICK[k].find((p) => lv <= p[0])[1], name = opts[Math.floor(Math.abs(Math.sin(h.x * 12.9898 + h.z * 78.233) * 43758.5) % opts.length)];
   let cx = 0, cz = 0, ar = 0; for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length]; cx += a[0] / g.length; cz += a[1] / g.length; ar += a[0] * b[1] - b[0] * a[1]; } ar = Math.abs(ar) / 2;
   let best = null;
-  for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 2) continue; const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (const p of g) { const u = (p[0] - cx) * ux + (p[1] - cz) * uz, v = -(p[0] - cx) * uz + (p[1] - cz) * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } const A = (u1 - u0) * (v1 - v0); if (!best || A < best.A) best = { A, ux, uz, u0, u1, v0, v1 }; }
-  if (!best || ar / best.A < 0.82) return false;
+  for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 1.5) continue; const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (const p of g) { const u = (p[0] - cx) * ux + (p[1] - cz) * uz, v = -(p[0] - cx) * uz + (p[1] - cz) * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } const A = (u1 - u0) * (v1 - v0); if (!best || A < best.A) best = { A, ux, uz, u0, u1, v0, v1 }; }
+  if (!best || ar / best.A < 0.6) return false; // ㄱ자처럼 크게 꺾인 건물은 원래대로
   const { ux, uz, u0, u1, v0, v1 } = best, mx = cx + ux * (u0 + u1) / 2 - uz * (v0 + v1) / 2, mz = cz + uz * (u0 + u1) / 2 + ux * (v0 + v1) / 2, LU = u1 - u0, LV = v1 - v0;
-  // 길에 가장 가까운 면 찾기: 네 방향 중
   const dirs = [[ux, uz, LV, LU], [-ux, -uz, LV, LU], [-uz, ux, LU, LV], [uz, -ux, LU, LV]];
-  let f = null; for (const [dx, dz, w, d] of dirs) { const q = world.roadDist(mx + dx * d / 2, mz + dz * d / 2); if (!f || q < f.q) f = { q, dx, dz, w, d }; }
-  if (f.q > 26) return false;
+  let f = null; for (const [dx, dz, w, d] of dirs) { const q = Math.min(world.roadDist(mx + dx * d / 2, mz + dz * d / 2), world.map.street ? world.map.street(mx + dx * d / 2, mz + dz * d / 2) + 4 : 1e9); if (!f || q < f.q) f = { q, dx, dz, w, d }; }
   const ys = g.map((p) => world.heightAt(p[0], p[1])), lo = Math.min(...ys), hi = Math.max(...ys);
-  if (hi - lo > 2.5) return false;
-  const fh = k === 2 ? 3.4 : 2.9, H = lv * fh + 0.9, ms = MODELS[name].s, q = H / ms[1], rw = f.w / (ms[0] * q), rd = f.d / (ms[2] * q);
-  if (rw < 0.6 || rw > 1.7 || rd < 0.5 || rd > 1.8) return false; // 너무 늘이거나 줄여야 하면 원래대로
-  slots.push({ name, x: mx, z: mz, y: Math.max(lerp(lo, hi, 0.6), hi - 2.4) + 0.05, rot: Math.atan2(f.dx, f.dz), w: f.w, d: f.d, h: H, lo });
+  if (hi - lo > 5) return false;
+  const fh = k === 2 || k === 3 ? 3.4 : k > 3 ? 2.2 : 2.9, H = k > 3 ? 4.5 + lv * 2.2 : lv * fh + 0.9, ms = MODELS[name], q = H / ms[1];
+  const n = Math.max(1, Math.round(f.w / (ms[0] * q))), w1 = f.w / n, rw = w1 / (ms[0] * q), rd = f.d / (ms[2] * q);
+  if (rw < 0.55 || rw > 1.8 || rd < 0.4 || rd > 2.4) return false; // 너무 늘이거나 줄여야 하면 원래대로
+  const y = Math.max(lerp(lo, hi, 0.6), hi - 2.4) + 0.05, rot = Math.atan2(f.dx, f.dz), tx = f.dz, tz = -f.dx;
+  for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * w1; slots.push({ name, ck, x: mx + tx * o, z: mz + tz * o, y, rot, w: w1, d: f.d, h: H, lo }); }
+  // 실제 간판은 모델 앞면에
+  const fx = mx + f.dx * f.d / 2, fz = mz + f.dz * f.d / 2; h._front = { a: [fx - tx * f.w / 2, fz - tz * f.w / 2], b: [fx + tx * f.w / 2, fz + tz * f.w / 2], nx: f.dx, nz: f.dz, L: f.w, yb: y };
   return true;
 }
 const MODEL_CACHE = {};
@@ -197,9 +212,10 @@ const MODEL_CACHE = {};
 export async function placeModels(scene, world) {
   const S = world.modelSlots || []; if (!S.length) return [];
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-  const L = new GLTFLoader(), by = {}; for (const s of S) (by[s.name] ||= []).push(s);
+  const L = new GLTFLoader(), by = {}; for (const s of S) (by[s.name + '|' + s.ck] ||= []).push(s);
   const o = new THREE.Object3D(), M = new THREE.Matrix4(), N = new THREE.Matrix4();
-  for (const [name, list] of Object.entries(by)) {
+  for (const [key, list] of Object.entries(by)) {
+    const [name, ck] = key.split('|'), cell = lodCell(ck, 0, 0);
     let gs = MODEL_CACHE[name];
     if (!gs) { try { gs = MODEL_CACHE[name] = (await L.loadAsync(new URL(`../models/${name}.glb`, import.meta.url).href)).scene; } catch { continue; } }
     gs.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(gs), sz = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
@@ -208,9 +224,9 @@ export async function placeModels(scene, world) {
       if (!m.isMesh) return;
       const im = new THREE.InstancedMesh(m.geometry, m.material, list.length);
       list.forEach((s, i) => { o.position.set(s.x, s.y, s.z); o.rotation.set(0, s.rot, 0); o.scale.set(s.w / sz.x, s.h / sz.y, s.d / sz.z); o.updateMatrix(); M.copy(o.matrix).multiply(norm).multiply(N.copy(m.matrixWorld)); im.setMatrixAt(i, M); });
-      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.frustumCulled = false; scene.add(im);
+      im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); im.visible = cell.on !== false; scene.add(im); cell.near.push(im);
     });
-    for (const s of list) if (s.y - s.lo > 0.3) { const f = new THREE.Mesh(new THREE.BoxGeometry(s.w, s.y - s.lo + 0.3, s.d), new THREE.MeshStandardMaterial({ color: '#8a8580', roughness: 0.9 })); f.position.set(s.x, (s.y + s.lo - 0.3) / 2, s.z); f.rotation.y = s.rot; scene.add(f); } // 비탈 밑 받침
+    for (const s of list) if (s.y - s.lo > 0.3) { const f = new THREE.Mesh(new THREE.BoxGeometry(s.w, s.y - s.lo + 0.3, s.d), new THREE.MeshStandardMaterial({ color: '#8a8580', roughness: 0.9 })); f.position.set(s.x, (s.y + s.lo - 0.3) / 2, s.z); f.rotation.y = s.rot; scene.add(f); cell.near.push(f); } // 비탈 밑 받침
   }
 }
 
@@ -381,10 +397,11 @@ export function buildSigns(scene, world) {
       const sc = near(mx + nx * 2, mz + nz * 2) - (near(mx, mz) - near(mx + nx * 2, mz + nz * 2) > 0.5 ? 3 : 0) - Math.min(L, 12) * 0.15;
       if (!best || sc < best.sc) best = { sc, a, b, L, nx, nz };
     }
+    if (h._front) best = { ...h._front, sc: 0 }; // 모델로 바꾼 건물: 모델 앞면
     if (!best) continue;
     const { L, nx, nz } = best, rx = nz, rz = -nx; // 벽을 마주 본 사람의 오른쪽
     let [a, b] = [best.a, best.b]; if ((b[0] - a[0]) * rx + (b[1] - a[1]) * rz < 0) [a, b] = [b, a];
-    const yb = baseY(world, g), fh = h.kind === 1 ? 2.9 : 3.4, at = (t, o) => [a[0] + (b[0] - a[0]) * t + nx * o, a[1] + (b[1] - a[1]) * t + nz * o];
+    const yb = h._front ? h._front.yb : baseY(world, g), fh = h.kind === 1 ? 2.9 : 3.4, at = (t, o) => [a[0] + (b[0] - a[0]) * t + nx * o, a[1] + (b[1] - a[1]) * t + nz * o];
     const floors = new Map(); for (const s of h.shops) { const f = Math.min(s.f, Math.max(1, h.lv)) * (s.c === 10 ? -1 : 1); (floors.get(f) || floors.set(f, []).get(f)).push(s); }
     for (const [f, F] of floors) {
       if (f < 0) { // 건물 이름판: 한 장, 크게, 그 층 윗부분

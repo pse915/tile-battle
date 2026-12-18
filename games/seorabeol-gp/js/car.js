@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mat, canvasTex } from './gfx.js';
-import { CARS, PAINTS } from './specs.js';
-export { CARS, PAINTS };
+import { CARS, PAINTS, N_PAINTS, N_NAMES } from './specs.js';
+export { CARS, PAINTS, N_PAINTS, N_NAMES };
 
 const parts = {}; // 파일 이름 → { body0, glass0, wheel0, body1, wheel1 }
 const HUB = 0.12; // 바퀴 바깥면에서 조향 축까지
@@ -18,14 +18,20 @@ function unpack(mesh) {
   out.setAttribute('position', new THREE.BufferAttribute(a, 3)); out.setAttribute('normal', g.attributes.normal); out.setAttribute('aCol', g.attributes._col); out.setAttribute('aP', g.attributes._prt); out.setIndex(g.index);
   return out;
 }
-export async function loadCars(step = () => {}) {
-  const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), files = [...new Set(CARS.map((c) => c.file))]; let k = 0;
-  await Promise.all(files.map(async (f) => {
-    const g = await L.loadAsync(new URL(`../cars/${f}.glb`, import.meta.url).href), o = (parts[f] = {});
-    g.scene.traverse((m) => { if (m.isMesh) o[m.name] = unpack(m); });
+const loading = {}, LD = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+/** 차 파일 하나를 (한 번만) 불러옴 */
+export function loadCar(f) {
+  return (loading[f] ||= LD.loadAsync(new URL(`../cars/${f}.glb`, import.meta.url).href).then((g) => {
+    const o = {}; g.scene.traverse((m) => { if (m.isMesh) o[m.name] = unpack(m); });
     for (const w of ['wheel0', 'wheel1']) o[w].translate(HUB, 0, 0);
-    o.plate = plateAt(o.body0); step(++k / files.length);
+    o.plate = plateAt(o.body0); parts[f] = o;
   }));
+}
+export const carLoaded = (f) => !!parts[f];
+/** 고른 차와 기본 차만 먼저 불러오고, 나머지는 뒤에서 하나씩 받음 */
+export async function loadCars(step = () => {}, first = 'model3') {
+  await Promise.all([...new Set([first, 'model3'])].map(loadCar)); step(1);
+  (async () => { for (const f of new Set(CARS.map((c) => c.file))) await loadCar(f).catch(() => {}); })();
 }
 
 /** 뒤 번호판 자리: 차 뒷면의 깊이와 기울기를 재서 붙임 */
@@ -61,10 +67,10 @@ const shadowTex = (() => { let t; return () => (t ||= canvasTex(64, 128, (c) => 
 
 /** rich: 내 차. 실내와 투명한 유리까지 그림 */
 export function makeCar(C, color, { stripe = 0, rich = false } = {}) {
-  const q = parts[C.file], { m, u } = paintMat(color, stripe, rich, C), own = [m];
+  const q = parts[C.file] || parts.model3, { m, u } = paintMat(color, stripe, rich, C), own = [m];
   const root = new THREE.Group(), shell = new THREE.Group(), body = new THREE.Mesh(q[rich ? 'body0' : 'body1'], m);
   body.castShadow = body.receiveShadow = true; shell.add(body); root.add(shell);
-  if (rich) { const gm = glassMat(), g = new THREE.Mesh(q.glass0, gm); own.push(gm); g.renderOrder = 3; shell.add(g); }
+  if (rich && q.glass0) { const gm = glassMat(), g = new THREE.Mesh(q.glass0, gm); own.push(gm); g.renderOrder = 3; shell.add(g); }
   const pm = new THREE.MeshStandardMaterial({ map: plate(), roughness: 0.5 }); own.push(pm); shell.add(new THREE.Mesh(q.plate, pm));
   const wheels = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([s, f]) => {
     const pivot = new THREE.Group(), w = new THREE.Mesh(q[rich ? 'wheel0' : 'wheel1'], m), flip = new THREE.Group();
