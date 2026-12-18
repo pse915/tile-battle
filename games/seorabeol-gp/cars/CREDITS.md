@@ -27,6 +27,7 @@
 | bmwi4.glb | [2022 BMW i4](https://sketchfab.com/3d-models/1f23525ab55746899e3645e3352981c2) | tonielpro520 |
 | bmwix.glb | [2024 BMW iX](https://sketchfab.com/3d-models/b277d6b6109845ffb3cc5de325e71948) | supercarmodels |
 | eqs.glb | [2024 Mercedes-Benz EQS 580](https://sketchfab.com/3d-models/b351c436890f4198b6aae86ffc9b0222) | supercarmodels |
+| g80.glb | [Genesis G80](https://sketchfab.com/3d-models/e9abf10cfee04ea480951d3c2f71f060) | Nieve5677 |
 | byd_atto3.glb | [2024 BYD Atto 3](https://sketchfab.com/3d-models/3e9408e95e3a4d7db8c332b31019e30d) | tangwang920 |
 
-- BMW·메르세데스-벤츠·BYD 모델도 팬이 만든 것이며, 이 게임은 각 회사와 관계가 없습니다.
+- BMW·메르세데스-벤츠·BYD·제네시스 모델도 팬이 만든 것이며, 이 게임은 각 회사와 관계가 없습니다.

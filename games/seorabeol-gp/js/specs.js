@@ -14,6 +14,7 @@ export const CARS = [
   { id: 'bmwi4', file: 'bmwi4', name: 'BMW i4', desc: '날렵한 BMW 전기 그란쿠페. 코너를 잘 돌아요.', L: 4.783, W: 1.85, H: 1.45, wb: 2.88, r: 0.36, track: 0.933, power: 400, grip: 1.44, mass: 2200, vmax: 78, stat: [8, 8, 7] },
   { id: 'bmwix', file: 'bmwix', name: 'BMW iX', desc: 'BMW의 큰 전기 SUV. 힘 있고 안정적이에요.', L: 4.953, W: 1.97, H: 1.7, wb: 2.996, r: 0.385, track: 0.987, power: 400, grip: 1.4, mass: 2500, vmax: 70, stat: [7, 7, 8] },
   { id: 'eqs', file: 'eqs', name: '벤츠 EQS', desc: '메르세데스-벤츠의 큰 전기 세단. 부드럽고 고속에서 강해요.', L: 5.216, W: 1.93, H: 1.51, wb: 3.208, r: 0.37, track: 0.958, power: 400, grip: 1.38, mass: 2600, vmax: 80, stat: [8, 6, 8] },
+  { id: 'g80', file: 'g80', name: '제네시스 G80', desc: '제네시스의 고급 세단(2세대). 조용하고 묵직하게 달려요.', L: 4.995, W: 1.925, H: 1.465, wb: 3.01, r: 0.37, track: 0.972, power: 300, grip: 1.4, mass: 2050, vmax: 76, stat: [7, 7, 8] },
   { id: 'byd_atto3', file: 'byd_atto3', name: 'BYD 아토 3', desc: 'BYD의 작은 전기 SUV. 다루기 쉬워요.', L: 4.455, W: 1.88, H: 1.62, wb: 2.723, r: 0.355, track: 0.891, power: 230, grip: 1.37, mass: 1750, vmax: 66, stat: [5, 7, 9] },
   { id: 'cybertruck', file: 'cybertruck', name: '사이버트럭', desc: '각진 스테인리스 픽업. 무겁지만 힘이 넘쳐요.', L: 5.683, W: 2.05, H: 1.79, wb: 3.671, r: 0.475, track: 1.091, steel: 1, power: 630, grip: 1.36, mass: 3000, vmax: 72, stat: [8, 6, 6] },
 ];
