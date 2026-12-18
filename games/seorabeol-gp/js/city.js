@@ -98,13 +98,15 @@ export function buildCity(scene, world) {
   const M = facade(signTex(['tongyeong', 'jungnim', 'hansando'].includes(map.id)), map.real);
   for (const h of map.houses) { const k = Math.floor(h.x / 420) + ',' + Math.floor(h.z / 420), mk = modelSlot(world, h, slots, k) ? 'm' + k : k; (cells.get(mk) || cells.set(mk, []).get(mk)).push(h); } // m으로 시작: 모델로 바뀐 건물(멀 때만 보이는 단순한 모양)
   const DM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide });
+  // 상가 간판판(가게 이름 16가지, 바탕색 여러 가지)
+  const SHOP = typeof document === 'undefined' ? null : (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d'); const N = ['편의점', '분식', '카페', '약국', '미용실', '치킨', '부동산', '안경원', '베이커리', '정육점', '꽃집', '세탁소', '김밥천국', '노래연습장', '치과', '수학학원'], BG = ['#1f5fa8', '#c62828', '#2e7d32', '#f2f2ee', '#6a1b9a', '#f9a825', '#263238', '#00838f']; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 0; i < 16; i++) { const cx = (i % 4) * 256, cy = Math.floor(i / 4) * 128, bg = BG[i % BG.length]; x.fillStyle = bg; x.fillRect(cx, cy, 256, 128); x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(cx, cy, 256, 10); x.fillStyle = bg === '#f2f2ee' || bg === '#f9a825' ? '#1d1d1d' : '#ffffff'; x.font = 'bold ' + (N[i].length > 4 ? 46 : 62) + 'px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'; x.fillText(N[i], cx + 128, cy + 68); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); })();
   // 아파트 동 번호 글자판(101동~116동)
   const DONG = typeof document === 'undefined' ? null : (() => { const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#ecebe6'; x.fillRect(0, 0, 1024, 1024); x.fillStyle = '#2f3b52'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'bold 88px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'; for (let i = 0; i < 16; i++) x.fillText(101 + i + '동', (i % 4) * 256 + 128, Math.floor(i / 4) * 256 + 135); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); })();
   const AW = [[0.55, 0.1, 0.08], [0.1, 0.32, 0.18], [0.1, 0.2, 0.45], [0.8, 0.6, 0.1], [0.45, 0.45, 0.45], [0.6, 0.3, 0.1]], VS = [[0.92, 0.92, 0.9], [0.1, 0.25, 0.55], [0.7, 0.12, 0.1], [0.95, 0.75, 0.1], [0.1, 0.4, 0.25]];
   for (const [ck, L] of cells) {
     const far = ck[0] === 'm';
     const P = [], N = [], U = [], B = [], LA = []; let cur = [0, 0, 0, -1];
-    const DP = [], DN = [], DC = [], NP = [], NU = [];
+    const DP = [], DN = [], DC = [], NP = [], NU = [], SP = [], SU = [];
     // 상가 장식: 벽 위의 점(ox,oz)에서 t(벽 방향), o(바깥) 기준 상자. u0..u1 벽 따라, y0..y1 높이, w0..w1 바깥
     const dq = (a, b, c, d, col) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1; for (const p of [a, b, c, a, c, d]) { DP.push(...p); DN.push(n[0] / l, n[1] / l, n[2] / l); DC.push(...col); } };
     const dbox = (ox, oz, t, o, u0, u1, y0, y1, w0, w1, col, y0f = y0) => {
@@ -169,6 +171,13 @@ export function buildCity(scene, world) {
             const sn = Math.max(1, Math.floor(l / 4.4)), sw = l / sn;
             for (let q = 0; q < sn; q++) { const s = (sd * 7.3 + q * 0.37) % 1; if (s < 0.55) dbox(a[0], a[1], t, o, q * sw + 0.15, (q + 1) * sw - 0.15, yb + 2.45, yb + 2.53, 0, 1.3, AW[Math.floor(s * 11) % AW.length], yb + 2.1); } // 차양
             dbox(a[0], a[1], t, o, -0.1, l + 0.1, yb + 3.36, yb + 3.48, 0, 0.3, wc); // 간판 위 처마
+            { const rx = o[1], rz = -o[0]; // 1층 가게 앞: 진열창 유리·문틀·간판판
+              for (let q = 0; q < sn; q++) { const u0 = q * sw, u1 = (q + 1) * sw, s2 = (sd * 5.1 + q * 0.61) % 1;
+                dbox(a[0], a[1], t, o, u0 + 0.12, u1 - 0.12, yb + 0.05, yb + 2.35, 0.02, 0.06, [0.2, 0.26, 0.29]); // 진열창 유리
+                for (const m of [u0 + 0.12, u0 + sw * 0.62, u1 - 0.2]) dbox(a[0], a[1], t, o, m, m + 0.08, yb + 0.05, yb + 2.35, 0.02, 0.1, [0.55, 0.56, 0.58]); // 문틀
+                dbox(a[0], a[1], t, o, u0 + 0.12, u1 - 0.12, yb + 2.35, yb + 2.42, 0.02, 0.1, [0.55, 0.56, 0.58]);
+                if (s2 > 0.12 && SHOP && !h.shops?.length) { const n = Math.floor(s2 * 997) % 16, su = (n % 4) / 4, sv = 1 - Math.floor(n / 4) / 4, W = Math.min(sw - 0.4, 4.2), c0 = (u0 + u1) / 2, cx0 = a[0] + t[0] * c0 + o[0] * 0.2, cz0 = a[1] + t[1] * c0 + o[1] * 0.2, P3 = (s3, y) => [cx0 + rx * s3 * W / 2, y, cz0 + rz * s3 * W / 2], y0 = yb + 2.62, y2 = yb + 3.3, A = P3(-1, y0), B2 = P3(1, y0), C = P3(1, y2), D = P3(-1, y2); SP.push(...A, ...B2, ...C, ...A, ...C, ...D); SU.push(su, sv - 0.25, su + 0.25, sv - 0.25, su + 0.25, sv, su, sv - 0.25, su + 0.25, sv, su, sv); }
+              } }
             if (lv >= 2 && sd > 0.3) { const top = yb + Math.min(lv, 6) * fh - 0.4, c = VS[Math.floor(sd * 97) % VS.length], u = sd > 0.65 ? 0.4 : l - 0.7; dbox(a[0], a[1], t, o, u, u + 0.3, yb + fh + 0.3, top, 0.15, 1.05, c); dbox(a[0], a[1], t, o, u - 0.02, u + 0.32, top, top + 0.12, 0.13, 1.07, [0.3, 0.3, 0.3]); } // 세로 돌출 간판
           }
           if (lv > 1 && k !== 1) for (let f = 1; f < Math.min(lv, 5); f++) { const s = (sd * 13.1 + f * 0.71 + i * 0.29) % 1; if (s < 0.45) { const u = 0.6 + s * (l - 1.8) / 0.45; dbox(a[0], a[1], t, o, u, u + 0.8, yb + f * fh + 0.25, yb + f * fh + 0.85, 0, 0.32, [0.86, 0.86, 0.84]); } } // 실외기
@@ -179,6 +188,7 @@ export function buildCity(scene, world) {
     const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); G.setAttribute('aB', new THREE.Float32BufferAttribute(B, 4)); G.setAttribute('aL', new THREE.Float32BufferAttribute(LA, 4)); G.computeBoundingSphere();
     const m = new THREE.Mesh(G, M); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
     if (far) { const [a, b] = ck.slice(1).split(',').map(Number); lodCell(ck.slice(1), (a + 0.5) * 420, (b + 0.5) * 420).far.push(m); }
+    if (SP.length && SHOP) { const G4 = new THREE.BufferGeometry(); G4.setAttribute('position', new THREE.Float32BufferAttribute(SP, 3)); G4.setAttribute('uv', new THREE.Float32BufferAttribute(SU, 2)); G4.computeVertexNormals(); G4.computeBoundingSphere(); const m4 = new THREE.Mesh(G4, SHOP); m4.matrixAutoUpdate = false; scene.add(m4); }
     if (NP.length && DONG) { const G3 = new THREE.BufferGeometry(); G3.setAttribute('position', new THREE.Float32BufferAttribute(NP, 3)); G3.setAttribute('uv', new THREE.Float32BufferAttribute(NU, 2)); G3.computeVertexNormals(); G3.computeBoundingSphere(); const m3 = new THREE.Mesh(G3, DONG); m3.matrixAutoUpdate = false; scene.add(m3); }
     if (DP.length) { const G2 = new THREE.BufferGeometry(); G2.setAttribute('position', new THREE.Float32BufferAttribute(DP, 3)); G2.setAttribute('normal', new THREE.Float32BufferAttribute(DN, 3)); G2.setAttribute('color', new THREE.Float32BufferAttribute(DC, 3)); G2.computeBoundingSphere(); const m2 = new THREE.Mesh(G2, DM); m2.castShadow = m2.receiveShadow = true; m2.matrixAutoUpdate = false; scene.add(m2); }
   }
