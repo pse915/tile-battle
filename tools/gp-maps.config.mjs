@@ -2,6 +2,25 @@
 // scale: 실제 거리에 곱하는 값, rot: 시계 방향으로 돌리는 각도(세계를 작은 네모에 담으려고), heights: 다리·굴의 높이(m)
 const town = /trunk|primary|secondary|tertiary|residential|unclassified|living_street/, trunk = /^trunk$/;
 
+
+// ---- 경주: 내륙이라 바다 대신 호수와 내. base: 빼는 땅 높이(m), hanok: 기와집 동네 [경도, 위도, 반지름 m], wood: 숲이 시작하는 높이(base 위 m)
+const GY = { src: 'gy', city: 'gy', inland: true, base: 36, osmLanes: true, bbox: [129.200, 35.782, 129.345, 35.862], route: { only: town }, rivers: [{ name: '남천', w: 26 }, { name: '북천', w: 60 }, { name: '형산강', w: 90 }],
+  hanok: [[129.2135, 35.8365, 420], [129.2150, 35.8300, 230], [129.2275, 35.8355, 120]], wood: 34, apt: 12 };
+const P = {
+  cheomseongdae: { id: 'cheomseongdae', name: '첨성대', at: [129.21898, 35.8347], r: 30, era: '신라 선덕여왕 때', info: '하늘의 움직임을 살피던 곳으로 알려진 천문대예요. 높이는 약 9m, 국보로 지정되어 있어요.' },
+  daereungwon: { id: 'daereungwon', name: '대릉원', at: [129.2122, 35.8385], era: '신라', info: '신라 왕과 귀족의 큰 무덤 23기가 모여 있어요. 천마도가 나온 천마총도 이곳에 있어요.' },
+  wolji: { id: 'wolji', name: '동궁과 월지', at: [129.2266, 35.8346], era: '674년 무렵', info: '신라 왕자가 지내던 별궁과 연못이에요. 밤에 물에 비친 누각이 아름답기로 이름났어요.' },
+  woljeonggyo: { id: 'woljeonggyo', name: '월정교', at: [129.21813, 35.82926], r: 24, era: '760년', info: '신라 궁궐 월성과 남쪽을 잇던 다리예요. 2018년에 지금 모습으로 다시 세웠어요. 실제로는 걸어서만 건널 수 있어요.' },
+  gyochon: { id: 'gyochon', name: '교촌 한옥마을', at: [129.2152, 35.8302], info: '향교가 있던 마을이에요. 기와집과 돌담길이 남아 있어요.' },
+  wolseong: { id: 'wolseong', name: '월성', at: [129.2227, 35.8318], info: '신라 천 년 동안 왕궁이 있던 반달 모양의 언덕이에요.' },
+  bunhwangsa: { id: 'bunhwangsa', name: '분황사 모전석탑', at: [129.23362, 35.84058], r: 30, era: '634년', info: '돌을 벽돌처럼 다듬어 쌓은 탑이에요. 지금은 3층만 남아 있어요.' },
+  bomun: { id: 'bomun', name: '보문호', at: [129.2757, 35.8469], info: '호수를 따라 벚나무 길이 이어지는 경주의 대표 관광지예요.' },
+  hwangnyongwon: { id: 'hwangnyongwon', name: '황룡원 중도타워', at: [129.28995, 35.83676], r: 40, era: '현대', info: '사라진 황룡사 9층 목탑을 본떠 지은 현대 건물이에요.' },
+  tower: { id: 'tower', name: '경주타워', at: [129.28925, 35.83139], r: 40, era: '2007년', info: '유리 건물 한가운데를 황룡사 9층 목탑 모양으로 비워 둔 전망대예요.' },
+  bulguksa: { id: 'bulguksa', name: '불국사', at: [129.33204, 35.78941], r: 90, era: '751년 무렵 다시 지음', info: '다보탑과 석가탑이 있는 절이에요. 석굴암과 함께 유네스코 세계유산이에요.' },
+};
+const GYS = { woljeong: [[129.21813, 35.82957], [129.21813, 35.82894]] };
+
 export const MAPS = {
   tongyeong: {
     src: 'ty', city: 'ty', bbox: [128.385, 34.812, 128.452, 34.868], center: [128.416, 34.8365], run: 300, apt: 12,
@@ -90,4 +109,13 @@ export const MAPS = {
     ],
     spots: { boats: [[128.5225, 34.9225], [128.4785, 34.8925], [128.5035, 34.9045], [128.545, 34.912], [128.5345, 34.919]], buoys: [[128.488, 34.897], [128.496, 34.9025], [128.513, 34.92], [128.5405, 34.922], [128.552, 34.914], [128.483, 34.882]], yard: [[128.5365, 34.9205]] },
   },
+  old: { ...GY, center: [129.2172, 35.8325], closed: true, pad: 520, minR: 22,
+    pts: [[129.2137, 35.8384], [129.2125, 35.8398], [129.2098, 35.836], [129.2097, 35.8271], [129.2163, 35.8285], [129.2257, 35.83], [129.229, 35.8314], [129.2222, 35.8356], [129.219, 35.8358], [129.2137, 35.8384]], route: { only: /primary|secondary|tertiary/ },
+    places: [P.cheomseongdae, P.daereungwon, P.wolji, P.woljeonggyo, P.gyochon, P.wolseong], spots: GYS },
+  lake: { ...GY, center: [129.2757, 35.8469], closed: true, pad: 560, minR: 30, base: 90, wood: 30,
+    pts: [[129.2665, 35.8525], [129.2794, 35.8527], [129.2862, 35.8383], [129.2845, 35.835], [129.2622, 35.8508], [129.2665, 35.8525]],
+    places: [P.bomun, P.hwangnyongwon, P.tower] },
+  grand: { ...GY, center: [129.27, 35.813], pad: 460, minR: 30, cell: 5, rot: 0, run: 360, reach: 420,
+    pts: [[129.2113, 35.8331], [129.219, 35.8358], [129.2264, 35.8403], [129.2441, 35.8395], [129.2573, 35.8445], [129.2783, 35.8337], [129.2915, 35.8336], [129.3003, 35.8314], [129.3068, 35.8101], [129.3136, 35.7975], [129.3181, 35.7867], [129.3287, 35.7861], [129.3327, 35.7864]],
+    places: [P.cheomseongdae, P.daereungwon, P.wolji, P.bunhwangsa, P.bomun, P.hwangnyongwon, P.tower, P.bulguksa] },
 };

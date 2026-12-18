@@ -1,9 +1,8 @@
-// 경주 유적과 길가 시설물. 모두 코드로 빚은 모양이고 재질별로 합쳐서 그림
+// 경주 유적, 기와집과 전각, 급커브 표지. 모두 코드로 빚은 모양이고 재질별로 합쳐서 그림
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mat, canvasTex, BUMP } from './gfx.js';
 import { rng } from './course.js';
-import { PLACES, LAKE_Y } from './maps/gyeongju.js';
 
 const UP = 'vec3 wn_ = inverseTransformDirection(normal, viewMatrix); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .58, .26) * uNight * (.55 - .5 * wn_.y) * 1.5;';
 const WARM = 'vec3(1., .6, .26)';
@@ -155,13 +154,17 @@ export const wall = (K, x0, z0, x1, z1, g, h = 1.7) => {
   }
 };
 
-export function buildLandmarks(scene, world, onStep) {
-  const M = materials(), P = Object.fromEntries(PLACES.map((p) => [p.id, p])), gy = (x, z) => world.heightAt(x, z), solids = [], K = new Kit();
-  const done = () => { solids.push(...K.solids); K.solids = []; K.flush(scene, M); };
+/**
+ * 경주 유적: 실제 자리(지도 자료의 명소 좌표)에 세움. 한옥·전각·돌담은 OpenStreetMap 윤곽을 따름
+ * ro: 지도를 돌린 각도. 남북으로 놓인 것은 -ro만큼 돌려 세움
+ */
+export function buildSilla(scene, world, K, done) {
+  const map = world.map, P = Object.fromEntries(map.places.map((p) => [p.id, p])), gy = (x, z) => world.heightAt(x, z), ro = -(map.rot || 0), S = map.spots || {};
+  const near = (x, z, r) => map.places.some((q) => q.r && Math.hypot(q.x - x, q.z - z) < q.r * 0.8 + r);
 
-  // ---- 첨성대 (잘 보이게 1.6배) ----
-  {
-    const p = P.cheomseongdae; K.at(p.x, gy(p.x, p.z) - 0.1, p.z, 0, 1.6).solid(0, 0, 5);
+  // ---- 첨성대 (높이 약 9.2m, 실제 크기) ----
+  if (P.cheomseongdae) {
+    const p = P.cheomseongdae; K.at(p.x, gy(p.x, p.z) - 0.1, p.z, ro).solid(0, 0, 3.2);
     K.box('star', 5.6, 0.4, 5.6); K.box('star', 5.2, 0.4, 5.2, 0, 0.4);
     const prof = [], rr = [2.55, 2.53, 2.48, 2.4, 2.3, 2.17, 2.02, 1.87, 1.74, 1.62, 1.54, 1.5, 1.49, 1.5];
     rr.forEach((r, i) => prof.push(new THREE.Vector2(r, 0.8 + (i / (rr.length - 1)) * 7.7)));
@@ -170,22 +173,12 @@ export function buildLandmarks(scene, world, onStep) {
     K.add('star', g);
     K.box('star', 3.3, 0.3, 0.42, 0, 8.5, 1.1); K.box('star', 3.3, 0.3, 0.42, 0, 8.5, -1.1); K.box('star', 0.42, 0.3, 3.3, 1.1, 8.8, 0); K.box('star', 0.42, 0.3, 3.3, -1.1, 8.8, 0);
     for (const s of [-1, 1]) (K.box('star', 1.2, 1.15, 0.3, 0, 4.1, s * 2.02), K.box('dark', 0.85, 0.85, 0.12, 0, 4.25, s * 2.14));
-    K.at(p.x, 0, p.z);
-    for (let i = 0; i < 28; i++) { const a = (i / 28) * 6.283; K.at(p.x + Math.cos(a) * 15, gy(p.x + Math.cos(a) * 15, p.z + Math.sin(a) * 15), p.z + Math.sin(a) * 15, -a); K.box('wood', 0.16, 0.9, 0.16); K.box('wood', 0.07, 0.08, 3.4, 0, 0.7); }
+    for (let i = 0; i < 28; i++) { const a = (i / 28) * 6.283, x = p.x + Math.cos(a) * 12, z = p.z + Math.sin(a) * 12; K.at(x, gy(x, z), z, -a); K.box('wood', 0.16, 0.9, 0.16); K.box('wood', 0.07, 0.08, 2.7, 0, 0.7); }
     done();
   }
-  // ---- 동궁과 월지 ----
-  for (const [x, z, a, w, d] of [[-1004, 112, 1.35, 17, 9], [-966, 154, 0.35, 13, 9], [-900, 148, -0.55, 12, 9]]) {
-    K.at(x, 40, z, a); K.box('stone', w + 5, 2.6, d + 5, 0, -2.2, 0); hall(K, w, d, 3.9, { bays: 5, y: 0.2, base: 0.6, open: true, over: 2 });
-    K.box('glow', w - 2.5, 0.12, d - 2.5, 0, 4.3); K.box('red', w, 0.14, 0.12, 0, 1.6, d / 2); K.box('red', w, 0.14, 0.12, 0, 1.6, -d / 2); K.solid(0, 0, 8);
-  }
-  done(); onStep(0.2);
-  // ---- 대릉원 담장과 문 ----
-  wall(K, -1640, 4, -1476, 4, gy); wall(K, -1450, 4, -1290, 4, gy);
-  K.at(-1463, gy(-1463, 4) - 0.2, 4); hall(K, 14, 6, 4, { base: 0.4, open: true, over: 1.6 }); K.solid(-6, 0, 1); K.solid(6, 0, 1);
   // ---- 분황사 모전석탑 ----
-  {
-    const p = P.bunhwangsa; K.at(p.x, gy(p.x, p.z) - 0.2, p.z, 0.15).solid(0, 0, 8.5);
+  if (P.bunhwangsa) {
+    const p = P.bunhwangsa; K.at(p.x, gy(p.x, p.z) - 0.2, p.z, ro).solid(0, 0, 8.5);
     K.box('stone', 14.5, 1.2, 14.5);
     let y = 1.2;
     [[7.4, 3.6], [6.2, 1.5], [5.3, 1.3]].forEach(([w, h], i) => {
@@ -200,9 +193,9 @@ export function buildLandmarks(scene, world, onStep) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) { K.box('granite', 0.8, 1.1, 1.2, sx * 6.2, 1.2, sz * 6.2); K.add('granite', new THREE.SphereGeometry(0.5, 8, 6).translate(sx * 6.2, 2.5, sz * 6.7)); }
     done();
   }
-  // ---- 황룡원 중도타워 ----
-  {
-    const p = P.hwangnyongwon; K.at(p.x, gy(p.x, p.z) - 0.4, p.z, 0.2).solid(0, 0, 21);
+  // ---- 황룡원 중도타워 (높이 68m) ----
+  if (P.hwangnyongwon) {
+    const p = P.hwangnyongwon; K.at(p.x, gy(p.x, p.z) - 0.4, p.z, ro).solid(0, 0, 21);
     K.box('stone', 40, 2.4, 40); let y = 2.4;
     for (let i = 0; i < 9; i++) {
       const w = 25 - i * 1.75, h = i ? 3.5 : 5.4;
@@ -214,50 +207,48 @@ export function buildLandmarks(scene, world, onStep) {
     K.cyl('gold', 0.5, 0.12, 12, 0, y + 0.4, 0, 8); for (let i = 0; i < 7; i++) K.cyl('gold', 1.5 - i * 0.16, 1.5 - i * 0.16, 0.2, 0, y + 2.4 + i * 1.1, 0, 14);
     done();
   }
-  onStep(0.4);
-  // ---- 경주타워: 유리 건물을 9층 목탑 모양으로 비움 ----
-  {
+  // ---- 경주타워: 유리 건물을 9층 목탑 모양으로 비움 (높이 82m) ----
+  if (P.tower) {
     const p = P.tower, s = new THREE.Shape([[-21, 0], [21, 0], [21, 82], [-21, 82]].map((a) => new THREE.Vector2(...a))), L = [], R = [];
     let y = 1.5; R.push([9, y]);
     for (let i = 0; i < 9; i++) { const w = 8.8 - i * 0.62, h = i ? 4 : 6; R.push([w, y], [w, y + h], [w + 3.4, y + h + 0.4], [w + 0.2, y + h + 2.2]); y += h + 2.2; }
     R.push([0.7, y + 1], [0.4, y + 9]);
     for (const [a, b] of R) L.unshift([-a, b]);
     s.holes.push(new THREE.Path([...R, ...L].map((a) => new THREE.Vector2(...a))));
-    K.at(p.x, gy(p.x, p.z) - 0.5, p.z, 1.15).solid(-15, 0, 9).solid(15, 0, 9);
+    K.at(p.x, gy(p.x, p.z) - 0.5, p.z, ro + 1.57).solid(-15, 0, 9).solid(15, 0, 9);
     K.add('glass', new THREE.ExtrudeGeometry(s, { depth: 14, bevelEnabled: false }).translate(0, 0, -7)); K.box('granite', 54, 1.4, 28, 0, -0.9);
     done();
   }
-  // ---- 월정교 ----
-  {
-    K.at(-1290, 44, 385);
-    for (const z of [-24, -8, 8, 24]) { K.box('stone', 22, 9.4, 3.4, 0, -10.2, z); K.add('stone', new THREE.CylinderGeometry(1.7, 1.7, 9.4, 3).rotateY(Math.PI / 2).translate(-11.4, -5.5, z)); }
-    K.box('wood', 20, 0.7, 70, 0, -0.95, 0, 0, 2);
-    for (let z = -31; z <= 31; z += 4.43) for (const s of [-1, 1]) { K.cyl('red', 0.3, 0.27, 5.6, s * 8.55, -0.2, z, 8); K.cyl('red', 0.26, 0.24, 5.6, s * 9.8, -0.2, z, 6); K.box('eave', 0.35, 0.5, 4.5, s * 8.55, 5.1, z, 0, 2); K.box('red', 0.14, 0.14, 4.4, s * 8.55, 0.95, z); K.box('red', 0.14, 0.14, 4.4, s * 8.55, 0.45, z); }
-    for (let z = -31; z <= 31; z += 4.43) { K.box('eave', 17.4, 0.5, 0.4, 0, 5.4, z, 0, 2); K.box('glow', 0.5, 0.5, 0.5, 0, 4.6, z); }
-    K.m.multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)); roof(K, 66, 22.5, 4.4, 5.9, { brk: 0.02, lift: 0.4, n: 16 });
+  // ---- 월정교: OSM의 두 끝점 사이 (길이 66m, 문루 포함 약 70m) ----
+  if (S.woljeong?.length === 2) {
+    const [[ax, az], [bx, bz]] = S.woljeong, x = (ax + bx) / 2, z = (az + bz) / 2, a = Math.atan2(bx - ax, bz - az), L = Math.hypot(bx - ax, bz - az) / 70;
+    const y = Math.max(gy(ax, az), gy(bx, bz)) + 0.6, c = Math.cos(a), sn = Math.sin(a);
+    K.at(x, y, z, a);
+    for (const q of [-24, -8, 8, 24]) { K.box('stone', 22, 9.4, 3.4, 0, -10.2, q * L); K.add('stone', new THREE.CylinderGeometry(1.7, 1.7, 9.4, 3).rotateY(Math.PI / 2).translate(-11.4, -5.5, q * L)); }
+    K.box('wood', 20, 0.7, 70 * L, 0, -0.95, 0, 0, 2);
+    for (let q = -31; q <= 31; q += 4.43) for (const s of [-1, 1]) { K.cyl('red', 0.3, 0.27, 5.6, s * 8.55, -0.2, q * L, 8); K.cyl('red', 0.26, 0.24, 5.6, s * 9.8, -0.2, q * L, 6); K.box('eave', 0.35, 0.5, 4.5, s * 8.55, 5.1, q * L, 0, 2); K.box('red', 0.14, 0.14, 4.4, s * 8.55, 0.95, q * L); K.box('red', 0.14, 0.14, 4.4, s * 8.55, 0.45, q * L); }
+    for (let q = -31; q <= 31; q += 4.43) { K.box('eave', 17.4, 0.5, 0.4, 0, 5.4, q * L, 0, 2); K.box('glow', 0.5, 0.5, 0.5, 0, 4.6, q * L); }
+    K.m.multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)); roof(K, 66 * L, 22.5, 4.4, 5.9, { brk: 0.02, lift: 0.4, n: 16 });
     for (const s of [-1, 1]) {
-      K.at(-1290, 43.9, 385 + s * 37.5);
+      K.at(x + sn * s * 37.5 * L, y - 0.1, z + c * s * 37.5 * L, a);
       hall(K, 23, 9.5, 6.2, { base: 0, bays: 4, open: true, over: 2.2, two: true, pass: 8.2, rh: 3.6 });
       for (const q of [-1, 1]) K.box('stone', 2.6, 2, 10.5, q * 10.2, -0.6, 0);
     }
     done();
   }
-  onStep(0.55);
-  // ---- 불국사 ----
-  {
-    const p = P.bulguksa; K.at(p.x, gy(p.x, p.z) - 0.2, p.z - 10, 0.08);
+  // ---- 불국사: 석축 위 대웅전·자하문, 석가탑과 다보탑 ----
+  if (P.bulguksa) {
+    const p = P.bulguksa; K.at(p.x, gy(p.x, p.z) - 0.2, p.z - 10, ro + 0.08);
     K.box('stone', 92, 5.2, 62, 0, 0, 28); for (let i = -44; i <= 44; i += 2.2) K.solid(i, -3, 1.4);
     for (const [x, w] of [[0, 7], [-27, 5]]) { for (let i = 0; i < 13; i++) K.box('granite', w, 0.4, 0.75, x, i * 0.4, -12.6 + i * 0.75); for (const s of [-1, 1]) K.add('granite', new THREE.BoxGeometry(0.45, 0.55, 11.2).rotateX(-0.49).translate(x + (s * w) / 2, 3.2, -7.8)); }
     hall(K, 13, 7, 4, { y: 5.2, z: 1.5, base: 0.5 }); hall(K, 10, 7, 4, { y: 5.2, x: -27, z: 1.5, base: 0.5 });
     for (const [x, w] of [[-13.6, 14], [14.5, 15], [-38, 11]]) hall(K, w, 4, 3.2, { y: 5.2, x, z: 1, base: 0.2, bays: 5, over: 1 });
     hall(K, 7, 7, 4.4, { y: 5.2, x: 27, z: 0.5, base: 0.5, two: true }); hall(K, 10, 4, 3.2, { y: 5.2, x: 38, z: 1, base: 0.2, over: 1 });
     hall(K, 22, 14, 5.6, { y: 5.2, z: 42, base: 1.4, bays: 5, over: 2.6 });
-    // 석가탑
     let y = 5.2; const g = 'granite', sx = 12;
     K.box(g, 5, 0.5, 5, sx, y, 20); K.box(g, 4.2, 1.1, 4.2, sx, y + 0.5, 20); K.box(g, 4.6, 0.3, 4.6, sx, y + 1.6, 20); K.box(g, 3.6, 1.2, 3.6, sx, y + 1.9, 20); K.box(g, 4, 0.3, 4, sx, y + 3.1, 20); y += 3.4;
     [[2.5, 1.8], [2.1, 0.85], [1.8, 0.8]].forEach(([w, h]) => { K.box(g, w, h, w, sx, y, 20); y += h; for (let k = 0; k < 4; k++) K.box(g, w + 0.3 + k * 0.28, 0.12, w + 0.3 + k * 0.28, sx, y + k * 0.11, 20); K.add(g, new THREE.CylinderGeometry(w * 0.72, w * 0.72 + 1.05, 0.5, 4).rotateY(Math.PI / 4).translate(sx, y + 0.72, 20)); y += 0.95; });
     K.cyl(g, 0.24, 0.1, 2.6, sx, y, 20, 8); for (let i = 0; i < 5; i++) K.cyl(g, 0.5 - i * 0.06, 0.5 - i * 0.06, 0.14, sx, y + 0.4 + i * 0.36, 20, 10);
-    // 다보탑
     y = 5.2; const tx = -12;
     K.box(g, 6.4, 1.7, 6.4, tx, y, 20); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let i = 0; i < 5; i++) K.box(g, a ? 0.5 : 2, 1.7 - i * 0.34, a ? 2 : 0.5, tx + a * (3.4 + i * 0.4), y, 20 + b * (3.4 + i * 0.4));
     y += 1.7; for (const a of [-1, 1]) for (const b of [-1, 1]) K.box(g, 0.65, 2.3, 0.65, tx + a * 1.9, y, 20 + b * 1.9); K.box(g, 1.1, 2.3, 1.1, tx, y, 20); y += 2.3;
@@ -266,56 +257,36 @@ export function buildLandmarks(scene, world, onStep) {
     K.cyl(g, 2.5, 1.5, 0.5, tx, y + 2.4, 20, 8); K.cyl(g, 0.3, 0.12, 2.6, tx, y + 2.9, 20, 8); for (let i = 0; i < 5; i++) K.cyl(g, 0.6 - i * 0.07, 0.6 - i * 0.07, 0.15, tx, y + 3.3 + i * 0.34, 20, 10);
     done();
   }
-  onStep(0.7);
-  // ---- 한옥 마을 ----
-  {
-    const cells = new Map();
-    world.houses.forEach((h) => { const k = Math.floor(h[0] / 350) + ',' + Math.floor(h[1] / 350); (cells.get(k) || cells.set(k, []).get(k)).push(h); });
-    const r = rng(8);
-    for (const C of cells.values()) {
-      for (const [x, z, a, w] of C) {
-        const d = 5.6, h = 2.7; K.at(x, gy(x, z) - 0.15, z, a).solid(0, 0, w * 0.42);
-        K.box('stone', w + 1, 0.6, d + 1); K.box('white', w, h, d, 0, 0.6); K.box('stone', w + 0.06, 0.8, d + 0.06, 0, 0.6);
-        const n = Math.round(w / 2.6); for (let i = 0; i <= n; i++) for (const s of [-1, 1]) K.box('wood', 0.24, h, 0.24, -w / 2 + (w * i) / n, 0.6, (s * d) / 2);
-        for (let i = 0; i < n; i++) if (r() < 0.7) for (const s of [-1, 1]) K.box('win', w / n - 0.7, 1.7, 0.08, -w / 2 + (w * (i + 0.5)) / n, 1.1, s * (d / 2 + 0.05), 0, 1.6);
-        K.box('wood', w + 0.4, 0.3, d + 0.4, 0, 0.6 + h); roof(K, w + 2.6, d + 2.6, 2.2, 3.6, { n: 6, lift: 0.6 });
-      }
-      done();
+  // ---- 한옥과 전각: OSM 건물 윤곽의 자리·방향·크기 ----
+  const r = rng(8); let n = 0;
+  for (const h of map.hanok) {
+    if (near(h.x, h.z, Math.max(h.w, h.d) / 2)) continue;
+    const y = Math.min(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => gy(h.x + Math.cos(h.a) * u * h.w * 0.45 + Math.sin(h.a) * v * h.d * 0.45, h.z - Math.sin(h.a) * u * h.w * 0.45 + Math.cos(h.a) * v * h.d * 0.45))) - 0.15;
+    const w = Math.max(4, h.w - 1.2), d = Math.max(3.6, h.d - 1.2);
+    K.at(h.x, y, h.z, h.a).solid(0, 0, Math.min(w, d) * 0.45);
+    if (h.hall) hall(K, w, d, Math.min(4.6, 2.8 + d * 0.12), { bays: Math.max(3, Math.round(w / 3.4)), base: 0.7, over: 1.4 });
+    else {
+      const hh = 2.6; K.box('stone', w + 0.8, 0.55, d + 0.8); K.box('white', w, hh, d, 0, 0.55); K.box('stone', w + 0.06, 0.7, d + 0.06, 0, 0.55);
+      const m = Math.max(2, Math.round(w / 2.6)); for (let i = 0; i <= m; i++) for (const s of [-1, 1]) K.box('wood', 0.22, hh, 0.22, -w / 2 + (w * i) / m, 0.55, (s * d) / 2);
+      for (let i = 0; i < m; i++) if (r() < 0.7) for (const s of [-1, 1]) K.box('win', w / m - 0.7, 1.6, 0.08, -w / 2 + (w * (i + 0.5)) / m, 1.05, s * (d / 2 + 0.05), 0, 1.6);
+      K.box('wood', w + 0.4, 0.3, d + 0.4, 0, 0.55 + hh); roof(K, w + 2.4, d + 2.4, Math.min(2.6, 1.2 + d * 0.16), 3.45, { n: 6, lift: 0.6 });
     }
+    if (++n % 60 === 0) done();
   }
-  onStep(0.85);
-  roadside(scene, world, M, K); done();
-  const fun = buildFun(scene, world);
-  onStep(1);
-  return { solids, update: fun };
+  done();
+  // ---- 돌담 (기와를 얹은 담) ----
+  for (const g of map.walls) for (let i = 1; i < g.length; i++) wall(K, g[i - 1][0], g[i - 1][1], g[i][0], g[i][1], gy, 1.8);
+  done();
+  // ---- 보문호 오리배 ----
+  const big = map.lakes.filter((l) => l.big), o = new THREE.Object3D(), B = [], rr = rng(31);
+  if (!big.length) return () => {};
+  const white = mat({ color: '#f4f2ec', roughness: 0.35 });
+  const boat = mergeGeometries([new THREE.SphereGeometry(1, 14, 10).scale(1.1, 0.75, 1.9), new THREE.CylinderGeometry(0.16, 0.26, 1.7, 8).rotateX(0.25).translate(0, 1.1, 1.5), new THREE.SphereGeometry(0.34, 10, 8).scale(1, 0.9, 1.3).translate(0, 1.95, 1.85)]);
+  for (const l of big) for (let i = 0; i < 400 && B.length < 16; i++) { const x = l.b[0] + rr() * (l.b[2] - l.b[0]), z = l.b[1] + rr() * (l.b[3] - l.b[1]); if (world.shore(x, z) < -25 && world.roadDist(x, z) > 40) B.push([x, z, rr() * 6.28, rr() * 9, l.y]); }
+  const im = new THREE.InstancedMesh(boat, white, Math.max(1, B.length)); im.frustumCulled = false; scene.add(im);
+  return (t) => { B.forEach(([x, z, a, p, y], i) => { o.position.set(x + Math.sin(t * 0.05 + p) * 10, y + 0.2 + Math.sin(t * 1.3 + p) * 0.08, z + Math.cos(t * 0.05 + p) * 10); o.rotation.set(Math.sin(t + p) * 0.04, a + t * 0.05, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.instanceMatrix.needsUpdate = true; };
 }
 
-/** 출발 문, 오방색 깃발, 급커브 표지 */
-function roadside(scene, world, M, K) {
-  const sign = canvasTex(1024, 160, (c) => {
-    c.fillStyle = '#1d3f36'; c.fillRect(0, 0, 1024, 160); c.strokeStyle = '#d7a945'; c.lineWidth = 10; c.strokeRect(10, 10, 1004, 140);
-    c.fillStyle = '#f6e3b0'; c.font = '104px Jua, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('그랑프리', 512, 84);
-  });
-  const signM = mat({ map: sign, roughness: 0.5, emissiveMap: sign, emissive: '#ffffff', emissiveIntensity: 0.35 });
-  const flags = [], gates = [];
-  world.paths.forEach((p) => {
-    if (gates.some((g) => Math.hypot(g[0] - p.x[0], g[1] - p.z[0]) < 30)) return;
-    gates.push([p.x[0], p.z[0]]);
-    const a = Math.atan2(p.tx[0], p.tz[0]);
-    K.at(p.x[0], p.y[0] - 0.1, p.z[0], a);
-    for (const s of [-1, 1]) { K.box('stone', 1.5, 1.2, 1.5, s * 9.6); K.cyl('red', 0.5, 0.42, 8.6, s * 9.6, 1, 0, 12); K.solid(s * 9.6, 0, 1); }
-    K.box('eave', 21, 0.8, 0.9, 0, 7.6, 0, 0, 2); K.box('eave', 21.5, 1, 1.4, 0, 9.3, 0, 0, 2); roof(K, 25, 5, 2.1, 10.4, { lift: 1.1, n: 14 });
-    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 1.35), signM); m.position.set(p.x[0] + p.tx[0] * s * 0.75, p.y[0] + 8.75, p.z[0] + p.tz[0] * s * 0.75); m.rotation.y = a + (s > 0 ? 0 : Math.PI); scene.add(m); }
-    for (let i = -60; i <= 60; i += 6) for (const s of [-1, 1]) { const q = (i + p.n) % p.n; if (Math.abs(i) > 2) flags.push([p.x[q] + p.nx[q] * s * 9.3, p.y[q], p.z[q] + p.nz[q] * s * 9.3, Math.atan2(p.tx[q], p.tz[q]), flags.length % 5]); }
-  });
-  const o = new THREE.Object3D(), col = new THREE.Color();
-  const cloth = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.1, 3.4, 4, 5).translate(0.6, 4.1, 0), mat({ roughness: 0.8, side: THREE.DoubleSide }, { v: 'vec3 ip = instanceMatrix[3].xyz; transformed.z += sin(position.x * 3. - uTime * 5. + ip.x + ip.z) * .16 * position.x; transformed.x -= .06 * position.x;' }), flags.length);
-  const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.05, 6, 6).translate(0, 3, 0), M.wood, flags.length);
-  flags.forEach((f, i) => { o.position.set(f[0], f[1] - 0.1, f[2]); o.rotation.y = f[3]; o.updateMatrix(); cloth.setMatrixAt(i, o.matrix); pole.setMatrixAt(i, o.matrix); cloth.setColorAt(i, col.set(['#2357b5', '#c62f28', '#e8b21f', '#f2efe6', '#24262c'][f[4]])); });
-  cloth.frustumCulled = pole.frustumCulled = false; cloth.castShadow = true; scene.add(cloth, pole);
-
-  chevrons(scene, world);
-}
 /** 급한 굽이 바깥쪽 화살표 표지 */
 export function chevrons(scene, world) {
   const o = new THREE.Object3D(), ch = canvasTex(128, 128, (c) => { c.fillStyle = '#e9b50c'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#111'; c.beginPath(); [[30, 12], [66, 12], [104, 64], [66, 116], [30, 116], [66, 64]].forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.fill(); });
@@ -333,25 +304,4 @@ export function chevrons(scene, world) {
     L.forEach((q, i) => { o.position.set(q[0], q[1], q[2]); o.rotation.y = q[3]; o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
     im.frustumCulled = false; scene.add(im);
   }
-}
-
-/** 보문호 오리배와 열기구 */
-function buildFun(scene, world) {
-  const r = rng(31), white = mat({ color: '#f4f2ec', roughness: 0.35 }), o = new THREE.Object3D();
-  const boat = mergeGeometries([new THREE.SphereGeometry(1, 14, 10).scale(1.1, 0.75, 1.9), new THREE.CylinderGeometry(0.16, 0.26, 1.7, 8).rotateX(0.25).translate(0, 1.1, 1.5), new THREE.SphereGeometry(0.34, 10, 8).scale(1, 0.9, 1.3).translate(0, 1.95, 1.85), new THREE.SphereGeometry(0.8, 8, 6).scale(0.8, 0.5, 1).translate(0, 0.6, -1.5)]);
-  const im = new THREE.InstancedMesh(boat, white, 14), B = [];
-  for (let i = 0; i < 14; i++) { let x, z; do { x = 80 + r() * 520; z = -660 + r() * 560; } while (world.heightAt(x, z) > LAKE_Y - 3); B.push([x, z, r() * 6.28, r() * 9]); }
-  im.frustumCulled = false; scene.add(im);
-  const prof = []; for (let i = 0; i <= 18; i++) { const t = i / 18; prof.push(new THREE.Vector2(Math.max(0.01, Math.sin(Math.PI * Math.pow(t, 0.72)) * 7.4 + (1 - t) * 1.3), t * 18)); }
-  const bg = mergeGeometries([new THREE.LatheGeometry(prof, 28), new THREE.BoxGeometry(2, 1.5, 2).translate(0, -4, 0)].map((g) => g.toNonIndexed()));
-  const balloons = [['#c8342b', '#f3e2b8'], ['#2a5db0', '#f2c230'], ['#2f7d5d', '#f6efe0'], ['#e08a2a', '#7a2a6a']].map(([a, b], i) => {
-    const m = new THREE.Mesh(bg, mat({ color: a, roughness: 0.6 }, { uniforms: { uB: { value: new THREE.Color(b) } }, fh: 'uniform vec3 uB;', color: 'float seg = step(.5, fract(atan(vO.x, vO.z) / 6.2832 * 8. + floor(vO.y / 6.) * .5)); diffuseColor.rgb = vO.y < -2. ? vec3(.2, .12, .06) : mix(diffuseColor.rgb, uB, seg);', emis: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .6, .3) * uNight * 1.4 * smoothstep(14., 0., vO.y);' }));
-    m.position.set([120, 520, -700, 820][i], [150, 190, 170, 230][i], [-900, -300, 260, -700][i]); scene.add(m); return m;
-  });
-  const y0 = balloons.map((b) => b.position.y);
-  return (t) => {
-    B.forEach(([x, z, a, p], i) => { o.position.set(x + Math.sin(t * 0.05 + p) * 14, LAKE_Y + 0.2 + Math.sin(t * 1.3 + p) * 0.08, z + Math.cos(t * 0.05 + p) * 14); o.rotation.set(Math.sin(t + p) * 0.04, a + t * 0.05, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
-    im.instanceMatrix.needsUpdate = true;
-    balloons.forEach((b, i) => { b.position.y = y0[i] + Math.sin(t * 0.12 + i * 2) * 8; b.rotation.y = t * 0.03 + i; });
-  };
 }

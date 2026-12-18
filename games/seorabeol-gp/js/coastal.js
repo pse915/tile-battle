@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mat, canvasTex } from './gfx.js';
 import { rng } from './course.js';
-import { materials, Kit, hall, wall, plain, chevrons } from './landmarks.js';
+import { materials, Kit, hall, wall, plain, chevrons, buildSilla } from './landmarks.js';
 import { buildCity, buildBridges, buildTunnels, buildPoles, buildSigns, buildSignals, beam } from './city.js';
 
 const V2 = (a) => a.map((q) => new THREE.Vector2(...q));
@@ -58,6 +58,7 @@ export async function buildCoastal(scene, world, onStep) {
 
   solids.push(...buildCity(scene, world)); buildPoles(scene, world); buildSigns(scene, world); { const q = buildSignals(scene, world, K); if (q) solids.push(...q.solids); } done(); onStep(0.4); await tick();
   buildBridges(scene, world, K, done); buildTunnels(scene, world, K); done(); onStep(0.55); await tick();
+  if (map.inland) { anim.push(buildSilla(scene, world, K, done)); await tick(); }
 
   // ---- 고깃배 ----
   const boatG = (() => {

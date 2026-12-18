@@ -19,7 +19,7 @@ export class RaceAudio extends AudioCore {
   engine(on) { this.wantEngine = on; if (this.e && !on) for (const g of [this.e.bus, this.e.wind.g, this.e.tyre.g, this.e.road.g, this.e.scrape.g, this.e.intake.g]) g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08); }
   drive(b, thr) {
     if (!this.e || !this.wantEngine) return;
-    const t = this.ctx.currentTime, S = (p, v, k = 0.04) => p.setTargetAtTime(v, t, k), v = Math.abs(b.vx), e = this.e, f = 110 + b.rpm * 1150;
+    const t = this.ctx.currentTime, S = (p, v, k = 0.04) => Number.isFinite(v) && p.setTargetAtTime(v, t, k), v = Math.abs(b.vx), e = this.e, f = 110 + b.rpm * 1150;
     for (const { o, m } of e.osc) S(o.frequency, f * m, 0.025);
     S(e.lp.frequency, 700 + b.rpm * 2600 + thr * 1200); S(e.bus.gain, Math.min(1, v / 3) * (0.035 + 0.1 * thr + b.rpm * 0.03));
     S(e.intake.g.gain, thr * b.rpm * 0.1); S(e.intake.b.frequency, 250 + b.rpm * 700);
