@@ -31,7 +31,7 @@ function facade(sign, real) {
       vec3 wall;
       if (k < .5) wall = pick(s, vec3(.72, .69, .62), vec3(.62, .55, .44), vec3(.5, .25, .17), vec3(.66, .7, .7));
       else if (k < 1.5) wall = pick(s, vec3(.74, .72, .67), vec3(.7, .66, .58), vec3(.72, .74, .75), vec3(.76, .71, .64));
-      else if (k < 2.5) wall = pick(s, vec3(.6, .57, .52), vec3(.45, .24, .17), vec3(.66, .66, .64), vec3(.36, .37, .4));
+      else if (k < 2.5) wall = pick(s, vec3(.78, .74, .66), vec3(.45, .24, .17), vec3(.8, .8, .78), vec3(.74, .65, .58)); // 로드뷰: 크림·벽돌·흰 타일·연분홍 상가
       else if (k < 3.5) wall = pick(s, vec3(.66, .6, .52), vec3(.55, .3, .22), vec3(.7, .7, .68), vec3(.6, .62, .62));
       else wall = pick(s, vec3(.48, .58, .66), vec3(.62, .64, .64), vec3(.3, .42, .52), vec3(.6, .57, .5));
       bool bk = wall.r > wall.b * 2.4; vec2 fx = dFdx(vF), fy = dFdy(vF); vec3 pw = phg(vF, fx, fy, bk ? 2.2 : 3.6, bk ? 5 : 6); if (bk) wall = mix(wall, vec3(.4, .2, .125), .5);

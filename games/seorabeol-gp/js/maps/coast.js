@@ -98,7 +98,7 @@ export function coastMap(J) {
       const a = at(11), c = at(17), e = at(24);
       if (Math.min(street(...a), street(...at(14))) < 0.5) return 3; // 교차로와 골목 입구는 실제처럼 트여 보이게: 보이지 않는 벽만
       if (Math.min(shore(...a), shore(...c), shore(...e)) < 2) return urban(p.x[i], p.z[i]) > 0.3 ? 2 : 1;
-      if (Math.max(urban(...c), urban(...e)) > 0.3) return 5;
+      if (Math.max(urban(...c), urban(...e)) > 0.3) return 3; // 시내: 로드뷰처럼 보도가 트여 있음 (보이지 않는 벽만)
       return p.y[i] > SEA + 22 || w.heightAt(...at(20)) < p.y[i] - 2.5 || rv.length && river(...c) < 4 ? 1 : 0;
     },
     deck: (p, i) => kind[i] > 0, noLamp: (x, z, i) => kind[i] === 2,
