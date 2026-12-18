@@ -197,6 +197,7 @@ function modelSlot(world, h, slots, ck) {
   let mz = cz + uz * (u0 + u1) / 2 + ux * (v0 + v1) / 2; const LU = u1 - u0, LV = v1 - v0;
   const dirs = [[ux, uz, LV, LU], [-ux, -uz, LV, LU], [-uz, ux, LU, LV], [uz, -ux, LU, LV]];
   let f = null; for (const [dx, dz, w, d] of dirs) { const q = Math.min(world.roadDist(mx + dx * d / 2, mz + dz * d / 2), world.map.street ? world.map.street(mx + dx * d / 2, mz + dz * d / 2) + 4 : 1e9); if (!f || q < f.q) f = { q, dx, dz, w, d }; }
+  if (f.q > 45) return false; // 길에서 멀면 무거운 모델 대신 가벼운 원래 건물(가까운 길가만 자세하게)
   // 모델 네모가 길(코스 차도+인도)이나 골목에 닿으면 앞을 잘라 뒤로 물림. 너무 많이 잘라야 하면 원래 건물로
   { const tx = f.dz, tz = -f.dx, clear = (x, z) => world.roadDist(x, z) > 11.2 && (!world.map.street || world.map.street(x, z) > 1.2);
     const fits = (c) => { const cxm = mx - f.dx * c / 2, czm = mz - f.dz * c / 2, D = f.d - c; for (const a of [-0.5, -0.25, 0, 0.25, 0.5]) for (const b of [-0.5, 0, 0.5]) { const x = cxm + tx * f.w * a + f.dx * D * b, z = czm + tz * f.w * a + f.dz * D * b; if (!clear(x, z)) return false; } return true; };

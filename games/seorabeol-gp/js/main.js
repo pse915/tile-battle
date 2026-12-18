@@ -67,7 +67,7 @@ function setQuality(q) {
   quality = q; const o = Q[q], c = sun.shadow.camera;
   sun.shadow.mapSize.set(o.sh, o.sh); sun.shadow.map?.dispose(); sun.shadow.map = null;
   c.left = c.bottom = -o.ext; c.right = c.top = o.ext; c.near = 1; c.far = 420; c.updateProjectionMatrix();
-  trees.setQuality(q); LOD.R = o.mr; LOD.shadow = o.msh; for (const cl of CELL_LOD) for (const ob of cl.near) ob.castShadow = o.msh; modelDetail(q >= 2); slack = 1; resize();
+  trees.setQuality(q); LOD.R = o.mr; LOD.shadow = o.msh; for (const cl of CELL_LOD) for (const ob of cl.near) ob.castShadow = o.msh; modelDetail(q >= 1); slack = 1; resize();
 }
 function resize() {
   const w = innerWidth, h = innerHeight, k = (ratio = best() * slack);
