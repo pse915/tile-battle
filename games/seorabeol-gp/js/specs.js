@@ -9,6 +9,12 @@ export const CARS = [
   { id: 'ioniq5', file: 'ioniq5', name: '아이오닉 5', desc: '네모난 디자인의 현대 전기 SUV. 편하고 안정적이에요.', L: 4.635, W: 1.89, H: 1.6, wb: 3.008, r: 0.37, track: 0.893, power: 300, grip: 1.38, mass: 2100, vmax: 70, stat: [6, 7, 9] },
   { id: 'ioniq5n', file: 'ioniq5n', n: 1, name: '아이오닉 5 N', desc: '서킷을 달리는 고성능 아이오닉. 빠르고 잘 돌아요.', L: 4.715, W: 1.94, H: 1.58, wb: 3.0, r: 0.37, track: 0.968, power: 480, grip: 1.47, mass: 2200, vmax: 84, stat: [9, 9, 6] },
   { id: 'ioniq6n', file: 'ioniq6n', n: 1, name: '아이오닉 6 N', desc: '매끈한 유선형 고성능 세단. 고속에서 특히 빨라요.', L: 4.935, W: 1.94, H: 1.5, wb: 2.993, r: 0.37, track: 0.965, power: 480, grip: 1.46, mass: 2150, vmax: 87, stat: [9, 8, 6] },
+  { id: 'ioniq6', file: 'ioniq6', name: '아이오닉 6', desc: '물방울처럼 매끈한 현대 전기 세단. 조용하고 멀리 가요.', L: 4.855, W: 1.88, H: 1.5, wb: 2.952, r: 0.36, track: 0.93, power: 320, grip: 1.39, mass: 2000, vmax: 75, stat: [7, 7, 8] },
+  { id: 'ioniq9', file: 'ioniq9', name: '아이오닉 9', desc: '세 줄 좌석의 큰 현대 전기 SUV. 느긋하지만 든든해요.', L: 5.06, W: 1.98, H: 1.79, wb: 2.991, r: 0.39, track: 1.047, power: 320, grip: 1.36, mass: 2650, vmax: 66, stat: [5, 6, 9] },
+  { id: 'bmwi4', file: 'bmwi4', name: 'BMW i4', desc: '날렵한 BMW 전기 그란쿠페. 코너를 잘 돌아요.', L: 4.783, W: 1.85, H: 1.45, wb: 2.88, r: 0.36, track: 0.933, power: 400, grip: 1.44, mass: 2200, vmax: 78, stat: [8, 8, 7] },
+  { id: 'bmwix', file: 'bmwix', name: 'BMW iX', desc: 'BMW의 큰 전기 SUV. 힘 있고 안정적이에요.', L: 4.953, W: 1.97, H: 1.7, wb: 2.996, r: 0.385, track: 0.987, power: 400, grip: 1.4, mass: 2500, vmax: 70, stat: [7, 7, 8] },
+  { id: 'eqs', file: 'eqs', name: '벤츠 EQS', desc: '메르세데스-벤츠의 큰 전기 세단. 부드럽고 고속에서 강해요.', L: 5.216, W: 1.93, H: 1.51, wb: 3.208, r: 0.37, track: 0.958, power: 400, grip: 1.38, mass: 2600, vmax: 80, stat: [8, 6, 8] },
+  { id: 'byd_atto3', file: 'byd_atto3', name: 'BYD 아토 3', desc: 'BYD의 작은 전기 SUV. 다루기 쉬워요.', L: 4.455, W: 1.88, H: 1.62, wb: 2.723, r: 0.355, track: 0.891, power: 230, grip: 1.37, mass: 1750, vmax: 66, stat: [5, 7, 9] },
   { id: 'cybertruck', file: 'cybertruck', name: '사이버트럭', desc: '각진 스테인리스 픽업. 무겁지만 힘이 넘쳐요.', L: 5.683, W: 2.05, H: 1.79, wb: 3.671, r: 0.475, track: 1.091, steel: 1, power: 630, grip: 1.36, mass: 3000, vmax: 72, stat: [8, 6, 6] },
 ];
 // N 전용 도색: 퍼포먼스 블루, 소울트로닉 오렌지, 아틀라스 화이트, 미드나잇 블랙, 사이버 그레이, 퍼포먼스 레드
