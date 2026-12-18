@@ -46,5 +46,5 @@
 | cbr600.glb | [Cbr600rr](https://sketchfab.com/3d-models/c55de4b5e63847e188add3736aed58bf) | Digital Sloppy |
 | iron883.glb | [Harley Davidson Iron 883 2018](https://sketchfab.com/3d-models/94c9d48a23a1407190e973001da63e50) | e-restrepo1114 |
 
-- 바이크를 탄 사람은 게임 코드로 만든 모양입니다.
+- 바이크를 탄 사람: "race driver" by BELAZ (https://sketchfab.com/3d-models/race-driver-e4e97df9865d466c8359fbb23e757308), CC BY 4.0. Ready Player Me 아바타로 만든 모델이며, 뼈대를 바이크마다 굽히고 헬멧·재킷의 빨간 부분을 고른 색으로 칠하도록 바꿨습니다.
 - BMW·메르세데스-벤츠·BYD·제네시스·포르쉐·아우디와 바이크(야마하·BMW·가와사키·두카티·스즈키·혼다·할리데이비슨) 모델도 팬이 만든 것이며, 이 게임은 각 회사와 관계가 없습니다.
