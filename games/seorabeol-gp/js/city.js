@@ -193,9 +193,15 @@ function modelSlot(world, h, slots, ck) {
   let best = null;
   for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 1.5) continue; const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l; let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (const p of g) { const u = (p[0] - cx) * ux + (p[1] - cz) * uz, v = -(p[0] - cx) * uz + (p[1] - cz) * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } const A = (u1 - u0) * (v1 - v0); if (!best || A < best.A) best = { A, ux, uz, u0, u1, v0, v1 }; }
   if (!best || ar / best.A < 0.6) return false; // ㄱ자처럼 크게 꺾인 건물은 원래대로
-  const { ux, uz, u0, u1, v0, v1 } = best, mx = cx + ux * (u0 + u1) / 2 - uz * (v0 + v1) / 2, mz = cz + uz * (u0 + u1) / 2 + ux * (v0 + v1) / 2, LU = u1 - u0, LV = v1 - v0;
+  const { ux, uz, u0, u1, v0, v1 } = best; let mx = cx + ux * (u0 + u1) / 2 - uz * (v0 + v1) / 2;
+  let mz = cz + uz * (u0 + u1) / 2 + ux * (v0 + v1) / 2; const LU = u1 - u0, LV = v1 - v0;
   const dirs = [[ux, uz, LV, LU], [-ux, -uz, LV, LU], [-uz, ux, LU, LV], [uz, -ux, LU, LV]];
   let f = null; for (const [dx, dz, w, d] of dirs) { const q = Math.min(world.roadDist(mx + dx * d / 2, mz + dz * d / 2), world.map.street ? world.map.street(mx + dx * d / 2, mz + dz * d / 2) + 4 : 1e9); if (!f || q < f.q) f = { q, dx, dz, w, d }; }
+  // 모델 네모가 길(코스 차도+인도)이나 골목에 닿으면 앞을 잘라 뒤로 물림. 너무 많이 잘라야 하면 원래 건물로
+  { const tx = f.dz, tz = -f.dx, clear = (x, z) => world.roadDist(x, z) > 11.2 && (!world.map.street || world.map.street(x, z) > 1.2);
+    const fits = (c) => { const cxm = mx - f.dx * c / 2, czm = mz - f.dz * c / 2, D = f.d - c; for (const a of [-0.5, -0.25, 0, 0.25, 0.5]) for (const b of [-0.5, 0, 0.5]) { const x = cxm + tx * f.w * a + f.dx * D * b, z = czm + tz * f.w * a + f.dz * D * b; if (!clear(x, z)) return false; } return true; };
+    let c = 0; while (c <= f.d * 0.45 && !fits(c)) c += 0.5; if (c > f.d * 0.45) return false;
+    if (c) { mx -= f.dx * c / 2; mz -= f.dz * c / 2; f.d -= c; } }
   const ys = g.map((p) => world.heightAt(p[0], p[1])), lo = Math.min(...ys), hi = Math.max(...ys);
   if (hi - lo > 5) return false;
   const fh = k === 2 || k === 3 ? 3.4 : k > 3 ? 2.2 : 2.9, H = k > 3 ? 4.5 + lv * 2.2 : lv * fh + 0.9, ms = MODELS[name], q = H / ms[1];

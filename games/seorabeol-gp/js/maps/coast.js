@@ -72,7 +72,7 @@ export function coastMap(J) {
     id: J.id, data: J, coast: true, bounds: B, places: J.places, spots: J.spots, houses, streets, rivers: rv, spans: J.spans, sea: SEA, scale, quay: true, urban, street, river, busy,
     real: !!J.shops, signals, cross, inland, lakes, tombs, tombH, walls, hanok, rot: ((J.rot || 0) * Math.PI) / 180,
     tex: { data: tex, w: tw, h: th }, demAt,
-    waters: inland ? lakes.map((l) => ({ y: l.y, box: [l.b[0] - 8, l.b[1] - 8, l.b[2] + 8, l.b[3] + 8], st: clamp(Math.max(l.b[2] - l.b[0], l.b[3] - l.b[1]) / 50, 1.5, cell * 2), sea: false })) : [{ y: SEA, box: [x0, z0, x1, z1], st: cell * 2, sea: true }],
+    waters: inland ? lakes.map((l) => ({ y: l.y, poly: l.g, lim: [x0, z0, x1, z1], box: [l.b[0] - 8, l.b[1] - 8, l.b[2] + 8, l.b[3] + 8], st: clamp(Math.max(l.b[2] - l.b[0], l.b[3] - l.b[1]) / 50, 1.5, cell * 2), sea: false })) : [{ y: SEA, box: [x0, z0, x1, z1], st: cell * 2, sea: true }],
     layout: () => ({ paths: [path], roads: [{ path, from: 0, to: path.open ? path.n - 1 : path.n, closed: !path.open }] }),
     natural(x, z, rd = 999) {
       const d = shore(x, z), e = demAt(x, z);
