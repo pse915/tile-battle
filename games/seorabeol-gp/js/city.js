@@ -98,11 +98,13 @@ export function buildCity(scene, world) {
   const M = facade(signTex(['tongyeong', 'jungnim', 'hansando'].includes(map.id)), map.real);
   for (const h of map.houses) { const k = Math.floor(h.x / 420) + ',' + Math.floor(h.z / 420), mk = modelSlot(world, h, slots, k) ? 'm' + k : k; (cells.get(mk) || cells.set(mk, []).get(mk)).push(h); } // m으로 시작: 모델로 바뀐 건물(멀 때만 보이는 단순한 모양)
   const DM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide });
+  // 아파트 동 번호 글자판(101동~116동)
+  const DONG = typeof document === 'undefined' ? null : (() => { const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#ecebe6'; x.fillRect(0, 0, 1024, 1024); x.fillStyle = '#2f3b52'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'bold 88px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'; for (let i = 0; i < 16; i++) x.fillText(101 + i + '동', (i % 4) * 256 + 128, Math.floor(i / 4) * 256 + 135); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); })();
   const AW = [[0.55, 0.1, 0.08], [0.1, 0.32, 0.18], [0.1, 0.2, 0.45], [0.8, 0.6, 0.1], [0.45, 0.45, 0.45], [0.6, 0.3, 0.1]], VS = [[0.92, 0.92, 0.9], [0.1, 0.25, 0.55], [0.7, 0.12, 0.1], [0.95, 0.75, 0.1], [0.1, 0.4, 0.25]];
   for (const [ck, L] of cells) {
     const far = ck[0] === 'm';
     const P = [], N = [], U = [], B = [], LA = []; let cur = [0, 0, 0, -1];
-    const DP = [], DN = [], DC = [];
+    const DP = [], DN = [], DC = [], NP = [], NU = [];
     // 상가 장식: 벽 위의 점(ox,oz)에서 t(벽 방향), o(바깥) 기준 상자. u0..u1 벽 따라, y0..y1 높이, w0..w1 바깥
     const dq = (a, b, c, d, col) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1; for (const p of [a, b, c, a, c, d]) { DP.push(...p); DN.push(n[0] / l, n[1] / l, n[2] / l); DC.push(...col); } };
     const dbox = (ox, oz, t, o, u0, u1, y0, y1, w0, w1, col, y0f = y0) => {
@@ -157,7 +159,8 @@ export function buildCity(scene, world) {
               const un = Math.max(1, Math.round(l / 7.2)), uw = l / un, wall = [0.93, 0.92, 0.88], gl = [0.42, 0.52, 0.56], rail = [0.82, 0.83, 0.82];
               for (let f = 1; f <= lv; f++) { const y = yb + f * fh - fh + 0.05; if (f > 1) dbox(a[0], a[1], t, o, 0.25, l - 0.25, y - 0.16, y, 0, 1.15, wall); dbox(a[0], a[1], t, o, 0.3, l - 0.3, y + 0.05, y + 1.05, 1.05, 1.12, f === 1 ? wall : gl); dbox(a[0], a[1], t, o, 0.3, l - 0.3, y + 1.05, y + 1.12, 0.98, 1.15, rail); }
               for (let q = 0; q <= un; q++) dbox(a[0], a[1], t, o, q * uw - 0.12, q * uw + 0.12, yb, yb + lv * fh, 0, 1.2, wall); // 세대 칸막이(세로 벽)
-            } else if (l >= 5) dbox(a[0], a[1], t, o, l / 2 - 1.3, l / 2 + 1.3, yb, y1 + 1.6, 0, 0.45, [0.88, 0.86, 0.8]); // 옆면 계단실 세로 줄
+            } else if (l >= 5) { dbox(a[0], a[1], t, o, l / 2 - 1.3, l / 2 + 1.3, yb, y1 + 1.6, 0, 0.45, [0.88, 0.86, 0.8]); // 옆면 계단실 세로 줄
+              if (l >= 9) { const n = Math.floor(Math.abs(Math.sin(h.x * 3.1 + h.z * 7.7) * 1e4)) % 16, u0 = (n % 4) / 4, v0 = 1 - Math.floor(n / 4) / 4, W = Math.min(6, (l / 2 - 2.2) * 0.85), Hn = W * 0.55, c0 = l / 2 + 1.6 + W / 2, y0 = y1 - 2 - Hn, cx0 = a[0] + t[0] * c0 + o[0] * 0.08, cz0 = a[1] + t[1] * c0 + o[1] * 0.08, rx = o[1], rz = -o[0], P3 = (s2, y) => [cx0 + rx * s2 * W / 2, y, cz0 + rz * s2 * W / 2], A = P3(-1, y0), B2 = P3(1, y0), C = P3(1, y0 + Hn), D = P3(-1, y0 + Hn); NP.push(...A, ...B2, ...C, ...A, ...C, ...D); NU.push(u0, v0 - 0.25, u0 + 0.25, v0 - 0.25, u0 + 0.25, v0, u0, v0 - 0.25, u0 + 0.25, v0, u0, v0); /* 밖에서 볼 때 오른쪽 = 위 x 바깥 */ } } // 동 번호
             continue;
           }
           if (!front) continue;
@@ -176,6 +179,7 @@ export function buildCity(scene, world) {
     const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); G.setAttribute('aB', new THREE.Float32BufferAttribute(B, 4)); G.setAttribute('aL', new THREE.Float32BufferAttribute(LA, 4)); G.computeBoundingSphere();
     const m = new THREE.Mesh(G, M); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
     if (far) { const [a, b] = ck.slice(1).split(',').map(Number); lodCell(ck.slice(1), (a + 0.5) * 420, (b + 0.5) * 420).far.push(m); }
+    if (NP.length && DONG) { const G3 = new THREE.BufferGeometry(); G3.setAttribute('position', new THREE.Float32BufferAttribute(NP, 3)); G3.setAttribute('uv', new THREE.Float32BufferAttribute(NU, 2)); G3.computeVertexNormals(); G3.computeBoundingSphere(); const m3 = new THREE.Mesh(G3, DONG); m3.matrixAutoUpdate = false; scene.add(m3); }
     if (DP.length) { const G2 = new THREE.BufferGeometry(); G2.setAttribute('position', new THREE.Float32BufferAttribute(DP, 3)); G2.setAttribute('normal', new THREE.Float32BufferAttribute(DN, 3)); G2.setAttribute('color', new THREE.Float32BufferAttribute(DC, 3)); G2.computeBoundingSphere(); const m2 = new THREE.Mesh(G2, DM); m2.castShadow = m2.receiveShadow = true; m2.matrixAutoUpdate = false; scene.add(m2); }
   }
   return solids;
