@@ -82,7 +82,7 @@ export function buildWater(scene, world) {
   for (const q of world.map.waters) add(q.y, ...q.box, q.st, q.sea);
   // 비탈을 따라 흐르는 시내
   for (const r of world.map.rivers || []) {
-    const pos = [], dep = [], idx = []; let low = 1e9, up = r.p[0] && world.map.demAt(...r.p[0]) > world.map.demAt(...r.p.at(-1)), L = [];
+    const pos = [], dep = [], idx = []; let low = 1e9, up = world.map.inland || (r.p[0] && world.map.demAt(...r.p[0]) > world.map.demAt(...r.p.at(-1))), L = []; // 내륙은 OSM이 그린 방향(물이 흐르는 쪽)을 믿음
     for (let i = 1; i < r.p.length; i++) { const [a, b] = [r.p[i - 1], r.p[i]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8)); for (let k = 0; k < n; k++) L.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); }
     if (!up) L.reverse();
     L.forEach((p, i) => { const q = L[Math.min(L.length - 1, i + 1)], o = L[Math.max(0, i - 1)], l = Math.hypot(q[0] - o[0], q[1] - o[1]) || 1, nx = (-(q[1] - o[1]) / l) * r.w * 0.62, nz = ((q[0] - o[0]) / l) * r.w * 0.62; low = Math.min(low, Math.max(world.map.sea - 0.2, world.heightAt(...p) + 0.9)); pos.push(p[0] - nx, low, p[1] - nz, p[0] + nx, low, p[1] + nz); dep.push(0.9, 0.9); if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k, k - 1, k + 1); } });

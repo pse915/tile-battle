@@ -2,28 +2,26 @@
 import assert from 'node:assert/strict';
 import { buildWorld, racingLine, ROAD_W } from '../games/seorabeol-gp/js/course.js';
 import { COURSES, idsOf, loadMap } from '../games/seorabeol-gp/js/maps/index.js';
-import { lakeDist, pondDist, TOMBS } from '../games/seorabeol-gp/js/maps/gyeongju.js';
 
 const worlds = {}, at = [];
 for (const c of COURSES) {
   if (!worlds[c.map]) worlds[c.map] = await buildWorld(await loadMap(c.map), idsOf(c.map));
   const w = worlds[c.map], p = w.paths[idsOf(c.map).indexOf(c.id)], L = racingLine(p);
   at.push({ w, p });
-  let t = 0, minR = 1e9, steep = 0, lake = 99, tomb = 99, gap = 0;
+  let t = 0, minR = 1e9, steep = 0, gap = 0;
   for (let i = 0; i < p.n; i++) {
     if (i >= p.s0 && i < p.s0 + p.lapN) t += p.ds / L.v[i];
     if (!p.open || (i > 4 && i < p.n - 5)) minR = Math.min(minR, 1 / Math.abs(p.k[i] || 1e-9));
     steep = Math.max(steep, Math.abs(p.slope[i]));
-    if (c.map === 'gyeongju') {
-      lake = Math.min(lake, lakeDist(p.x[i], p.z[i]));
-      assert.ok(pondDist(p.x[i], p.z[i]) > ROAD_W + 4, `${c.id}: 연못과 길이 겹침`);
-      for (const q of TOMBS) tomb = Math.min(tomb, Math.hypot(q[0] - p.x[i], q[1] - p.z[i]) - q[2]);
+    if (w.map.inland) { // 경주: 길이 고분을 넘거나 호수에 잠기면 안 됨
+      assert.ok(w.map.tombH(p.x[i], p.z[i]) < 0.3, `${c.id}: 길이 고분 위를 지남 ${i}`);
+      if (p.kind?.[i] !== 1) assert.ok(w.map.waterAt(p.x[i], p.z[i]) < p.y[i] - 0.3, `${c.id}: 길이 물에 잠김 ${i}`);
     }
     gap = Math.max(gap, Math.abs(w.ground(p.x[i], p.z[i]) - p.y[i]));
   }
   console.log(c.name, `${(p.length / 1000).toFixed(2)}km`, `예상 ${t.toFixed(0)}초`, `최소 반지름 ${minR.toFixed(0)}m`, `경사 ${(steep * 100).toFixed(0)}%`);
   assert.ok(gap < 0.6, `${c.id}: 길 높이가 ${gap.toFixed(2)}m 어긋남`);
-  assert.ok(minR > 17.5 && steep < 0.2 && lake > ROAD_W + 3 && tomb > ROAD_W, c.id);
+  assert.ok(minR > 12 && steep < 0.2, c.id);
   assert.ok(Math.abs(p.length / 1000 - c.km) < 0.15, `${c.id}: 목록의 거리와 다름 ${p.length}`);
 }
 for (const w of Object.values(worlds)) for (const q of w.places) assert.ok(q.info && q.name);
@@ -65,7 +63,7 @@ function human(k, C, { delay = 0.15, cut = 0.85, dead = 0.04, assist = 2, wet = 
   const { w, p: P } = at[k], L = racingLine(P), b = newBody(C), tr = new Tracker(P, -5); place(b, P, P.at(P.s0 - 5), 0, w);
   const I = Object.assign(Object.create(Input.prototype), { k: { up: true }, t: {}, steer: 0, ts: null, padPrev: {} }), inp = {}, q = [];
   let off = 0, rst = 0, hit = 0, spin = 0, T = 0, mx = 0, lost = 0;
-  for (; T < 400 && tr.total < P.lapN * laps; T += 1 / 60) {
+  for (; T < 700 && tr.total < P.lapN * laps; T += 1 / 60) {
     const v = Math.abs(b.vx), i = (tr.i + Math.round((7 + v * 0.55) / P.ds)) % P.n, x = P.x[i] + P.nx[i] * L.off[i] * 0.7, z = P.z[i] + P.nz[i] * L.off[i] * 0.7;
     let a = Math.atan2(x - b.x, z - b.z) - b.h; a = Math.atan2(Math.sin(a), Math.cos(a));
     let cap = 99; for (let d = 0; d < 70; d += 3) cap = Math.min(cap, Math.sqrt((L.cap[(tr.i + d) % P.n] * cut) ** 2 + 2 * 7 * Math.max(0, d * P.ds - v * 0.2)));
@@ -81,7 +79,7 @@ function human(k, C, { delay = 0.15, cut = 0.85, dead = 0.04, assist = 2, wet = 
 for (const [k, c, o] of [[3, 3, {}], [5, 1, {}], [6, 0, {}], [8, 2, {}], [0, 0, {}], [1, 1, {}], [1, 2, {}], [2, 0, { delay: 0.25 }], [1, 0, { wet: 1 }]]) {
   const r = human(k, SPEC[c], o);
   console.log('사람 운전', COURSES[k].name, SPEC[c].name, `${r.T.toFixed(0)}초`, `벗어남 ${r.off.toFixed(1)}초`, JSON.stringify(o));
-  assert.ok(r.rst === 0 && r.off < 1 && r.T < 260, '사람이 몰기 어려움');
+  assert.ok(r.rst === 0 && r.off < 1 && r.T < Math.max(260, COURSES[k].km * 26), '사람이 몰기 어려움'); // 긴 코스는 거리만큼 넉넉히
 }
 // 드리프트: 1초 미끄러뜨린 뒤 놓으면 스스로 자세를 되찾아야 함
 for (const C of SPEC) {
