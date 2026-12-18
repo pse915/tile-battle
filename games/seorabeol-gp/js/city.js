@@ -20,11 +20,11 @@ function signTex(ty) {
 }
 
 /** kind 0 집, 1 아파트, 2 상가, 3 공공, 4 공장, 5 창고 */
-function facade(sign) {
+function facade(sign, real) {
   return mat({ roughness: 0.85 }, {
-    uniforms: { uSign: { value: sign } },
+    uniforms: { uSign: { value: sign }, uReal: { value: real ? 1 : 0 } },
     vh: 'attribute vec4 aB; varying vec4 vB; varying vec2 vF; varying float vTop;', v: 'vB = aB; vF = uv; vTop = normal.y;',
-    fh: PHOTO + 'varying vec4 vB; varying vec2 vF; varying float vTop; uniform sampler2D uSign; float gGl, gLit, gSg; vec3 gSc;\nfloat hh(float n){ return fract(sin(n * 91.345) * 47453.5453); }\nvec3 pick(float s, vec3 a, vec3 b, vec3 c, vec3 d){ return s < .3 ? a : s < .55 ? b : s < .8 ? c : d; }',
+    fh: PHOTO + 'varying vec4 vB; varying vec2 vF; varying float vTop; uniform sampler2D uSign; uniform float uReal; float gGl, gLit, gSg; vec3 gSc;\nfloat hh(float n){ return fract(sin(n * 91.345) * 47453.5453); }\nvec3 pick(float s, vec3 a, vec3 b, vec3 c, vec3 d){ return s < .3 ? a : s < .55 ? b : s < .8 ? c : d; }',
     color: /* glsl */ `
       gGl = 0.; gLit = 0.; gSg = 0.; gSc = vec3(0.); float k = vB.x, s = vB.y, len = vB.z, H = vB.w, n = texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .11).g, s2 = hh(s * 7.1), s3 = hh(s * 13.7);
       float px = max(fwidth(vF.x), fwidth(vF.y)), far = smoothstep(.25, 1.1, px);
@@ -61,7 +61,8 @@ function facade(sign) {
           w = smoothstep(.05, .07, fract(su)) * smoothstep(.95, .93, fract(su)) * step(.35, vF.y) * step(vF.y, 2.4); fr = smoothstep(.04, .0, abs(fract(su) - .5) * len / sn) * (1. - far);
           float in_ = step(0., y) * step(y, 1.) * step(.03, fract(su)) * step(fract(su), .97);
           vec2 q = vec2((mod(sid, 4.) + clamp((fract(su) - .03) / .94, .01, .99)) / 4., (floor(sid / 4.) + clamp(1. - y, .02, .98)) / 16.);
-          gSc = textureGrad(uSign, q, vec2(px / len * sn / 4., 0.), vec2(0., px / .85 / 16.)).rgb; gSg = in_; col = mix(col, gSc, in_); w *= 1. - in_; id = hh(id + 3.);
+          gSc = textureGrad(uSign, q, vec2(px / len * sn / 4., 0.), vec2(0., px / .85 / 16.)).rgb; gSg = in_;
+          if (uReal > .5) { /* 실제 간판은 따로 붙임: 여기는 간판 틀만 */ gSc = vec3(.13, .135, .14) * (.8 + .3 * n); gSg = 0.; } col = mix(col, gSc, in_); w *= 1. - in_; id = hh(id + 3.);
         }
         vec3 gl = mix(vec3(.05, .07, .09), vec3(.2, .24, .27), hh(id * 31.) * .6 + .2 * n); if (hh(id * 7.) < .35) gl = mix(gl, vec3(.45, .43, .38), .6);
         col = mix(col, mix(gl, vec3(.6), fr), w); gGl = w * (1. - fr); gLit = gGl * (g0 ? 1. : step(apt ? .55 : .72, id));
@@ -75,7 +76,7 @@ function facade(sign) {
 
 export function buildCity(scene, world) {
   const { map } = world, r = rng(19), solids = [], cells = new Map(), island = map.id === 'hansando' || map.id === 'geoga' || map.id === 'sadeung';
-  const M = facade(signTex(['tongyeong', 'jungnim', 'hansando'].includes(map.id)));
+  const M = facade(signTex(['tongyeong', 'jungnim', 'hansando'].includes(map.id)), map.real);
   for (const h of map.houses) { const k = Math.floor(h.x / 420) + ',' + Math.floor(h.z / 420); (cells.get(k) || cells.set(k, []).get(k)).push(h); }
   for (const L of cells.values()) {
     const P = [], N = [], U = [], B = [];
@@ -235,4 +236,114 @@ function mergeAll(list) {
   const P = [], N = [], I = []; let o = 0;
   for (const g0 of list) { const g = g0.index ? g0 : g0; const p = g.attributes.position.array, n = g.attributes.normal.array; P.push(...p); N.push(...n); for (const i of g.index.array) I.push(i + o); o += p.length / 3; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I); return g;
+}
+
+// ---- 실제 가게 간판: 소상공인 상가정보의 상호를, 그 가게가 든 건물의 길 쪽 벽에 층에 맞춰 붙임 ----
+const SIGN_C = [
+  [['#2b2d33', '#ffffff'], ['#36454f', '#ffffff']],
+  [['#b3261e', '#ffffff'], ['#f0b81e', '#2b1a08'], ['#e5572c', '#ffffff'], ['#f2efe6', '#b3261e'], ['#1b1b1b', '#f5d36b']], // 음식
+  [['#1c4fa0', '#ffffff'], ['#17693f', '#ffffff'], ['#f2efe6', '#1b1b1b'], ['#0f6f7a', '#ffffff']], // 소매
+  [['#17693f', '#ffffff'], ['#f2efe6', '#1c4fa0'], ['#5b2a86', '#ffffff']], // 교육
+  [['#f7f7f2', '#17693f'], ['#ffffff', '#1c4fa0']], // 보건의료
+  [['#2b2d33', '#f5d36b'], ['#0f6f7a', '#ffffff'], ['#f2efe6', '#5b2a86']], // 수리·개인
+  [['#3a1f4f', '#f5d36b'], ['#1c4fa0', '#ffffff']], // 숙박
+  [['#0f6f7a', '#ffffff'], ['#1b1b1b', '#ffffff']], // 예술·스포츠
+  [['#f2efe6', '#b3261e'], ['#f7f7f2', '#1c4fa0']], // 부동산
+  [['#36454f', '#ffffff'], ['#f2efe6', '#1b1b1b']],
+];
+const hashS = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
+/** 건물 바닥 높이 (buildCity와 같은 셈) */
+const baseY = (world, g) => { const ys = g.map((p) => world.heightAt(p[0], p[1])), lo = Math.min(...ys), hi = Math.max(...ys); return Math.max(lerp(lo, hi, 0.6), hi - 2.4) + 0.12; };
+export function buildSigns(scene, world) {
+  const { map } = world, list = map.houses.filter((h) => h.shops?.length && world.roadDist(h.x, h.z) < h.r + 70);
+  if (!list.length) return 0;
+  list.sort((a, b) => world.roadDist(a.x, a.z) - world.roadDist(b.x, b.z));
+  const COLS = 8, SW = 256, SH = 48, MAX = COLS * Math.floor(4096 / SH), slot = new Map(), names = [];
+  for (const h of list) for (const s of h.shops) { const k = s.n + '|' + s.c; if (!slot.has(k) && names.length < MAX) slot.set(k, names.push(s) - 1); }
+  const rows = Math.ceil(names.length / COLS), TH = Math.min(4096, 2 ** Math.ceil(Math.log2(rows * SH)));
+  const tex = canvasTex(COLS * SW, TH, (c) => {
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    names.forEach((s, i) => {
+      const x = (i % COLS) * SW, y = Math.floor(i / COLS) * SH, P = SIGN_C[s.c] || SIGN_C[0], [b, f] = P[hashS(s.n) % P.length];
+      c.fillStyle = b; c.fillRect(x, y, SW, SH); c.fillStyle = f; c.font = `${s.n.length > 7 ? 30 : 34}px Jua, sans-serif`; c.fillText(s.n, x + SW / 2, y + SH / 2 + 2, SW - 14);
+    });
+  });
+  tex.anisotropy = 4;
+  const P = [], N = [], U = [], near = (x, z) => Math.min(world.roadDist(x, z) - 7.1 - 6, map.street ? map.street(x, z) : 99); // 코스 쪽 벽을 먼저
+  const quad = (a, b, y0, y1, nrm, k) => { // a→b는 보는 사람 기준 왼쪽에서 오른쪽
+    const u0 = ((k % COLS) * SW + 3) / (COLS * SW), u1 = ((k % COLS + 1) * SW - 3) / (COLS * SW), v1 = 1 - (Math.floor(k / COLS) * SH + 2) / TH, v0 = 1 - ((Math.floor(k / COLS) + 1) * SH - 2) / TH;
+    const A = [a[0], y0, a[1]], B = [b[0], y0, b[1]], C = [b[0], y1, b[1]], D = [a[0], y1, a[1]];
+    for (const [p, uv] of [[A, [u0, v0]], [B, [u1, v0]], [C, [u1, v1]], [A, [u0, v0]], [C, [u1, v1]], [D, [u0, v1]]]) { P.push(...p); N.push(nrm[0], 0, nrm[1]); U.push(...uv); }
+  };
+  let made = 0;
+  for (const h of list) {
+    const g = h.p; let best = null;
+    for (let i = 0; i < g.length; i++) {
+      const a = g[i], b = g[(i + 1) % g.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 2.4) continue;
+      let nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+      if (nx * (mx - h.x) + nz * (mz - h.z) < 0) (nx = -nx), (nz = -nz);
+      const sc = near(mx + nx * 2, mz + nz * 2) - (near(mx, mz) - near(mx + nx * 2, mz + nz * 2) > 0.5 ? 3 : 0) - Math.min(L, 12) * 0.15;
+      if (!best || sc < best.sc) best = { sc, a, b, L, nx, nz };
+    }
+    if (!best) continue;
+    const { L, nx, nz } = best, rx = nz, rz = -nx; // 벽을 마주 본 사람의 오른쪽
+    let [a, b] = [best.a, best.b]; if ((b[0] - a[0]) * rx + (b[1] - a[1]) * rz < 0) [a, b] = [b, a];
+    const yb = baseY(world, g), fh = h.kind === 1 ? 2.9 : 3.4, at = (t, o) => [a[0] + (b[0] - a[0]) * t + nx * o, a[1] + (b[1] - a[1]) * t + nz * o];
+    const floors = new Map(); for (const s of h.shops) { const f = Math.min(s.f, Math.max(1, h.lv)); (floors.get(f) || floors.set(f, []).get(f)).push(s); }
+    for (const [f, F] of floors) {
+      const m = Math.min(F.length, Math.max(1, Math.floor(L / (f === 1 ? 2.2 : 2.8)))), span = f === 1 ? L : L * 0.82, w = span / m, t0 = (L - span) / 2 / L;
+      const y0 = f === 1 ? yb + 2.55 : yb + (f - 1) * fh + fh * 0.18, y1 = f === 1 ? yb + 3.4 : y0 + Math.min(0.85, fh * 0.3);
+      for (let j = 0; j < m; j++) {
+        const k = slot.get(F[j].n + '|' + F[j].c); if (k === undefined) continue;
+        const ww = Math.min(w - 0.3, f === 1 ? 8 : 5.5), c = t0 + ((j + 0.5) * w) / L;
+        quad(at(c - ww / 2 / L, 0.14), at(c + ww / 2 / L, 0.14), y0, y1, [nx, nz], k); made++;
+      }
+    }
+  }
+  const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); G.computeBoundingSphere();
+  const m = new THREE.Mesh(G, mat({ map: tex, roughness: 0.55 }, { emis: 'totalEmissiveRadiance += diffuseColor.rgb * (.06 + 1.6 * smoothstep(.12, 1., uNight));' }));
+  m.matrixAutoUpdate = false; m.receiveShadow = true; scene.add(m);
+  return made;
+}
+
+// ---- 신호등: 전국신호등표준데이터의 실제 자리. 차량 신호는 길 위로 뻗은 팔에 가로 등, 보행자 신호는 세로 두 칸 ----
+export function buildSignals(scene, world, K) {
+  const { map } = world; if (!map.signals?.length) return 0;
+  const L = [], A = [], N = [], tmp = {}, put = [], solids = [];
+  const lamp = (x, y, z, ry, kind, ph) => { const g = new THREE.CylinderGeometry(0.13, 0.13, 0.05, 14).rotateX(Math.PI / 2).translate(0, 0, -0.02).rotateY(ry).translate(x, y, z).toNonIndexed(); const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { L.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(n.getX(i), n.getY(i), n.getZ(i)); A.push(kind, ph); } };
+  const local = (bx, bz, ry, x, z) => [bx + Math.cos(ry) * x + Math.sin(ry) * z, bz - Math.sin(ry) * x + Math.cos(ry) * z];
+  for (const s of map.signals) {
+    const n = world.near(s.x, s.z, tmp); if (!n.road) continue;
+    const p = n.road.path, i = n.i; if (p.kind?.[i]) continue;
+    const sg = n.lat >= 0 ? 1 : -1, ped = s.t === 2, lat = sg * Math.max(Math.abs(n.lat), ped ? 8.6 : 9.2), x = p.x[i] + p.nx[i] * lat, z = p.z[i] + p.nz[i] * lat;
+    if (put.some((q) => q[2] === ped && Math.hypot(q[0] - x, q[1] - z) < (ped ? 3 : 6))) continue;
+    put.push([x, z, ped]);
+    const y = world.heightAt(x, z) - 0.1, ph = ((Math.floor(i / 30) * 0.37) % 1 + 1) % 1;
+    if (ped) { // 길 건너편을 봄
+      const ry = Math.atan2(sg * p.nx[i], sg * p.nz[i]);
+      K.at(x, y, z, ry); K.cyl('metal', 0.09, 0.08, 3.5, 0, 0, 0, 8); K.box('dark', 0.42, 0.86, 0.26, 0, 2.55, -0.18);
+      const [lx, lz] = local(x, z, ry, 0, -0.32); lamp(lx, y + 3.17, lz, ry, 4, ph); lamp(lx, y + 2.78, lz, ry, 5, ph);
+    } else { // 오는 차를 마주 봄. 팔은 길 가운데 쪽으로
+      const ry = Math.atan2(p.tx[i], p.tz[i]) + (sg > 0 ? 0 : Math.PI), arm = Math.max(3.5, Math.abs(lat) - 2.6), nl = s.t === 3 ? 1 : Math.max(2, s.n), hw = nl * 0.42 + 0.26, hx = arm - 0.4 - hw / 2;
+      K.at(x, y, z, ry); K.cyl('metal', 0.17, 0.13, 6.7, 0, 0, 0, 10); K.box('metal', arm, 0.2, 0.2, arm / 2, 6.05, 0); K.box('metal', arm * 0.55, 0.08, 0.08, arm * 0.3, 5.75, 0, 0);
+      K.box('dark', hw, 0.52, 0.34, hx, 5.55, 0); K.box('dark', hw, 0.06, 0.3, hx, 6.07, -0.22);
+      const kinds = s.t === 3 ? [6] : nl === 2 ? [0, 2] : nl === 3 ? [0, 1, 2] : [0, 1, 3, 2];
+      kinds.forEach((kd, j) => { const [lx, lz] = local(x, z, ry, hx + hw / 2 - 0.34 - j * 0.42, -0.19); lamp(lx, y + 5.81, lz, ry, kd, ph); });
+      solids.push({ x, z, r: 0.5 });
+    }
+  }
+  if (L.length) {
+    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(L, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); G.setAttribute('aL', new THREE.Float32BufferAttribute(A, 2)); G.computeBoundingSphere();
+    // 36초에 한 바퀴: 녹색 → 황색 → 적색. 좌회전 화살표는 녹색 끝 무렵, 보행 녹색은 차량 적색일 때(끝에 깜빡임)
+    const m = new THREE.Mesh(G, mat({ roughness: 0.3 }, {
+      vh: 'attribute vec2 aL; varying vec2 vL;', v: 'vL = aL;', fh: 'varying vec2 vL; vec3 gLc; float gOn;',
+      color: `float k = vL.x, ph = fract(uTime / 36. + vL.y), bl = step(.5, fract(uTime * 1.6));
+        gOn = k < .5 ? step(.68, ph) : k < 1.5 ? step(.6, ph) * step(ph, .68) : k < 2.5 ? step(ph, .6) : k < 3.5 ? step(.44, ph) * step(ph, .6) : k < 4.5 ? 1. - step(.7, ph) * step(ph, .97) : k < 5.5 ? step(.7, ph) * step(ph, .97) * (ph > .88 ? bl : 1.) : bl;
+        gLc = k < .5 || (k > 3.5 && k < 4.5) ? vec3(1., .09, .04) : k < 1.5 || k > 5.5 ? vec3(1., .6, .04) : vec3(.08, 1., .6);
+        diffuseColor.rgb = gLc * (.05 + .12 * gOn);`,
+      emis: 'totalEmissiveRadiance += gLc * gOn * 3.5;',
+    }));
+    m.matrixAutoUpdate = false; scene.add(m);
+  }
+  return { n: put.length, solids };
 }

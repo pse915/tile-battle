@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mat, canvasTex } from './gfx.js';
 import { rng } from './course.js';
 import { materials, Kit, hall, wall, plain, chevrons } from './landmarks.js';
-import { buildCity, buildBridges, buildTunnels, buildPoles, beam } from './city.js';
+import { buildCity, buildBridges, buildTunnels, buildPoles, buildSigns, buildSignals, beam } from './city.js';
 
 const V2 = (a) => a.map((q) => new THREE.Vector2(...q));
 const label = (text, o = {}) => canvasTex(o.w || 1024, o.h || 128, (c, w, h) => {
@@ -56,7 +56,7 @@ export async function buildCoastal(scene, world, onStep) {
   const off = (p, a, f, s = 0) => [p.x + Math.sin(a) * f + Math.cos(a) * s, p.z + Math.cos(a) * f - Math.sin(a) * s];
   const okSea = (x, z, d = -6) => world.shore(x, z) < d && world.roadDist(x, z) > 18;
 
-  solids.push(...buildCity(scene, world)); buildPoles(scene, world); onStep(0.4); await tick();
+  solids.push(...buildCity(scene, world)); buildPoles(scene, world); buildSigns(scene, world); { const q = buildSignals(scene, world, K); if (q) solids.push(...q.solids); } done(); onStep(0.4); await tick();
   buildBridges(scene, world, K, done); buildTunnels(scene, world, K); done(); onStep(0.55); await tick();
 
   // ---- 고깃배 ----

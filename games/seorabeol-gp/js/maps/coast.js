@@ -21,6 +21,11 @@ export function coastMap(J) {
   // ---- 건물과 골목 풀기 ----
   const houses = [], streets = [], b = plain(J.bld), s = plain(J.streets);
   for (let i = 0; i < b.length; i += 3 + b[i + 2] * 2) { const p = []; for (let k = 0; k < b[i + 2]; k++) p.push([b[i + 3 + k * 2] / 5, b[i + 4 + k * 2] / 5]); houses.push({ kind: b[i], lv: b[i + 1], p, x: p.reduce((a, q) => a + q[0], 0) / p.length, z: p.reduce((a, q) => a + q[1], 0) / p.length }); }
+  // 공공데이터: 실제 가게(건물마다 [층, 이름, 업종]), 신호등, 횡단보도. 1층에 가게가 있는 건물은 상가 모양으로
+  if (J.shops) { const d = plain(J.shops.d); for (let i = 0; i < d.length; i += 4) { const h = houses[d[i]]; if (h) (h.shops ||= []).push({ f: d[i + 1], n: J.shops.names[d[i + 2]], c: d[i + 3] }); } }
+  for (const h of houses) if (h.shops?.some((q) => q.f === 1) && h.kind !== 1) { h.kind = 2; h.lv = Math.max(h.lv, ...h.shops.map((q) => q.f)); }
+  const pts = (s, k) => { const d = s ? plain(s) : [], o = []; for (let i = 0; i < d.length; i += k) o.push(Array.from(d.subarray(i, i + k))); return o; };
+  const signals = pts(J.sig, 4).map(([x, z, t, n]) => ({ x: x / 5, z: z / 5, t, n })), cross = pts(J.cw, 2).map(([x, z]) => ({ x: x / 5, z: z / 5 }));
   // 따로 빚어 세우는 명소 자리의 건물은 뺌
   for (let i = houses.length; i--; ) { const h = houses[i], r = Math.max(...h.p.map((q) => Math.hypot(q[0] - h.x, q[1] - h.z))); if (J.places.some((q) => q.r && Math.hypot(q.x - h.x, q.z - h.z) < q.r * 0.8 * scale + r * 0.6)) houses.splice(i, 1); }
   for (let i = 0; i < s.length; i += 2 + s[i + 1] * 2) { const p = []; for (let k = 0; k < s[i + 1]; k++) p.push([s[i + 2 + k * 2] / 5, s[i + 3 + k * 2] / 5]); streets.push({ w: s[i] / 10, p }); }
@@ -50,6 +55,7 @@ export function coastMap(J) {
   for (const q of J.places) if (q.id === 'hs-turtle') for (let d = 0; d < 600; d += 5) { const a = d * 0.7, x = q.x - d * 0.2 + Math.cos(a) * d, z = q.z + Math.sin(a) * d; if (shore(x, z) < -20) { q.x = x; q.z = z; break; } } // 등대는 물 위 암초에
   const map = {
     id: J.id, data: J, coast: true, bounds: B, places: J.places, spots: J.spots, houses, streets, rivers: rv, spans: J.spans, sea: SEA, scale, quay: true, urban, street, river, busy,
+    real: !!J.shops, signals, cross,
     tex: { data: tex, w: tw, h: th }, demAt,
     waters: [{ y: SEA, box: [x0, z0, x1, z1], st: cell * 2, sea: true }],
     layout: () => ({ paths: [path], roads: [{ path, from: 0, to: path.open ? path.n - 1 : path.n, closed: !path.open }] }),
@@ -67,7 +73,7 @@ export function coastMap(J) {
     rail(p, i, at, w) {
       const k = kind[i]; if (k) return k === 1 ? 4 : 3;
       const a = at(11), c = at(17), e = at(24);
-      if (Math.min(street(...a), street(...at(14))) < 0.5) return urban(...c) > 0.25 ? 6 : 0; // 골목 입구는 방호벽으로 막음
+      if (Math.min(street(...a), street(...at(14))) < 0.5) return 3; // 교차로와 골목 입구는 실제처럼 트여 보이게: 보이지 않는 벽만
       if (Math.min(shore(...a), shore(...c), shore(...e)) < 2) return urban(p.x[i], p.z[i]) > 0.3 ? 2 : 1;
       if (Math.max(urban(...c), urban(...e)) > 0.3) return 5;
       return p.y[i] > SEA + 22 || w.heightAt(...at(20)) < p.y[i] - 2.5 || rv.length && river(...c) < 4 ? 1 : 0;

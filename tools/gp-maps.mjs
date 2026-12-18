@@ -68,6 +68,31 @@ async function elev(lon, lat, z) {
   return lerp(lerp(await at(i, j), await at(i + 1, j), X - i), lerp(await at(i, j + 1), await at(i + 1, j + 1), X - i), Y - j);
 }
 
+// ---------------------------------------------------------------- 공공데이터 (RAW/pub 폴더)
+//  shops.csv: 소상공인시장진흥공단 상가(상권)정보, <시>-light.csv: 전국신호등표준데이터, <시>-cross.csv: 전국횡단보도표준데이터 (공공데이터포털, 이용 제한 없음)
+const CITY = { ty: '통영시', gj: '거제시', gy: '경주시' }, pubs = new Map();
+const csv = (f) => {
+  if (!fs.existsSync(f)) return [];
+  const t = fs.readFileSync(f, 'utf8').replace(/^﻿/, '').split(/\r?\n/).filter(Boolean);
+  const split = (l) => { const o = []; let c = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === ',' && !q) { o.push(c); c = ''; } else c += ch; } o.push(c); return o; };
+  const h = split(t[0]); return t.slice(1).map((l) => { const v = split(l); return Object.fromEntries(h.map((k, i) => [k, v[i]])); });
+};
+const CAT = { 음식: 1, 소매: 2, 교육: 3, 보건의료: 4, '수리·개인': 5, 숙박: 6, '예술·스포츠': 7, 부동산: 8, '과학·기술': 9, '시설관리·임대': 9 };
+function readPub(RAW, city) {
+  if (pubs.has(city)) return pubs.get(city);
+  const dir = path.join(RAW, 'pub'), name = CITY[city];
+  const shops = csv(path.join(dir, 'shops.csv')).filter((r) => r['시군구명'] === name).map((r) => {
+    const fl = String(r['층정보'] || '').trim(), f = /^(B|지하)/i.test(fl) ? -1 : parseInt(fl, 10) || 1;
+    return { n: (r['상호명'] || '').replace(/\s+/g, ' ').trim().slice(0, 14), f, c: CAT[r['상권업종대분류명']] || 0, lon: +r['경도'], lat: +r['위도'] };
+  }).filter((s) => s.n && s.f > 0 && s.f < 30 && s.lon && s.lat);
+  // t: 1 차량, 2 보행자, 3 점멸. n: 등 개수
+  const lights = csv(path.join(dir, `${city}-light.csv`)).map((r) => ({ lon: +r['경도'], lat: +r['위도'], t: /^황색$/.test(r['신호등화순서']) ? 3 : r['신호등구분'] === '2' ? 2 : 1, n: clamp(+r['신호등색종류'] || 3, 1, 5) })).filter((r) => r.lon && r.lat);
+  const cross = csv(path.join(dir, `${city}-cross.csv`)).map((r) => ({ lon: +r['경도'], lat: +r['위도'] })).filter((r) => r.lon && r.lat);
+  const o = { shops, lights, cross }; pubs.set(city, o);
+  console.log(`   ${name} 가게 ${shops.length}, 신호등 ${lights.length}, 횡단보도 ${cross.length}`);
+  return o;
+}
+
 // ---------------------------------------------------------------- 길 찾기
 function route(W, pts, { only = /trunk|primary|secondary|tertiary|residential|unclassified|living_street/, dir } = {}) {
   const K = Math.cos((34.9 * Math.PI) / 180) * 111320, N = 111320, cost = { trunk: 0.8, primary: 0.8, secondary: 0.85, tertiary: 0.9, residential: 1.15, unclassified: 1.05, living_street: 1.3 };
@@ -269,12 +294,45 @@ async function make(id, C) {
     if (k === 5 && lv > 2) k = 2;
     B.push(k, Math.min(45, Math.round(lv)), g.length, ...g.flatMap((p) => [Math.round(p[0] * 5), Math.round(p[1] * 5)])); nb++;
   }
+  // ---- 공공데이터: 가게(소상공인 상가정보), 신호등·횡단보도(전국 표준데이터). 위치는 그대로, 가게는 들어 있는 건물에 붙임 ----
+  const G = new Map(), put = (x, z, r) => { for (let i = Math.floor((x - r) / 4); i <= (x + r) / 4; i++) for (let j = Math.floor((z - r) / 4); j <= (z + r) / 4; j++) G.set(i * 10007 + j, 1); }, hit = (x, z) => G.has(Math.floor(x / 4) * 10007 + Math.floor(z / 4));
+  for (const t of streets) for (let i = 1; i < t.p.length; i++) for (let k = 0; k <= 3; k++) put(lerp(t.p[i - 1][0], t.p[i][0], k / 3), lerp(t.p[i - 1][1], t.p[i][1], k / 3), t.w / 2);
+  const polys = () => { const o = []; for (let i = 0; i < B.length; i += 3 + B[i + 2] * 2) { const g = []; for (let k = 0; k < B[i + 2]; k++) g.push([B[i + 3 + k * 2] / 5, B[i + 4 + k * 2] / 5]); o.push(g); } return o; };
+  const mark = (g) => { g.forEach((p, k) => { const e = g[(k + 1) % g.length], L = Math.hypot(e[0] - p[0], e[1] - p[1]); for (let d = 0; d <= L; d += 3) put(lerp(p[0], e[0], d / (L || 1)), lerp(p[1], e[1], d / (L || 1)), 1); }); put(g.reduce((a, p) => a + p[0], 0) / g.length, g.reduce((a, p) => a + p[1], 0) / g.length, 5); };
+  for (const g of polys()) mark(g);
+  const pub = C.city && readPub(RAW, C.city), SH = [], NAMES = [], SIG = [], CW = [];
+  let made = 0, shopB = 0;
+  if (pub) {
+    const lines = [{ p: X.map((x, i) => [x, Z[i]]) }, ...streets];
+    const facing = (x, z) => { let b = null, bd = 1e9; for (const l of lines) for (let i = 1; i < l.p.length; i++) { const a = l.p[i - 1], c = l.p[i]; if (Math.abs(a[0] - x) > 90 && Math.abs(c[0] - x) > 90) continue; const dx = c[0] - a[0], dz = c[1] - a[1], L2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / L2, 0, 1), e = Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z); if (e < bd) { bd = e; const L = Math.sqrt(L2); b = [dx / L, dz / L, a[0] + dx * t, a[1] + dz * t]; } } return b; };
+    const inPoly = (g, x, z) => { let c = false; for (let i = 0, j = g.length - 1; i < g.length; j = i++) if (g[i][1] > z !== g[j][1] > z && x < ((g[j][0] - g[i][0]) * (z - g[i][1])) / (g[j][1] - g[i][1]) + g[i][0]) c = !c; return c; };
+    const edge = (g, x, z) => { let m = 1e9; g.forEach((p, k) => { const e = g[(k + 1) % g.length], dx = e[0] - p[0], dz = e[1] - p[1], t = clamp(((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); m = Math.min(m, Math.hypot(p[0] + dx * t - x, p[1] + dz * t - z)); }); return m; };
+    // 가게: 길에서 45m 안. 들어 있는 건물이 자료에 없으면 그 자리에 작은 상가를 세움
+    const S0 = pub.shops.map((s) => ({ ...s, q: xz([s.lon, s.lat]) })).filter((s) => inside(...s.q, -20) && roadDist(...s.q) < 45 * Math.max(sc, 0.8));
+    let P = polys(); const own = new Map();
+    for (const s of S0) {
+      let b = -1, bd = 7;
+      P.forEach((g, k) => { if (Math.abs(g[0][0] - s.q[0]) > 120 || Math.abs(g[0][1] - s.q[1]) > 120) return; const e = inPoly(g, ...s.q) ? 0 : edge(g, ...s.q); if (e < bd) (bd = e), (b = k); });
+      if (b < 0) {
+        const f = facing(...s.q); if (!f) continue;
+        const [ux, uz, fx, fz] = f, w = 9, dp = 11; let nx = s.q[0] - fx, nz = s.q[1] - fz; const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+        let cx = s.q[0], cz = s.q[1]; const need = (roadDist(cx, cz) < 30 ? 13.2 : 4.5) + dp / 2; if (nl < need) { cx = fx + nx * need; cz = fz + nz * need; }
+        const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [cx + (ux * u * w) / 2 + (nx * v * dp) / 2, cz + (uz * u * w) / 2 + (nz * v * dp) / 2]);
+        let bad = q.some((p) => roadDist(...p) < 12.4 || sdAt(...p) < 3 || !inside(...p, -30));
+        for (let u = 0.15; u < 1 && !bad; u += 0.2) for (let v = 0.2; v < 1; v += 0.25) if (hit(q[0][0] + (q[1][0] - q[0][0]) * u + (q[3][0] - q[0][0]) * v, q[0][1] + (q[1][1] - q[0][1]) * u + (q[3][1] - q[0][1]) * v)) { bad = true; break; }
+        if (bad) continue;
+        let ar = 0; q.forEach((p, k) => { const e = q[(k + 1) % 4]; ar += p[0] * e[1] - e[0] * p[1]; }); if (ar > 0) q.reverse();
+        B.push(2, clamp(Math.max(2, s.f), 2, 5), 4, ...q.flatMap((p) => [Math.round(p[0] * 5), Math.round(p[1] * 5)])); mark(q); P.push(q); b = P.length - 1; shopB++;
+      }
+      const L = own.get(b) || own.set(b, []).get(b); if (L.some((o) => o.n === s.n)) continue; L.push(s);
+    }
+    for (const [b, L] of own) for (const s of L.slice(0, 14)) { let k = NAMES.indexOf(s.n); if (k < 0) k = NAMES.push(s.n) - 1; SH.push(b, s.f, k, s.c); }
+    // 신호등과 횡단보도: 길 가운데에서 24m 안
+    for (const r of pub.lights) { const q = xz([r.lon, r.lat]); if (roadDist(...q) < 24 * Math.max(sc, 0.8)) SIG.push(Math.round(q[0] * 5), Math.round(q[1] * 5), r.t, r.n); }
+    for (const r of pub.cross) { const q = xz([r.lon, r.lat]); if (roadDist(...q) < 16 * Math.max(sc, 0.8)) CW.push(Math.round(q[0] * 5), Math.round(q[1] * 5)); }
+  }
   // 건물 자료가 비어 있는 곳은 골목을 따라 집과 가게를 채움 (자리는 어림한 것)
-  let made = 0;
   if (C.fill) {
-    const G = new Map(), put = (x, z, r) => { for (let i = Math.floor((x - r) / 4); i <= (x + r) / 4; i++) for (let j = Math.floor((z - r) / 4); j <= (z + r) / 4; j++) G.set(i * 10007 + j, 1); }, hit = (x, z) => G.has(Math.floor(x / 4) * 10007 + Math.floor(z / 4));
-    for (const t of streets) for (let i = 1; i < t.p.length; i++) for (let k = 0; k <= 3; k++) put(lerp(t.p[i - 1][0], t.p[i][0], k / 3), lerp(t.p[i - 1][1], t.p[i][1], k / 3), t.w / 2);
-    for (let i = 0; i < B.length; i += 3 + B[i + 2] * 2) { const g = []; for (let k = 0; k < B[i + 2]; k++) g.push([B[i + 3 + k * 2] / 5, B[i + 4 + k * 2] / 5]); g.forEach((p, k) => { const e = g[(k + 1) % g.length], L = Math.hypot(e[0] - p[0], e[1] - p[1]); for (let d = 0; d <= L; d += 3) put(lerp(p[0], e[0], d / (L || 1)), lerp(p[1], e[1], d / (L || 1)), 1); }); put(g.reduce((a, p) => a + p[0], 0) / g.length, g.reduce((a, p) => a + p[1], 0) / g.length, 5); }
     for (const o of C.places || []) if (o.r) put(...xz(o.at), o.r * sc);
     for (const o of C.clear || []) put(...xz(o), o[2] * sc);
     let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, zones = C.fill.map((z) => ({ ...z, c: xz(z.at), r: z.r * sc }));
@@ -306,7 +364,9 @@ async function make(id, C) {
     h: { st: HS, w: hw, h: hd, d: pack(Array.from(H, (v) => v * 10)) }, sd: { st: CS, w: cw, h: cd, d: pack(sd) }, far: { st: FS, n: fn, x: fx, z: fz, d: pack(F) },
     path: { n, x: pack(X.map((v) => v * 6)), z: pack(Z.map((v) => v * 6)), y: pack(Y.map((v) => v * 50)), k: Buffer.from(T).toString('base64') },
     streets: plain(ST), bld: plain(B), spans, rivers, places, spots,
+    ...(pub ? { shops: { names: NAMES, d: plain(SH) }, sig: plain(SIG), cw: plain(CW) } : {}),
   }));
+  if (pub) console.log(`   가게 ${SH.length / 4}곳(이름 ${NAMES.length}), 가게 때문에 세운 건물 ${shopB}, 신호등 ${SIG.length / 4}, 횡단보도 ${CW.length / 2}`);
 
   let L = 0, ms = 0, mr = 1e9, wet = 0; const runs = [];
   for (let i = 0; i < (closed ? n : n - 1); i++) { const j = (i + 1) % n; L += Math.hypot(X[j] - X[i], Z[j] - Z[i]); ms = Math.max(ms, Math.abs(Y[j] - Y[i]) / 2); }
