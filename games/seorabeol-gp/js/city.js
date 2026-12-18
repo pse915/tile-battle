@@ -147,9 +147,10 @@ export function buildCity(scene, world) {
           if (k !== 1 && r() < 0.6) bx(h.x + c * u * 2 - s * u, h.z + s * u * 2 + c * u, 1.5, 1.5, 1.7, 5, r() < 0.6 ? 0.7 : 0.1);
         }
       }
-      if (!far && k < 4 && world.roadDist(h.x, h.z) < h.r + 60) { // 입체 장식: 층 띠, 옥상 난간, 차양, 돌출 간판, 실외기
+      if (!far && k < 4 && world.roadDist(h.x, h.z) < h.r + (k === 3 ? 120 : 60)) { // 관공서·학교는 수가 적고 커서 더 멀리까지 // 입체 장식: 층 띠, 옥상 난간, 차양, 돌출 간판, 실외기
         const fh = k === 0 || k === 1 ? 2.9 : 3.4, wc = [0.62, 0.6, 0.57], pc = k === 1 ? [0.75, 0.74, 0.7] : [0.7, 0.68, 0.64];
         let cx = 0, cz = 0; for (const p of g) { cx += p[0] / g.length; cz += p[1] / g.length; }
+        let gi = -1; if (k === 3) { let bd = 1e9; for (let j = 0; j < g.length; j++) { if (e(j) < 12) continue; const q = g[(j + 1) % g.length], d = world.roadDist((g[j][0] + q[0]) / 2, (g[j][1] + q[1]) / 2); if (d < bd) { bd = d; gi = j; } } } // 현관은 길에 가장 가까운 긴 면
         for (let i = 0; i < g.length; i++) {
           const a = g[i], b = g[(i + 1) % g.length], l = e(i); if (l < 2.5) continue;
           const t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; let o = [t[1], -t[0]]; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; if ((mx - cx) * o[0] + (mz - cz) * o[1] < 0) o = [-o[0], -o[1]];
@@ -168,7 +169,7 @@ export function buildCity(scene, world) {
           if (k === 3 && l >= 8) { // 관공서·학교: 층마다 가로 유리 띠, 흰 벽 띠, 정면 현관 캐노피, 국기 게양대
             const gl = [0.16, 0.22, 0.27], wh = [0.9, 0.89, 0.85], cn = [0.68, 0.67, 0.64];
             for (let f = 0; f < lv; f++) { const y = yb + f * fh; dbox(a[0], a[1], t, o, 0.5, l - 0.5, y + 0.95, y + 2.55, 0.01, 0.07, gl); dbox(a[0], a[1], t, o, 0.2, l - 0.2, y + 2.55, y + fh + 0.95, 0.01, 0.12, wh); for (let m = 0.5; m < l - 0.5; m += 1.8) dbox(a[0], a[1], t, o, m, m + 0.07, y + 0.95, y + 2.55, 0.01, 0.11, [0.6, 0.62, 0.64]); }
-            if (front && l >= 12 && !h._gate) { h._gate = 1; const c = l / 2; dbox(a[0], a[1], t, o, c - 3.2, c + 3.2, yb + 3.05, yb + 3.4, 0, 3.4, cn); for (const q of [-2.8, 2.8]) dbox(a[0], a[1], t, o, c + q - 0.2, c + q + 0.2, yb, yb + 3.05, 3.0, 3.4, cn); dbox(a[0], a[1], t, o, c - 1.6, c + 1.6, yb, yb + 2.6, 0.02, 0.1, [0.25, 0.3, 0.33]);
+            if (i === gi && !h._gate) { /* 길에 가장 가까운 긴 면에 현관 */ h._gate = 1; const c = l / 2; dbox(a[0], a[1], t, o, c - 3.2, c + 3.2, yb + 3.05, yb + 3.4, 0, 3.4, cn); for (const q of [-2.8, 2.8]) dbox(a[0], a[1], t, o, c + q - 0.2, c + q + 0.2, yb, yb + 3.05, 3.0, 3.4, cn); dbox(a[0], a[1], t, o, c - 1.6, c + 1.6, yb, yb + 2.6, 0.02, 0.1, [0.25, 0.3, 0.33]);
               [[-6, [0.95, 0.95, 0.95]], [-4.8, [0.2, 0.35, 0.65]], [-3.6, [0.9, 0.9, 0.85]]].forEach(([q, fc]) => { const u = c + q - 3.5, px = a[0] + t[0] * u + o[0] * 7, pz = a[1] + t[1] * u + o[1] * 7; if (world.roadDist(px, pz) < 11 || (world.map.street && world.map.street(px, pz) < 1)) return; dbox(a[0], a[1], t, o, u, u + 0.1, yb, yb + 9, 7, 7.1, [0.75, 0.76, 0.78]); dbox(a[0], a[1], t, o, u + 0.1, u + 1.6, yb + 7.9, yb + 8.9, 7.03, 7.07, fc); }); } // 국기 게양대 3개
             continue;
           }
