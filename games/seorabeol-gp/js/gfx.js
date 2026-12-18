@@ -103,7 +103,7 @@ vec3 bump(vec3 n, float h, float k){
   vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
   vec3 r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1);
   vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-  return normalize(abs(det) * n - k * .06 * g);
+  vec3 r = abs(det) * n - k * .06 * g; return dot(r, r) > 1e-20 ? normalize(r) : n; // 길이 0이면 깨진 값(NaN)이 나와 하얀 점이 되는 칩이 있음
 }`;
 
 /** 이어 붙는 잡음 무늬. R 잔결, G 뭉게뭉게, B 자갈, A 흰 점 */

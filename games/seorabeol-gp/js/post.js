@@ -11,7 +11,9 @@ export class Post {
     this.q = new THREE.Mesh(tri); this.q.frustumCulled = false; this.scene.add(this.q);
     const M = (u, fs) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: 'varying vec2 vUv;' + fs, depthTest: false, depthWrite: false });
     this.down = M({ t: { value: null }, px: { value: new THREE.Vector2() }, cut: { value: 0 } }, `uniform sampler2D t; uniform vec2 px; uniform float cut;
-      vec3 g(vec2 o){ return min(texture2D(t, vUv + o * px).rgb, vec3(40.)); }
+      // 일부 그래픽 칩에서 생기는 깨진 값(NaN·무한)이 빛 번짐에 퍼져 하얀 점이 되지 않게 0으로
+      vec3 ok(vec3 c){ return (any(isnan(c)) || any(isinf(c))) ? vec3(0.) : clamp(c, 0., 40.); }
+      vec3 g(vec2 o){ return ok(texture2D(t, vUv + o * px).rgb); }
       void main(){ vec3 c = g(vec2(0.)) * 4. + g(vec2(1., 1.)) + g(vec2(-1., 1.)) + g(vec2(1., -1.)) + g(vec2(-1., -1.)); c /= 8.;
         if (cut > 0.) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(cut, cut * 2.4, l); } gl_FragColor = vec4(c, 1.); }`);
     this.up = M({ t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() } }, `uniform sampler2D t, b; uniform vec2 px;
@@ -22,17 +24,18 @@ export class Post {
     this.fin = M(this.u, `uniform sampler2D t, b, d; uniform float exp, bloom, blur, time, fade, aa; uniform vec2 vp, nf, px; uniform vec3 sun, sunC, warm;
       float dist(vec2 u){ float z = texture2D(d, u).r; return nf.x * nf.y / (nf.y - z * (nf.y - nf.x)); }
       vec3 aces(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
+      vec3 tx(vec2 u){ vec3 c = texture2D(t, u).rgb; return (any(isnan(c)) || any(isinf(c))) ? vec3(0.) : max(c, 0.); } // 깨진 값(NaN) 막기
       float lu(vec3 c){ return dot(min(c, vec3(1.)), vec3(.3, .59, .11)); }
       void main(){
-        vec3 c = texture2D(t, vUv).rgb;
+        vec3 c = tx(vUv);
         if (aa > .5) { // 값싼 계단 줄이기
-          vec3 a1 = texture2D(t, vUv + px * vec2(-.5, -.5)).rgb, a2 = texture2D(t, vUv + px * vec2(.5, .5)).rgb, a3 = texture2D(t, vUv + px * vec2(.5, -.5)).rgb, a4 = texture2D(t, vUv + px * vec2(-.5, .5)).rgb;
+          vec3 a1 = tx(vUv + px * vec2(-.5, -.5)), a2 = tx(vUv + px * vec2(.5, .5)), a3 = tx(vUv + px * vec2(.5, -.5)), a4 = tx(vUv + px * vec2(-.5, .5));
           float l1 = lu(a1), l2 = lu(a2), l3 = lu(a3), l4 = lu(a4), mn = min(min(l1, l2), min(l3, l4)), mx = max(max(l1, l2), max(l3, l4));
           c = mix(c, (a1 + a2 + a3 + a4) * .25, smoothstep(.04, .2, (mx - mn) * exp));
         }
         if (blur > .002) {
           vec2 v = vUv - vp; float m = smoothstep(.05, .62, length(v * vec2(1.35, 1.))) * blur * smoothstep(7.5, 12., dist(vUv));
-          if (m > .002) { float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5) - .5; float w = 1.; for (int i = 1; i < 7; i++) { vec2 u = vUv - v * m * (float(i) + j) / 6.; float k = smoothstep(6., 10., dist(u)); c += texture2D(t, u).rgb * k; w += k; } c /= w; }
+          if (m > .002) { float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5) - .5; float w = 1.; for (int i = 1; i < 7; i++) { vec2 u = vUv - v * m * (float(i) + j) / 6.; float k = smoothstep(6., 10., dist(u)); c += tx(u) * k; w += k; } c /= w; }
         }
         vec3 bl = texture2D(b, vUv).rgb; c += bl * bloom;
         if (sun.z > .01) { vec2 s = (sun.xy - vUv) * .16; vec3 g = vec3(0.); vec2 u = vUv; float w = 1.; for (int i = 0; i < 9; i++) { u += s; g += texture2D(b, u).rgb * w; w *= .86; } c += g * .014 * sun.z; }
