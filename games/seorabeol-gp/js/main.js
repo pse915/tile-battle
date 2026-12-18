@@ -308,17 +308,6 @@ function updateCamera(dt) {
 // ---------------------------------------------------------------- 매 프레임
 let last = 0, now = 0, lastHud = '', noteT = 0, slow = { n: 0, t: 0, good: 0 };
 const proj = new THREE.Vector3(), look = new THREE.Vector3();
-/** 진단: 주소 끝에 ?off=shadow,ground,glow,aa,grass,refl,fx,bump 처럼 붙이면 그 기능만 꺼서 어느 것이 화면 문제를 내는지 가려냄 */
-const OFF = new Set((new URLSearchParams(location.search).get('off') || '').split(',').filter(Boolean));
-function offDbg() {
-  if (OFF.has('shadow')) renderer.shadowMap.enabled = false;
-  if (OFF.has('glow')) post.u.bloom.value = 0, post.u.sun.value.z = 0;
-  if (OFF.has('aa')) post.u.aa.value = 0;
-  if (OFF.has('grass')) trees.grass.m.visible = false;
-  if (OFF.has('fx') && fx.pts) fx.pts.visible = false;
-  if (OFF.has('ground') || OFF.has('bump')) scene.traverse((o) => { if (!o.isMesh) return; if (OFF.has('ground') && o.material?.type === 'MeshLambertMaterial' && o.castShadow) o.castShadow = false; });
-  if (OFF.has('bump')) G.uNoBump.value = 1;
-}
 function frame(ms) {
   const t0 = performance.now();
   const raw = (ms - last) / 1000; last = ms; const dt = clamp(raw, 0.001, 0.1), v = document.body.dataset.view, live = v === 'race' || (v === 'result' && race.state === 'done') || (v === 'pause' && !!race.net);
@@ -351,8 +340,7 @@ function frame(ms) {
   post.u.blur.value = S.shake && live ? clamp((Math.abs(me.b.vx) - 18) / 70, 0, 1) * (camMode ? 0.115 : 0.03) : 0; post.u.vp.value.set(0.5, 0.52);
   cullModels(camera, LOD.R); renderer.shadowMap.needsUpdate = quality >= 2 || (++frameN & 1) === 0 || !sun.shadow.map; // 낮은 화질에선 그림자를 한 프레임 걸러 그림
   gpuT?.begin();
-  if (OFF.size) offDbg();
-  if (Q[quality].refl && sun.shadow.map && !OFF.has('refl')) water.reflect(renderer, scene, camera, [fx.pts, trees.grass.m].filter(Boolean)); else water.off();
+  if (Q[quality].refl && sun.shadow.map) water.reflect(renderer, scene, camera, [fx.pts, trees.grass.m].filter(Boolean)); else water.off();
   post.render(scene, camera, G.uNight.value > 0.5 ? 0.7 : 1.5);
   gpuT?.end(); cpuSum += performance.now() - t0; cpuN++;
   if (race.net) tags(live);

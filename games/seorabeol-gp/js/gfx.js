@@ -10,7 +10,7 @@ export const G = {
   uRock: { value: 0 }, // 비탈이 얼마나 더 가팔라야 바위가 드러나는지
   uPave: { value: new THREE.Color(0.42, 0.37, 0.3) }, // 포장한 땅 색 (지도마다 다름)
   uNoise: { value: null },
-  uPh: { value: null }, uNoBump: { value: 0 }, uSkyT: { value: null }, uSkyU: { value: 0 }, uSkyOn: { value: 0 }, // 사진 재질 묶음, 하늘 사진
+  uPh: { value: null }, uSkyT: { value: null }, uSkyU: { value: 0 }, uSkyOn: { value: 0 }, // 사진 재질 묶음, 하늘 사진
 };
 
 const FOG_U = '\nuniform vec3 uHor, uGlow, uZen; uniform float uFogDen;\n#ifndef SUN_U\nuniform vec3 uSun;\n#endif\n';
@@ -99,9 +99,7 @@ export function mat(params, p = {}, Type = THREE.MeshStandardMaterial) {
 }
 /** 높이값 h의 화면 기울기로 표면을 울퉁불퉁하게 */
 export const BUMP = /* glsl */ `
-uniform float uNoBump;
 vec3 bump(vec3 n, float h, float k){
-  if (uNoBump > .5) return n;
   vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
   vec3 r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1);
   vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
