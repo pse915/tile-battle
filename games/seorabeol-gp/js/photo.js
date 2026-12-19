@@ -31,20 +31,12 @@ G.uPh.value = pack(1, (l) => [...MEAN[l].map((v) => Math.round(v ** (1 / 2.2) * 
 const skies = {};
 /** 못 받으면 사진 없이 그대로 달림 */
 export async function loadPhotos(renderer, small) {
-  const size = small ? 512 : 1024;
-  // 그림을 캔버스에서 픽셀로 읽어 오지 않고 그래픽 칩에 바로 올림: 추적 방지 기능이 있는 브라우저(삼성 인터넷 등)는
-  // 캔버스에서 읽는 픽셀에 무작위 잡티를 섞어서, 가까운 길이 하얗고 자글자글해졌음
-  const job = Promise.all(NAMES.map(async (n) => { const r = await fetch(new URL(`../photo/${n}.webp`, import.meta.url)); if (!r.ok) throw Error(n);
-    return createImageBitmap(await r.blob(), { resizeWidth: size, resizeHeight: size, resizeQuality: 'high', colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' }); })).then((L) => {
-    const old = G.uPh.value, t = pack(size, () => new Uint8Array(size * size * 4));
-    t.anisotropy = Math.min(small ? 2 : 4, renderer.capabilities.getMaxAnisotropy());
-    renderer.initTexture(t);
-    const gl = renderer.getContext(), wt = renderer.properties.get(t).__webglTexture;
-    renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, wt);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    L.forEach((bm, l) => { gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, l, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, bm); bm.close(); });
-    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-    G.uPh.value = t; old.dispose();
+  const size = small ? 512 : 1024, c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  const job = Promise.all(NAMES.map(bitmap)).then((L) => {
+    const old = G.uPh.value;
+    G.uPh.value = pack(size, (l) => { x.drawImage(L[l], 0, 0, size, size); L[l].close(); return x.getImageData(0, 0, size, size).data; });
+    G.uPh.value.anisotropy = Math.min(small ? 2 : 4, renderer.capabilities.getMaxAnisotropy()); old.dispose();
   });
   const sky = Promise.all(['day', 'sunset'].map(async (n) => {
     const t = new THREE.Texture(await bitmap('sky_' + n)); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; skies[n] = t;
