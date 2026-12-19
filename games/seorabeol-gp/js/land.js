@@ -178,7 +178,7 @@ function buildRoads(group, world) {
   const m = mat({ roughness: 0.9, metalness: 0 }, {
     vh: 'attribute vec4 aRoad; attribute vec2 aLn; varying vec4 vRoad; varying vec2 vLn;', v: 'vRoad = aRoad; vLn = aLn;',
     fh: 'varying vec4 vRoad; varying vec2 vLn; float gH, gPud, gRoad, gTun; vec3 gAlb;' + GROUND + BUMP + /* glsl */ `
-      float line(float x, float c, float w){ float e = fwidth(x); return smoothstep(w + e, w - e * .2, abs(x - c)); }`,
+      float line(float x, float c, float w){ float e = max(fwidth(x), 1e-4); return smoothstep(w + e, w - e * .2, abs(x - c)); }`,
     color: /* glsl */ `
       float lat = vRoad.x, sD = vRoad.y, al = abs(lat);
       vec4 n1 = texture2D(uNoise, vW.xz * .9), n2 = texture2D(uNoise, vW.xz * .06), n3 = texture2D(uNoise, vW.xz * 3.7);
@@ -192,9 +192,10 @@ function buildRoads(group, world) {
       float wh = mix(max(line(al, 3.25, .07) * dash, line(al, 6.12, .09)), line(al, 3.55, .08), one);
       float sh = one * smoothstep(3.7, 3.9, al) * (1. - smoothstep(6.45, 6.5, al)); asp = mix(asp, (asp * 1.5 + vec3(.025, .022, .018)) * (.8 + .4 * n1.g), sh * .85);
       // 횡단보도(실제 자리): 폭 4.8m, 45cm 흰 띠가 차 가는 방향으로 나란히. 앞에 정지선, 안에서는 차선을 지움
-      float dc = vLn.y, cz = 1. - smoothstep(2.35, 2.45, abs(dc)), ez = fwidth(lat);
+      float dc = vLn.y, cz = 1. - smoothstep(2.35, 2.45, abs(dc)), ez = max(fwidth(lat), 1e-4);
       float zb = cz * smoothstep(.25 + ez, .25 - ez, abs(fract(lat / .9) - .5)) * (1. - smoothstep(6.05, 6.15, al)) * step(.45, al);
-      float stp = step(.35, al) * (1. - smoothstep(6.05, 6.15, al)) * smoothstep(.23 + fwidth(dc), .23 - fwidth(dc), abs(dc + sign(lat) * 4.9));
+      // 횡단보도가 없는 길은 dc가 30으로 고정돼 fwidth(dc)가 0: 두 끝이 같은 smoothstep은 휴대폰 칩에서 1이 나와 길 전체가 흰 정지선이 됐음
+      float fd = max(fwidth(dc), 1e-3), stp = step(.35, al) * (1. - smoothstep(6.05, 6.15, al)) * smoothstep(.23 + fd, .23 - fd, abs(dc + sign(lat) * 4.9));
       float keep = 1. - (1. - smoothstep(4.6, 5.2, abs(dc))) * step(abs(dc), 29.);
       vec3 col = mix(asp, vec3(.78, .46, .04), line(al, .16, .07) * wear * keep);
       col = mix(col, vec3(.72), max(wh * keep, max(zb, stp)) * wear);
