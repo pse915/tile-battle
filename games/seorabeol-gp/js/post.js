@@ -43,7 +43,7 @@ export class Post {
         c = pow(c, vec3(1. / 2.2)); float l = dot(c, vec3(.3, .59, .11));
         c = mix(vec3(l), c, 1.04); c = mix(c, c * c * (3. - 2. * c), .16);
         vec2 q = vUv - .5; c *= 1. - dot(q, q) * .42;
-        c += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5) - .5) * .018;
+        c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5) - .5) * .008; // 띠 막는 잔잡티: 매 프레임 바꾸면 밝은 길이 자글거려 고정
         gl_FragColor = vec4(c * (1. - fade), 1.); }`);
     this.mips = [];
     this.samples = 0;
