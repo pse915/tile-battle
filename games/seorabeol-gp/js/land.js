@@ -183,7 +183,7 @@ function buildRoads(group, world) {
       float lat = vRoad.x, sD = vRoad.y, al = abs(lat);
       vec4 n1 = texture2D(uNoise, vW.xz * .9), n2 = texture2D(uNoise, vW.xz * .06), n3 = texture2D(uNoise, vW.xz * 3.7);
       float far = smoothstep(30., 160., length(vViewPosition));
-      vec3 pa = ph2(vW.xz / 3.6, 0); pa = mix(pa, pa * pa, .6); vec3 asp = vec3(.082, .082, .084) * pa * (.78 + .44 * n2.g);
+      vec3 pa = ph2(vW.xz / 3.6, 0); vec3 asp = vec3(.082, .082, .084) * pa * (.78 + .44 * n2.g);
       float track = exp(-pow((abs(al - 3.25) - .85) * 2.2, 2.)); asp *= 1. - .2 * track * (.6 + n2.r);
       float crack = smoothstep(.02, .0, abs(texture2D(uNoise, vW.xz * .021).r - .5)) * smoothstep(.45, .7, n2.r); asp *= 1. - .35 * crack * (1. - far);
       float wear = .55 + .45 * smoothstep(.25, .6, n1.r * .6 + n3.r * .4);
@@ -216,6 +216,8 @@ function buildRoads(group, world) {
       col *= mix(1., mix(.5, .3, gPud), uWet * gRoad); gH = mix(mix(gH, dot(ps2, vec3(.12)), smoothstep(.2, .45, urb)), dot(pa, vec3(.3)), gRoad);
       gAlb = col; diffuseColor.rgb = col * (1. - gTun);`,
     rough: 'roughnessFactor = mix(mix(.95, .84, gRoad), mix(.6, mix(.3, .03, gPud), gRoad), uWet);',
+    // 마른 아스팔트는 자갈 틈이 그늘져 번들거림이 약함: 햇빛 반사를 1/3로, 사진의 어두운 틈은 더 적게(젖으면 그대로)
+    light: 'float spk = mix(1., mix(.32 * clamp(dot(pa, vec3(.333)), .35, 1.3), 1., uWet), gRoad); material.specularColor *= spk; material.specularF90 *= spk;',
     normal: 'normal = bump(normal, gH, mix(1., .25, gRoad) * (1. - gPud) * mix(1., .2, uWet * gRoad) * smoothstep(70., 6., length(vViewPosition)));',
     emis: /* glsl */ `{
       float q = (fract(vRoad.y / 40.) - .5) * 40., side = step(.5, fract(vRoad.y / 80.)) * 2. - 1.;
