@@ -5,7 +5,7 @@ const SCALE = [146.83, 174.61, 196, 220, 261.63, 293.66, 349.23, 392, 440, 523.2
 
 
 // 바이크 엔진: 실제 점화 간격(크랭크 각도, 720° 한 사이클)대로 배기 펄스를 늘어놓은 한 토막을 만들어 회전수에 맞춰 빠르게/느리게 돌림
-//  res: 배기 울림 높이(Hz, 기준 4000rpm), tau: 펄스 꼬리(초), thump: 낮은 쿵 소리, grit: 거친 잡음
+//  res: 배기 울림 높이(Hz, 회전수와 상관없이 고정), tau: 펄스 꼬리(초), thump: 낮은 쿵 소리, grit: 거친 잡음
 const FIRE = {
   i4: [0, 180, 360, 540], // 플랫플레인 4기통(R6·CBR·ZX-10R·GSX-R·S1000R): 고르게 비명처럼
   cp4: [0, 270, 450, 540], // R1 크로스플레인: 270-180-90-180, 으르렁
@@ -15,20 +15,21 @@ const FIRE = {
   vtwin: [0, 315], // 할리 45° V트윈: 감자-감자
 };
 export const BIKE_SOUND = {
-  r3: { fire: 'p2', res: 520, tau: 0.004, thump: 0.25, grit: 0.25 },
-  mt07: { fire: 'cp2', res: 300, tau: 0.007, thump: 0.6, grit: 0.3 },
-  r6: { fire: 'i4', res: 1100, tau: 0.0022, thump: 0.15, grit: 0.2 },
-  cbr600: { fire: 'i4', res: 1000, tau: 0.0024, thump: 0.15, grit: 0.2 },
-  r1: { fire: 'cp4', res: 560, tau: 0.004, thump: 0.5, grit: 0.35 },
-  zx10r: { fire: 'i4', res: 800, tau: 0.003, thump: 0.25, grit: 0.25 },
-  gsxr: { fire: 'i4', res: 720, tau: 0.0032, thump: 0.3, grit: 0.3 },
-  s1000r: { fire: 'i4', res: 760, tau: 0.003, thump: 0.3, grit: 0.35 },
-  v4: { fire: 'v4', res: 480, tau: 0.0045, thump: 0.55, grit: 0.4 },
-  iron883: { fire: 'vtwin', res: 130, tau: 0.016, thump: 1, grit: 0.5 },
+  r3: { fire: 'p2', res: 330, tau: 0.004, thump: 0.25, grit: 0.25 },
+  mt07: { fire: 'cp2', res: 210, tau: 0.007, thump: 0.6, grit: 0.3 },
+  r6: { fire: 'i4', res: 620, tau: 0.0022, thump: 0.15, grit: 0.2 },
+  cbr600: { fire: 'i4', res: 580, tau: 0.0024, thump: 0.15, grit: 0.2 },
+  r1: { fire: 'cp4', res: 360, tau: 0.004, thump: 0.5, grit: 0.35 },
+  zx10r: { fire: 'i4', res: 480, tau: 0.003, thump: 0.25, grit: 0.25 },
+  gsxr: { fire: 'i4', res: 450, tau: 0.0032, thump: 0.3, grit: 0.3 },
+  s1000r: { fire: 'i4', res: 470, tau: 0.003, thump: 0.3, grit: 0.35 },
+  v4: { fire: 'v4', res: 320, tau: 0.0045, thump: 0.55, grit: 0.4 },
+  iron883: { fire: 'vtwin', res: 105, tau: 0.016, thump: 1, grit: 0.5 },
 };
-const BASE_RPM = 4000;
-function pulseLoop(ctx, p) {
-  const sr = ctx.sampleRate, cyc = 2 * 60 / BASE_RPM, N = 8, len = Math.round(cyc * sr * N), buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+// 회전수 구간마다 토막을 따로 만듦: 한 토막을 빠르게 돌리면 배기 울림(res)까지 같이 올라가 소리가 가늘고 높아졌음
+const BANDS = [1500, 3000, 5500, 9000, 14000];
+function pulseLoop(ctx, p, rpm) {
+  const sr = ctx.sampleRate, cyc = 2 * 60 / rpm, N = 8, len = Math.round(cyc * sr * N), buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let c = 0; c < N; c++) for (const a of FIRE[p.fire]) {
     const t0 = Math.round((c + a / 720) * cyc * sr), amp = 0.8 + rnd() * 0.4, f = p.res * (0.93 + rnd() * 0.14), tl = Math.round(p.tau * 7 * sr);
@@ -55,8 +56,8 @@ export class RaceAudio extends AudioCore {
     // 내연기관(6기통): 폭발 주파수 = 회전수/60 × 3. 톱니파 여러 겹을 찌그러뜨리고 걸러 '부릉' 소리, 아래에 낮은 울림
     const ib = G(0), iws = c.createWaveShaper(), ilp = c.createBiquadFilter(), ic = new Float32Array(513);
     for (let i = 0; i < 513; i++) { const x = i / 256 - 1; ic[i] = Math.tanh(x * 3.2) * 0.9; }
-    iws.curve = ic; ilp.type = 'lowpass'; ilp.frequency.value = 500; ilp.Q.value = 2.2;
-    const iosc = [[0.5, 'sawtooth', 0.32], [1, 'sawtooth', 0.42], [1.5, 'square', 0.08], [2, 'sawtooth', 0.14], [0.25, 'sine', 0.35]].map(([m, t, v]) => { const o = c.createOscillator(), g = G(v); o.type = t; o.connect(g).connect(iws); o.start(); return { o, m }; });
+    iws.curve = ic; ilp.type = 'lowpass'; ilp.frequency.value = 400; ilp.Q.value = 1.1;
+    const iosc = [[0.5, 'sawtooth', 0.4], [1, 'sawtooth', 0.36], [1.5, 'triangle', 0.06], [2, 'triangle', 0.06], [0.25, 'sine', 0.42]].map(([m, t, v]) => { const o = c.createOscillator(), g = G(v); o.type = t; o.connect(g).connect(iws); o.start(); return { o, m }; });
     const lfo = c.createOscillator(), lg = G(6); lfo.frequency.value = 7; lfo.connect(lg); for (const { o } of iosc) lg.connect(o.detune); lfo.start(); // 실린더마다 조금씩 다른 울퉁불퉁함
     iws.connect(ilp).connect(ib).connect(this.sfxBus);
     this.ice = { bus: ib, lp: ilp, osc: iosc, gear: 1 };
@@ -71,7 +72,7 @@ export class RaceAudio extends AudioCore {
     if (b.C?.ice) { // 내연기관: 전기 모터 소리는 끄고 엔진 소리
       const k = this.ice, fr = Math.max(30, (b.erpm || 800) / 60 * (b.C.cyl || 6) / 2); // 폭발 횟수: 기통 수의 절반 × 초당 회전
       for (const { o, m } of k.osc) S(o.frequency, fr * m, 0.02); if (bs) for (const { o } of k.osc) S(o.frequency, 1, 0.02); // 바이크는 펄스 소리가 대신함
-      S(k.lp.frequency, 260 + b.rpm * 1700 + thr * 900); S(k.bus.gain, bs ? 0 : 0.05 + thr * 0.09 + b.rpm * 0.05, 0.03); S(e.bus.gain, 0);
+      S(k.lp.frequency, 200 + b.rpm * 850 + thr * 500); // 날카로운 고음을 덜어냄 S(k.bus.gain, bs ? 0 : 0.05 + thr * 0.09 + b.rpm * 0.05, 0.03); S(e.bus.gain, 0);
       if (b.gear !== k.gear) { const up = b.gear > k.gear; k.gear = b.gear; if (up && thr > 0.1) { k.bus.gain.setTargetAtTime(0.02, t, 0.015); this.noiseHit({ dur: 0.06, gain: 0.06 * thr, filter: 'lowpass', freq: 400, q: 0.8 }); } } // 변속할 때 잠깐 숨을 쉼
     } else { S(this.ice.bus.gain, 0); for (const { o, m } of e.osc) S(o.frequency, f * m, 0.025); }
     S(e.lp.frequency, 700 + b.rpm * 2600 + thr * 1200); if (!b.C?.ice) S(e.bus.gain, Math.min(1, v / 3) * (0.035 + 0.1 * thr + b.rpm * 0.03));
@@ -85,10 +86,15 @@ export class RaceAudio extends AudioCore {
     const c = this.ctx;
     if (!this.bk) { const g = c.createGain(), lp = c.createBiquadFilter(), hp = c.createBiquadFilter(); g.gain.value = 0; lp.type = 'lowpass'; lp.Q.value = 0.9; hp.type = 'highpass'; hp.frequency.value = 35; g.connect(hp).connect(lp).connect(this.sfxBus); this.bk = { g, lp, id: null, src: null, cache: {} }; }
     const k = this.bk;
-    if (k.id !== b.C.id) { k.src?.stop(); const s = c.createBufferSource(); s.buffer = k.cache[b.C.id] ||= pulseLoop(c, p); s.loop = true; s.connect(k.g); s.start(); k.src = s; k.id = b.C.id; }
+    if (k.id !== b.C.id) { k.src?.forEach((v) => v.s.stop()); k.src = BANDS.map((rpm) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = pulseLoop(c, p, rpm); s.loop = true; g.gain.value = 0; s.connect(g).connect(k.g); s.start(); return { s, g, rpm }; }); k.id = b.C.id; }
     const red = b.C.red || 12000, r = Math.max(b.C.idle || 1200, b.erpm || 1200) / red;
-    S(k.src.playbackRate, Math.max(b.C.idle || 1200, b.erpm || 1200) / BASE_RPM, 0.02);
-    S(k.lp.frequency, 900 + r * 5000 + thr * 3500, 0.03); // 열면 소리가 밝아지고 거칠어짐
+    const e = Math.max(b.C.idle || 1200, b.erpm || 1200), L = Math.log(e), n = BANDS.length;
+    for (let i = 0; i < n; i++) { // 가까운 두 구간을 로그 비율로 섞고, 각 토막은 조금만 빠르게/느리게
+      const v = k.src[i], m = Math.log(v.rpm), lo = i ? Math.log(BANDS[i - 1]) : 0, hi = i < n - 1 ? Math.log(BANDS[i + 1]) : 0;
+      const w = L <= m ? (i ? Math.max(0, (L - lo) / (m - lo)) : 1) : (i < n - 1 ? Math.max(0, (hi - L) / (hi - m)) : 1);
+      S(v.g.gain, Math.sqrt(w), 0.03); S(v.s.playbackRate, e / v.rpm, 0.02);
+    }
+    S(k.lp.frequency, 500 + r * 2200 + thr * 1300, 0.03); // 실제 배기음은 대부분 1~2kHz 아래 // 열면 소리가 밝아지고 거칠어짐
     S(k.g.gain, (0.06 + thr * 0.16 + r * 0.06) * (b.shift > 0 ? 0.35 : 1), 0.025);
   }
   thud(f) { const k = Math.min(1, f / 12); this.noiseHit({ dur: 0.25 + k * 0.2, gain: 0.25 + k * 0.5, filter: 'lowpass', freq: 900, sweepTo: 120, q: 0.8 }); this.tone({ freq: 90, to: 38, dur: 0.3, gain: 0.3 * k + 0.1 }); }
