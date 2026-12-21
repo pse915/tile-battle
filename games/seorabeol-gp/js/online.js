@@ -58,11 +58,13 @@ export class RaceNet {
       const n = performance.now(), rtt = n - m.c; this.rtt = Math.min(this.rtt * 1.02 + 0.2, 1e9); if (rtt <= this.rtt) { this.rtt = rtt; this.off = m.s + rtt / 2 - performance.timeOrigin - n; } return;
     }
     if (m.t === 'err') { this.close(); return this.on.lost(m.error); }
+    if (this.hold) { if (m.t !== 's') this.hold.push(m); return; } // 차 모양을 받는 동안 온 소식은 모아 두었다가 차례대로 처리
     if (m.t === 'grid') { this.retry = 0; this.me = m.me; this.goAt = m.goAt; this.owners = m.own; }
     if (m.t === 'go') this.goAt = m.at;
     if (m.t === 'own') this.owners = m.o;
     if (m.t === 's') { for (const c of m.c) if (this.owners[c[0]] !== this.me) this.on.state(c); return; }
-    this.on[m.t]?.(m);
+    const w = this.on[m.t]?.(m);
+    if (w?.then) { this.hold = []; w.catch((e) => console.error(e)).then(() => { const q = this.hold; this.hold = null; for (const x of q) this.rx(x); }); }
   }
   mine(i) { return this.owners[i] === this.me; }
   /** 내가 모는 차들의 위치를 1초에 20번 보냄 */

@@ -3,7 +3,8 @@ import http from 'node:http';
 import assert from 'node:assert/strict';
 import { createServer } from '../tools/server-harness.mjs';
 import { attachSpark } from '../server/spark-ws.mjs';
-import { attachRace, races } from '../server/race-ws.mjs';
+import { attachRace, races, CARS as RACE_CARS } from '../server/race-ws.mjs';
+import { CARS } from '../games/seorabeol-gp/js/specs.js';
 
 const srv = createServer(), httpServer = http.createServer((q, r) => r.end('ok'));
 attachSpark(httpServer, () => srv.ctx); // 두 실시간 게임이 한 서버를 같이 써도 되는지도 확인
@@ -16,6 +17,11 @@ let s = srv.must('config', { code, pid: a.me, course: 'lake', time: 'night', lev
 assert.deepEqual([s.gp.course, s.gp.time, s.gp.level, s.gp.wet], ['lake', 'night', 2, 1]);
 srv.must('config', { code, pid: a.me, course: '없는 코스' });
 assert.equal(srv.req('config', { code, pid: b.me, course: 'old' }).ok, false, '방장만 코스를 고름');
+// 게임에 있는 차는 모두 서버도 받아야 함 (새 차를 넣고 서버 목록을 빠뜨리면 온라인에서 기본 차로 바뀜)
+assert.deepEqual(RACE_CARS, CARS.map((c) => c.id), '실시간 서버의 차 목록');
+for (const c of CARS) assert.equal(srv.must('car', { code, pid: b.me, car: c.id }).players[1].car, c.id, `대기방이 ${c.name}을(를) 받음`);
+srv.must('car', { code, pid: b.me, car: '없는 차' });
+s = srv.must('car', { code, pid: a.me, car: 'v4' }); assert.equal(s.players[0].car, 'v4');
 s = srv.must('car', { code, pid: b.me, car: 'modely', color: '#1450b8', stripe: 1 });
 assert.deepEqual([s.gp.course, s.players[1].car, s.players[1].color, s.players[1].stripe], ['lake', 'modely', '#1450b8', 1]);
 s = srv.must('start', { code, pid: a.me });
@@ -34,7 +40,7 @@ const A = client(a.me), B = client(b.me);
 await wait(() => A.got.grid && B.got.grid, 2000, '출발 명단');
 const g = A.got.grid, ia = g.me, ib = B.got.grid.me;
 assert.ok(g.roster.length === 8 && g.roster.filter((r) => !r.bot).length === 2 && ia !== ib, '빈자리는 AI 차');
-assert.equal(g.roster[ib].car, 'modely');
+assert.deepEqual([g.roster[ia].car, g.roster[ib].car], ['v4', 'modely']);
 A.tx({ t: 'ping', c: 5 }); await wait(() => A.got.pong?.c === 5, 1000, '시각 맞추기');
 A.tx({ t: 'rdy' }); await new Promise((r) => setTimeout(r, 200)); assert.ok(!A.got.go, '한 명만 준비되면 기다림');
 B.tx({ t: 'rdy' }); await wait(() => A.got.go && B.got.go, 1000, '출발 신호');

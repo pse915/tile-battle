@@ -35,6 +35,8 @@ h1, h2 { font-family: var(--disp); font-weight: 400; line-height: 1.1; }
 .list button { text-align: left; padding: 10px 14px; background: var(--ink2); border-left: 5px solid transparent; display: grid; grid-template-columns: 1fr auto; gap: 0 10px; }
 .list b { font: 400 1.3rem var(--disp); } .list em { font: 400 1.05rem var(--disp); color: var(--gold); align-self: center; } .list span { grid-column: 1 / -1; color: var(--dim); font-size: 0.88rem; }
 .list [aria-checked='true'] { border-color: var(--gold); background: #2a4037; }
+.maker { padding-right: 8px; display: flex; align-items: center; gap: 10px; } .maker span { color: var(--dim); font-size: 0.93rem; } .maker em { font: 400 1.05rem var(--disp); color: var(--gold); min-width: 3em; text-align: right; }
+.maker select { flex: 1; min-width: 0; min-height: 44px; padding: 8px 12px; font: 600 1rem 'IBM Plex Sans KR', sans-serif; color: var(--powder); background: var(--ink2); border: 2px solid #33473f; border-radius: 8px; }
 .pick { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; text-align: center; background: var(--ink2); }
 .pick button { font-size: 2.2rem; height: 76px; color: var(--gold); } .pick b { display: block; font: 400 1.6rem var(--disp); } .pick span { font-size: 0.86rem; color: var(--dim); }
 dl { display: grid; grid-template-columns: 5.2em 1fr; gap: 8px; align-items: center; } dt { color: var(--dim); font-size: 0.9rem; }
