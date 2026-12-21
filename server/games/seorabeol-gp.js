@@ -11,7 +11,7 @@ const GP_OPTS = {
   fill: [0, 1], // 빈자리를 AI 차로 채움
 };
 // games/seorabeol-gp/js/specs.js의 CARS와 같아야 함 (tests/seorabeol-online.test.mjs가 확인)
-const GP_CARS = ['model3', 'modely', 'model3p', 'modelx', 'roadster', 'ioniq5', 'ioniq5n', 'ioniq6n', 'ioniq6', 'ioniq9', 'bmwi4', 'bmwix', 'eqs', 'g80', 'p911', 'panamera', 'macan', 'r8', 'a4', 'q7', 'byd_atto3', 'ex30', 'hondae', 'cybertruck', 'r3', 'mt07', 'r6', 'r1', 's1000r', 'zx10r', 'v4', 'gsxr', 'cbr600', 'iron883'];
+const GP_CARS = ['model3', 'modely', 'model3p', 'modelx', 'roadster', 'ioniq5', 'ioniq5n', 'ioniq6n', 'ioniq6', 'ioniq9', 'bmwi4', 'bmwix', 'eqs', 'g80', 'p911', 'panamera', 'macan', 'r8', 'a4', 'q7', 'byd_atto3', 'ex30', 'hondae', 'casper', 'kona', 'staria', 'nexo', 'ev3', 'ev6', 'ev9', 'k5', 'sportage', 'sorento', 'carnival', 'ray', 'morning', 'g70', 'eqe', 'g63', 'bmwi3', 'bmwi7', 'bmwx5', 'bmwm5', 'etrongt', 'q4', 'rs6', 'golf8', 'id4', 'idbuzz', 'taycan', 'xc60', 'xc90', 's90', 'polestar2', 'p208', 'p2008', 'seal', 'dolphin', 'seagull', 'mache', 'mustang', 'bronco', 'f150', 'bolt', 'corvette8', 'corvette7', 'xt6', 'escalade', 'hummer', 'rav4', 'supra4', 'ae86', 'lc200', 'rz', 'lc500', 'leaf', 'ariya', 'r35', 'r34', 'civicfk8', 'rx7', 'mx5', 'cx5', 'brz', 'outback', 'evo9', 'p3008', 'camry', 'jimny', 'swift', 'models', 'cclass', 'cybertruck', 'r3', 'mt07', 'r6', 'r1', 's1000r', 'zx10r', 'v4', 'gsxr', 'cbr600', 'iron883'];
 
 registerGame('seorabeol-gp', {
   title: '그랑프리',

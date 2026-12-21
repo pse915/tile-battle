@@ -8,7 +8,7 @@ import { cullModels, modelDetail } from './city.js';
 import { buildSky, buildWater } from './skywater.js';
 import { buildFoliage } from './foliage.js';
 import { buildCoastal } from './coastal.js';
-import { makeCar, loadCars, loadCar, carLoaded, CARS, PAINTS, N_PAINTS, N_NAMES } from './car.js';
+import { makeCar, loadCars, loadCar, carLoaded, CARS, MAKERS, PAINTS, N_PAINTS, N_NAMES } from './car.js';
 const paintsOf = (C) => (C.n ? N_PAINTS : PAINTS); // N 차는 N 전용 도색만
 import { loadPhotos, photoSky } from './photo.js';
 import { newBody, place, stepCar, iceOf } from './physics.js';
@@ -572,7 +572,10 @@ function paintMenu(C) {
   if (!L.includes(S.color)) S.color = L[0];
   radios('#paints', L.map((c, i) => [c, (b) => { b.style.background = c; b.setAttribute('aria-label', names[i]); b.title = names[i]; }]), () => S.color, (v) => ((S.color = v), me.m.paint(v)));
 }
-function carInfo() { const C = spec(S.car); paintMenu(C); $('#car-name').textContent = C.name; $('#car-desc').textContent = C.desc; $('#stats').innerHTML = ['빠르기', '코너', '다루기 쉬움'].map((n, i) => `<dt>${n}</dt><dd style="--v:${C.stat[i] * 10}%" aria-label="${C.stat[i]}점"></dd>`).join(''); }
+let maker = ''; // 고른 회사('' = 전체)
+const inMaker = () => CARS.filter((c) => !maker || c.mk === maker);
+function makerMenu() { const e = $('#maker'), n = {}; for (const c of CARS) n[c.mk] = (n[c.mk] || 0) + 1; e.textContent = ''; for (const [v, t] of [['', `전체 (${CARS.length}대)`], ...MAKERS.filter((m) => n[m]).map((m) => [m, `${m} (${n[m]}대)`])]) e.add(new Option(t, v)); e.value = maker; }
+function carInfo() { const C = spec(S.car), L = inMaker(); $('#car-no').textContent = `${L.indexOf(C) + 1} / ${L.length}`; paintMenu(C); $('#car-name').textContent = C.name; $('#car-desc').textContent = C.desc; $('#stats').innerHTML = ['빠르기', '코너', '다루기 쉬움'].map((n, i) => `<dt>${n}</dt><dd style="--v:${C.stat[i] * 10}%" aria-label="${C.stat[i]}점"></dd>`).join(''); }
 function buildMenu() {
   radios('#modes', [['race', '시합'], ['time', '기록 도전'], ['free', '자유 주행'], ['online', '친구와']], () => S.mode, (v) => (S.mode = v));
   radios('#regions', [...new Set(COURSES.map((c) => c.region))].map((r) => [r, r]), () => region, (v) => (region = v));
@@ -584,7 +587,8 @@ function buildMenu() {
   radios('#wets', [[0, '마른 길'], [1, '비 갠 길']], () => S.wet, (v) => ((S.wet = v), setSky()), 'wet');
   radios('#quals', [['auto', '자동'], ['0', '가볍게'], ['1', '보통'], ['2', '최고'], ['3', '울트라']], () => S.qual, (v) => { S.qual = v; slow.down = 0; setQuality(v === 'auto' ? GPU.start : +v); });
   radios('#stripes', [[0, '줄 없음'], [1, '흰 줄'], [2, '검은 줄']], () => S.stripe, (v) => ((S.stripe = v), me.m.paint(S.color, v)));
-  const turn = (d) => { audio.unlock(); audio.click(); S.car = CARS[(CARS.indexOf(spec(S.car)) + d + CARS.length) % CARS.length].id; if (S.car === 'cybertruck' && !S.steel) { S.steel = 1; S.color = PAINTS.at(-1); } save(); carInfo(); refreshMenu(); const id = S.car; loadCar(spec(id).file).then(() => { if (S.car === id) setupRace(true); }); sendCar(); }; // 아직 안 받은 차면 받은 뒤 보여 줌
+  const turn = (d) => { audio.unlock(); audio.click(); const L = inMaker(); S.car = L[(Math.max(0, L.indexOf(spec(S.car))) + d + L.length) % L.length].id; if (S.car === 'cybertruck' && !S.steel) { S.steel = 1; S.color = PAINTS.at(-1); } save(); carInfo(); refreshMenu(); const id = S.car; loadCar(spec(id).file).then(() => { if (S.car === id) setupRace(true); }); sendCar(); }; // 아직 안 받은 차면 받은 뒤 보여 줌
+  maker = spec(S.car).mk; makerMenu(); $('#maker').onchange = (e) => { maker = e.target.value; inMaker().includes(spec(S.car)) ? carInfo() : (S.car = inMaker()[0].id, turn(0)); };
   $('#car-prev').onclick = () => turn(-1); $('#car-next').onclick = () => turn(1); carInfo();
   for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => { document.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-selected', x === b)); document.querySelectorAll('[data-page]').forEach((p) => (p.hidden = p.dataset.page !== b.dataset.tab)); };
   for (const [id, k] of [['line', 'line'], ['assist', 'assist'], ['auto', 'auto'], ['shake', 'shake']]) { const e = $('#opt-' + id); e.checked = S[k]; e.onchange = () => { S[k] = e.checked; save(); }; }

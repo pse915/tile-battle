@@ -5,8 +5,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { mat, canvasTex } from './gfx.js';
-import { CARS, PAINTS, N_PAINTS, N_NAMES } from './specs.js';
-export { CARS, PAINTS, N_PAINTS, N_NAMES };
+import { CARS, MAKERS, PAINTS, N_PAINTS, N_NAMES } from './specs.js';
+export { CARS, MAKERS, PAINTS, N_PAINTS, N_NAMES };
 
 const parts = {}; // 파일 이름 → { body0, glass0, wheel0, body1, wheel1 }
 const HUB = 0.12; // 바퀴 바깥면에서 조향 축까지
@@ -32,10 +32,11 @@ export function loadCar(f) {
   }).catch((e) => { delete loading[f]; throw e; })); // 못 받으면 다음에 다시 받게
 }
 export const carLoaded = (f) => !!parts[f];
-/** 고른 차와 기본 차만 먼저 불러오고, 나머지는 뒤에서 하나씩 받음 */
+/** 고른 차와 기본 차만 먼저 불러오고, 상대로 나올 차 여덟 대쯤만 뒤에서 하나씩 받음(차가 많아 전부 받으면 너무 큼). 나머지는 고를 때 받음 */
 export async function loadCars(step = () => {}, first = 'model3') {
   await Promise.all([...new Set([first, 'model3'])].map(loadCar)); step(1);
-  (async () => { for (const f of new Set(CARS.map((c) => c.file))) await loadCar(f).catch(() => {}); })();
+  const near = CARS.find((c) => c.file === first), L = [...new Set(CARS.filter((c) => !c.bike === !near?.bike).map((c) => c.file))].filter((f) => !carLoaded(f)); for (let i = L.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [L[i], L[j]] = [L[j], L[i]]; }
+  (async () => { for (const f of L.slice(0, 7)) await loadCar(f).catch(() => {}); })();
 }
 
 /** 뒤 번호판 자리: 차 뒷면의 깊이와 기울기를 재서 붙임 */
