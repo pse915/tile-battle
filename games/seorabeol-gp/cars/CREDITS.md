@@ -35,6 +35,8 @@
 | a4.glb | [Audi A4 B9](https://sketchfab.com/3d-models/7ba4f7fa8f32436a9685a8abaa5da302) | Nieve5677 |
 | q7.glb | [Audi Q7](https://sketchfab.com/3d-models/2ef3b73a139f4aa89b5afe24fba621de) | Nieve5677 |
 | byd_atto3.glb | [2024 BYD Atto 3](https://sketchfab.com/3d-models/3e9408e95e3a4d7db8c332b31019e30d) | tangwang920 |
+| ex30.glb | [Volvo EX30](https://sketchfab.com/3d-models/c5be588ea33d44cc8d2690ffdba389a4) | LagzDesign |
+| hondae.glb | [FREE // Honda E (Detailed Interior) 2021](https://sketchfab.com/3d-models/814cf3f8cfd64594b1c4f96e873c3cef) | Alex Murias (Xlay3D) |
 | r3.glb | [Yamaha YZF R3 2015](https://sketchfab.com/3d-models/3b1aa6970bc944299c3f1e4914e630ca) | Nieve5677 |
 | mt07.glb | [Motorcycle Yamaha - MT 07 2024](https://sketchfab.com/3d-models/5dc9fd1a7d81449e853c12f4f8858972) | Nell_A4 |
 | r6.glb | [Yamaha R6 -Sportbike](https://sketchfab.com/3d-models/97cbd14896e04b538e302e609d17ce5e) | AwEsZ |
@@ -47,4 +49,5 @@
 | iron883.glb | [Harley Davidson Iron 883 2018](https://sketchfab.com/3d-models/94c9d48a23a1407190e973001da63e50) | e-restrepo1114 |
 
 - 바이크를 탄 사람: "race driver" by BELAZ (https://sketchfab.com/3d-models/race-driver-e4e97df9865d466c8359fbb23e757308), CC BY 4.0. Ready Player Me 아바타로 만든 모델이며, 뼈대를 바이크마다 굽히고 헬멧·재킷의 빨간 부분을 고른 색으로 칠하도록 바꿨습니다.
-- BMW·메르세데스-벤츠·BYD·제네시스·포르쉐·아우디와 바이크(야마하·BMW·가와사키·두카티·스즈키·혼다·할리데이비슨) 모델도 팬이 만든 것이며, 이 게임은 각 회사와 관계가 없습니다.
+- 아이오닉 9(ioniq9.glb): 원본의 사진 색을 쓰지 않고 도장·유리·램프·몰딩을 새로 나눠 칠했고, 실제 차 치수에 맞게 비율을 고쳤습니다.
+- BMW·메르세데스-벤츠·BYD·볼보·혼다·제네시스·포르쉐·아우디와 바이크(야마하·BMW·가와사키·두카티·스즈키·혼다·할리데이비슨) 모델도 팬이 만든 것이며, 이 게임은 각 회사와 관계가 없습니다.
