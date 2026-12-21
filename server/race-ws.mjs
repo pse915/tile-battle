@@ -14,7 +14,8 @@ const IDLE_MS = 30000;
 const MAX_MS = 15 * 60000;
 const SLOTS = 8, NUM = 12; // 자리 수, 차 한 대의 숫자 개수
 const AI = ['김유신', '선덕', '처용', '장보고', '최치원', '설총', '원효', '관창', '문무'];
-const CARS = ['model3', 'modely', 'model3p', 'cybertruck'];
+// games/seorabeol-gp/js/specs.js의 CARS와 같아야 함 (tests/seorabeol-online.test.mjs가 확인)
+export const CARS = ['model3', 'modely', 'model3p', 'modelx', 'roadster', 'ioniq5', 'ioniq5n', 'ioniq6n', 'ioniq6', 'ioniq9', 'bmwi4', 'bmwix', 'eqs', 'g80', 'p911', 'panamera', 'macan', 'r8', 'a4', 'q7', 'byd_atto3', 'cybertruck', 'r3', 'mt07', 'r6', 'r1', 's1000r', 'zx10r', 'v4', 'gsxr', 'cbr600', 'iron883'];
 const PAINTS = ['#1450b8', '#eceae4', '#e8a50e', '#0f7a5a', '#7d858d', '#6a1f86', '#121417', '#b3121c'];
 
 export const races = new Map(); // 테스트에서 들여다봄

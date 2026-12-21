@@ -10,7 +10,8 @@ const GP_OPTS = {
   level: [0, 1, 2],
   fill: [0, 1], // 빈자리를 AI 차로 채움
 };
-const GP_CARS = ['model3', 'modely', 'model3p', 'cybertruck'];
+// games/seorabeol-gp/js/specs.js의 CARS와 같아야 함 (tests/seorabeol-online.test.mjs가 확인)
+const GP_CARS = ['model3', 'modely', 'model3p', 'modelx', 'roadster', 'ioniq5', 'ioniq5n', 'ioniq6n', 'ioniq6', 'ioniq9', 'bmwi4', 'bmwix', 'eqs', 'g80', 'p911', 'panamera', 'macan', 'r8', 'a4', 'q7', 'byd_atto3', 'cybertruck', 'r3', 'mt07', 'r6', 'r1', 's1000r', 'zx10r', 'v4', 'gsxr', 'cbr600', 'iron883'];
 
 registerGame('seorabeol-gp', {
   title: '그랑프리',

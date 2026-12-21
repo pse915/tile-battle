@@ -443,8 +443,13 @@ function applyRules(o) {
   if (w) setSky(); return c;
 }
 function sendCar(now) { if (!room.active) return; clearTimeout(carT); const go = () => room.send('car', { car: S.car, color: S.color, stripe: S.stripe }); carT = now ? (go(), 0) : setTimeout(go, 350); }
+/** 온라인: 명단에 있는 차 모양을 미리 받음. 사람 차를 먼저, 너무 오래 걸리면(ms) 기다리지 않음 */
+async function fetchCars(roster, ms) {
+  const load = (l) => Promise.allSettled([...new Set(l.map((q) => spec(q.car).file))].filter((f) => !carLoaded(f)).map(loadCar));
+  await Promise.race([load(roster.filter((q) => !q.bot)).then(() => load(roster)), new Promise((r) => setTimeout(r, ms))]);
+}
 function onRoom(s) {
-  S.mode = 'online';
+  S.mode = 'online'; fetchCars(s.players.filter((p) => !p.left), 0);
   if (!room.host && applyRules(s.gp) && !net) pick();
   if (s.status === 'playing' && !net && netSeed !== s.gp.seed) openNet(s);
   if (s.status === 'lobby') { netSeed = 0; if (net) { closeNet(); toMenu(); } }
@@ -456,8 +461,9 @@ async function openNet(s) {
   netSeed = s.gp.seed; netOut = null; applyRules(s.gp);
   if (opening || world.map.id !== courseOf(S.course).map) { await ensureMap(); if (net || room.s?.status !== 'playing' || netSeed !== s.gp.seed) return; } // 지도를 다 펼친 뒤에 이어 붙음
   const n = (net = new RaceNet(room.code, room.pid, {
-    grid(m) {
+    async grid(m) {
       if (race.net !== n) { // 처음 들어왔을 때만 새로 차림
+        await fetchCars(m.roster, 9000); if (net !== n) return; // 서버는 준비 신호를 15초까지 기다림
         applyRules(m.opts); setupRace(false, m); view('race'); audio.engine(true); audio.startBgm(); lastHud = ''; $('.rw').textContent = '길로';
         note('다른 사람을 기다리는 중', 99);
         m.states.forEach((q, i) => { if (!q) return; const c = cars[i]; receive(c, q, n.now() - n.goAt); Object.assign(c.b, { x: c.net.x, y: c.net.y, z: c.net.z, h: c.net.h, vx: c.net.vx }); c.lap = Math.max(0, Math.floor(c.tr.total / path.lapN)); });

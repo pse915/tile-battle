@@ -29,7 +29,7 @@ export function loadCar(f) {
     o.plate = o.ex.bike ? null : plateAt(o.body0);
     if (o.ex.bike) await loadRider().catch(() => {}); // 타는 사람도 함께
     parts[f] = o;
-  }));
+  }).catch((e) => { delete loading[f]; throw e; })); // 못 받으면 다음에 다시 받게
 }
 export const carLoaded = (f) => !!parts[f];
 /** 고른 차와 기본 차만 먼저 불러오고, 나머지는 뒤에서 하나씩 받음 */
