@@ -150,12 +150,16 @@ export function stepCar(b, inp, dt, world, hits, wet = 0, assist = 1) {
 /** 내연기관 변속기: 차마다 단수(gears)·1단 최고 속도 비율(g1)·한계(red)·공회전(idle) 회전수. 각 단의 최고 속도는 최고 속도에 대한 비율 */
 export function iceOf(C) {
   if (C._ice) return C._ice;
-  const n = C.gears || 8, g1 = C.g1 || 0.19, top = Array.from({ length: n }, (_, i) => g1 + (1.04 - g1) * (i / (n - 1)) ** 0.9);
+  const n = C.gears || 8, g1 = C.g1 || 0.19, top = Array.from({ length: n }, (_, i) => g1 + (1.04 - g1) * (i / (n - 1 || 1)) ** 0.9);
   const red = C.red || 6300, dial = Math.ceil((red + 600) / 1000) * 1000;
   return (C._ice = { top, idle: C.idle || 800, red, dial });
 }
 export function gearbox(b, thr, brk, dt) {
   const C = b.C, sp = Math.abs(b.vx), ICE = iceOf(C), T = ICE.top;
+  if (C.cvt) { // 무단변속기(스쿠터): 밟으면 회전이 먼저 올라 머물고 속도가 따라옴
+    const k = Math.min(1, sp / C.vmax), hold = thr > 0.05 ? 0.3 + thr * 0.42 + k * 0.24 : 0.2 + k * 0.3, clutch = Math.min(1, 0.35 + sp / 5), want = b.air ? ICE.idle + thr * 4200 : Math.max(ICE.idle, ICE.red * hold * clutch * (thr > 0.05 || sp > 1.5 ? 1 : 0));
+    b.gear = 1; b.shift = 0; b.erpm += (Math.min(ICE.red, want) - b.erpm) * Math.min(1, dt * (want > b.erpm ? 4.5 : 3)); b.rpm = b.erpm / ICE.red; return;
+  }
   if (b.shift > 0) b.shift -= dt;
   const r = (g) => ICE.idle * 0.6 + (sp / (C.vmax * T[g - 1])) * (ICE.red - ICE.idle * 0.6);
   if (b.vx < -0.5) b.gear = 1;

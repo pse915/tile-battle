@@ -1,5 +1,7 @@
 // 그랑프리 코스 검사: node tests/seorabeol-gp.test.mjs
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { buildWorld, racingLine, ROAD_W } from '../games/seorabeol-gp/js/course.js';
 import { COURSES, idsOf, loadMap } from '../games/seorabeol-gp/js/maps/index.js';
 
@@ -31,11 +33,14 @@ console.log('그랑프리: 코스·지형 통과');
 import { newBody, place, stepCar } from '../games/seorabeol-gp/js/physics.js';
 import { Tracker, aiDrive, bump, steerHelp } from '../games/seorabeol-gp/js/driver.js';
 import { CARS as SPEC } from '../games/seorabeol-gp/js/specs.js';
+import { MAKERS } from '../games/seorabeol-gp/js/specs.js';
+assert.deepEqual([...new Set(SPEC.map((c) => c.mk))].filter((m) => !MAKERS.includes(m)), [], '회사 고르기 목록에 없는 회사');
+assert.equal(new Set(SPEC.map((c) => c.id)).size, SPEC.length, '같은 차가 두 번');
 const none = () => {};
 function run(k, specs, laps = 1, dt = 1 / 120) {
   const { w, p } = at[k], line = racingLine(p);
   const cars = specs.map((C, i) => { const b = newBody(C); place(b, p, p.at(p.s0 - 5 - i * 4), i % 2 ? 3 : -3, w); const tr = new Tracker(p, -5 - i * 4); return { b, tr, line, skill: 0.97 - i * 0.015, bias: 0, wob: 0, stuck: 0, inp: { steer: 0, throttle: 0, brake: 0 }, resets: 0, hits: 0, time: 0, top: 0 }; });
-  for (let t = 0; t < 600 && cars.some((c) => !c.time); t += dt) {
+  for (let t = 0; t < 900 && cars.some((c) => !c.time); t += dt) {
     for (const c of cars) {
       if (aiDrive(c, cars, dt)) { c.resets++; c.stuck = 0; place(c.b, p, c.tr.i, 0, w); }
       stepCar(c.b, c.inp, dt, w, none); c.tr.update(c.b);
@@ -47,11 +52,24 @@ function run(k, specs, laps = 1, dt = 1 / 120) {
   }
   return cars;
 }
-for (const k of COURSES.keys()) for (const C of k < 3 ? SPEC : [SPEC[(k + 1) % 4], SPEC[3]]) {
-  const [c] = run(k, [C]);
-  console.log(COURSES[k].name, C.name, `${c.time.toFixed(1)}초`, `최고 ${(c.top * 3.6).toFixed(0)}km/h`, `부딪힘 ${c.hits}`, `되돌림 ${c.resets}`);
-  assert.ok(c.time > 0 && c.resets === 0, '완주 실패');
+// 차가 많아 한 대씩 도는 검사는 여덟 묶음으로 나눠 동시에 돌림(빠뜨리는 조합 없음)
+const solo = [...COURSES.keys()].flatMap((k) => (k < 3 ? SPEC : [SPEC[(k + 1) % 4], SPEC[3]]).map((C) => [k, C])), PARTS = 8, part = process.env.GP_PART;
+if (part !== undefined) {
+  const bad = [];
+  solo.forEach(([k, C], i) => {
+    if (i % PARTS !== +part) return;
+    const [c] = run(k, [C]);
+    console.log(COURSES[k].name, C.name, `${(c.time || 0).toFixed(1)}초`, `최고 ${(c.top * 3.6).toFixed(0)}km/h`, `부딪힘 ${c.hits}`, `되돌림 ${c.resets}`);
+    if (!(c.time > 0 && c.resets === 0)) bad.push(`${COURSES[k].name} ${C.id}`);
+  });
+  if (bad.length) console.log('완주 실패:', bad.join(', '));
+  process.exit(bad.length ? 1 : 0);
 }
+const outs = await Promise.all(Array.from({ length: PARTS }, (_, i) => new Promise((ok) => execFile(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, GP_PART: String(i) }, maxBuffer: 1e8 }, (err, out, er) => ok({ err, out, er })))));
+const lines = outs.flatMap((o) => o.out.split('\n').filter((l) => l.includes('되돌림')));
+console.log(lines.join('\n'));
+assert.ok(outs.every((o) => !o.err), outs.map((o) => (o.err ? (o.out.match(/완주 실패:.*/) || [o.er])[0] : '')).filter(Boolean).join('\n'));
+assert.equal(lines.length, solo.length, '빠진 주행 검사');
 const pack = run(1, Array.from({ length: 8 }, (_, i) => SPEC[i % SPEC.length]));
 console.log('8대 경주', pack.map((c) => `${c.time.toFixed(0)}초/${c.resets}`).join(' '));
 assert.ok(pack.every((c) => c.time > 0) && pack.reduce((s, c) => s + c.resets, 0) <= 2);
