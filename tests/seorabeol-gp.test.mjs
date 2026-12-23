@@ -90,3 +90,28 @@ for (const C of SPEC.filter((c) => !c.bike)) { // 바이크는 미끄러뜨리�
   assert.ok(max > 0.25 && max < 1.4 && end < 0.12 && b.vx > 5);
 }
 console.log('그랑프리: 조작감 통과');
+
+// ---- 소리: 차마다 엔진 소리표가 있고, 밟으면 엔진이 실제로 커지는지(명령이 빠져 무음이 된 적이 있음) ----
+{
+  const { CAR_SOUND, CAR_RPM, engineLoop, engineOf } = await import('../games/seorabeol-gp/js/carsound.js');
+  const ids = new Set(SPEC.map((c) => c.id));
+  for (const id of Object.keys(CAR_SOUND)) assert.ok(ids.has(id), `${id}: 없는 차의 소리`);
+  for (const C of SPEC) if (C.ice && !C.bike) assert.ok(CAR_SOUND[C.id], `${C.id}: 엔진 소리표 없음`);
+  for (const p of new Set(Object.values(CAR_SOUND).map((p) => p))) {
+    const d = engineLoop(16000, p, CAR_RPM[3]); let e = 0; for (const v of d) { assert.ok(Math.abs(v) <= 1); e += v * v; }
+    assert.ok(Math.sqrt(e / d.length) > 0.2, '엔진 토막이 너무 작음');
+  }
+  const par = () => ({ value: 0, setTargetAtTime(v) { this.value = v; }, setValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} });
+  const node = () => ({ gain: par(), frequency: par(), detune: par(), Q: par(), playbackRate: par(), connect: (n) => n, start() {}, stop() {} });
+  const old = globalThis.window;
+  globalThis.window = { AudioContext: class { constructor() { this.sampleRate = 16000; this.currentTime = 0; this.destination = {}; } createGain() { return node(); } createBiquadFilter() { return node(); } createOscillator() { return node(); } createBufferSource() { return node(); } createBuffer(n, len) { return { getChannelData: () => new Float32Array(len), copyToChannel() {} }; } } };
+  const { RaceAudio } = await import('../games/seorabeol-gp/js/audio.js');
+  for (const id of ['stinger33', 'bmwm5', 'ioniq5n', 'model3', 'r1']) {
+    const C = SPEC.find((c) => c.id === id), a = new RaceAudio(), b = newBody(C), g = () => (C.bike ? a.bk.g : engineOf(C) ? a.en.g : a.ev.bus).gain.value; a.unlock(); a.engine(true); b.vx = 25; b.erpm = 4000; b.rpm = 0.6; b.road = true;
+    const go = (thr, brk) => { for (let i = 0; i < 40; i++) { a.ctx.currentTime += 1 / 60; a.drive(b, thr, brk); } return g(); };
+    const off = go(0, 0), on = go(1, 0); assert.ok(off > 0.01 && on > off * 1.3 && on > 0.12, `${id}: 가속해도 엔진 소리가 안 커짐 ${off} ${on}`);
+    go(0, 1); assert.ok(a.e.pad.g.gain.value > 0.05, `${id}: 브레이크 소리 없음`);
+  }
+  globalThis.window = old;
+  console.log('그랑프리: 소리 통과');
+}
