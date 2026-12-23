@@ -106,6 +106,10 @@
 | swift.glb | [2022 Suzuki Swift](https://sketchfab.com/3d-models/ee9bcbc912e6455cbe10a63ff89edd0a) | tonielpro520 |
 | models.glb | [Tesla model S Plaid 2023](https://sketchfab.com/3d-models/86fa58cfb273465d9f23e30516506950) | MattDoesBlender |
 | cclass.glb | [2022 Mercedes-Benz C-Class](https://sketchfab.com/3d-models/b73804d76070437cae329bae8dbc1ea2) | tonielpro520 |
+| stinger33.glb | [Kia Stinger](https://sketchfab.com/3d-models/ec89961b12624df79613dab5fae8c9fa) | MattDoesBlender |
+| stinger20.glb | [Kia Stinger](https://sketchfab.com/3d-models/ec89961b12624df79613dab5fae8c9fa) | MattDoesBlender |
+| highland.glb | [2024 Tesla Model 3 + Interior](https://sketchfab.com/3d-models/61ddcbdbd3854c239e0c95bf60b00022) | tonielpro520 |
+| juniper.glb | [Tesla Model Y 2025](https://sketchfab.com/3d-models/a66f7673a09d4fcb84d37111433f05a9) | joyemeng |
 | r3.glb | [Yamaha YZF R3 2015](https://sketchfab.com/3d-models/3b1aa6970bc944299c3f1e4914e630ca) | Nieve5677 |
 | mt07.glb | [Motorcycle Yamaha - MT 07 2024](https://sketchfab.com/3d-models/5dc9fd1a7d81449e853c12f4f8858972) | Nell_A4 |
 | r6.glb | [Yamaha R6 -Sportbike](https://sketchfab.com/3d-models/97cbd14896e04b538e302e609d17ce5e) | AwEsZ |

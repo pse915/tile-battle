@@ -51,10 +51,10 @@ function paintMat(color, stripe, rich, { dark, steel }) {
   const u = { uPaint: { value: new THREE.Color(color) }, uStripe: { value: stripe }, uBrake: { value: 0 }, uLamp: { value: 0 } };
   const m = mat({ roughness: 0.3, metalness: 0.3, ...(rich ? { clearcoat: 1, clearcoatRoughness: 0.03 } : {}) }, {
     uniforms: u,
-    vh: 'attribute vec4 aCol, aP; varying vec3 vCol, vP_, vNo;', v: 'vCol = aCol.rgb * aCol.rgb; vP_ = vec3(aP.x * 15.9375, aP.yz); vNo = normal;',
-    fh: 'varying vec3 vCol, vP_, vNo; uniform vec3 uPaint; uniform float uStripe, uBrake, uLamp; float cR, cM; vec3 cE;',
+    vh: 'attribute vec4 aCol, aP; varying vec3 vCol, vP_, vNo; flat varying float vPart;', v: 'vCol = aCol.rgb * aCol.rgb; vP_ = vec3(0., aP.yz); vPart = aP.x * 15.9375; vNo = normal;',
+    fh: 'varying vec3 vCol, vP_, vNo; flat varying float vPart; // 부위 번호는 섞지 않음: 타이어(7)와 휠(2) 경계가 뒷등(4) 빨강으로 보였음\n uniform vec3 uPaint; uniform float uStripe, uBrake, uLamp; float cR, cM; vec3 cE;',
     color: `
-      int part = int(vP_.x + .5); cR = vP_.y; cM = vP_.z; cE = vec3(0.); vec3 c = vCol;
+      int part = int(vPart + .5); cR = vP_.y; cM = vP_.z; cE = vec3(0.); vec3 c = vCol;
       if (part == 0) {${steel ? ' cR = .36; cM = .82;' : ''}
         c = uPaint * (.9 + .2 * texture2D(uNoise, vO.xz * 9. + vO.y * 5.).a);
         if (uStripe > .5 && vNo.y > .45 && vO.y > .7) { float d = abs(abs(vO.x) - .2) - .1, w = fwidth(vO.x) + .001; c = mix(c, uStripe > 1.5 ? vec3(.02) : vec3(.86), 1. - smoothstep(-w, w, d)); }
@@ -62,7 +62,7 @@ function paintMat(color, stripe, rich, { dark, steel }) {
       else if (part == 4) cE = vec3(1., .02, .012) * (.35 + uLamp * 1.5 + uBrake * 6.);
       ${dark ? 'else if (part == 2 && vCol.g > .2) c *= .12;' : ''}
       diffuseColor.rgb = c;`,
-    rough: 'roughnessFactor = cR;', metal: 'metalnessFactor = cM;', light: rich ? 'material.clearcoat *= vP_.x < .5 ? 1. : 0.;' : '', emis: 'totalEmissiveRadiance += cE;',
+    rough: 'roughnessFactor = cR;', metal: 'metalnessFactor = cM;', light: rich ? 'material.clearcoat *= vPart < .5 ? 1. : 0.;' : '', emis: 'totalEmissiveRadiance += cE;',
   }, rich ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial);
   return { m, u };
 }
