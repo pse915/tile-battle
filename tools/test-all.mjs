@@ -3,7 +3,8 @@
 import { readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 let failed = 0;
@@ -24,14 +25,19 @@ for (const g of readdirSync(join(root, 'games'))) {
 }
 console.table = quiet;
 
-for (const t of readdirSync(join(root, 'tests')).filter((f) => f.endsWith('.test.mjs'))) {
-  try {
-    const out = execFileSync(process.execPath, [join(root, 'tests', t)], { encoding: 'utf8' });
-    console.log(`✅ ${t}: ${out.trim().split('\n').pop()}`);
-  } catch (err) {
-    failed++;
-    console.log(`❌ ${t}\n${(err.stdout || '') + (err.stderr || '')}`);
+// 서로 상관없는 시험이라 네 개씩 동시에 돌린다
+const run = promisify(execFile);
+const queue = readdirSync(join(root, 'tests')).filter((f) => f.endsWith('.test.mjs'));
+await Promise.all(Array.from({ length: 4 }, async () => {
+  for (let t; (t = queue.shift());) {
+    try {
+      const { stdout } = await run(process.execPath, [join(root, 'tests', t)], { encoding: 'utf8', maxBuffer: 1 << 26 });
+      console.log(`✅ ${t}: ${stdout.trim().split('\n').pop()}`);
+    } catch (err) {
+      failed++;
+      console.log(`❌ ${t}\n${(err.stdout || '') + (err.stderr || '')}`);
+    }
   }
-}
+}));
 console.log(failed ? `\n실패 ${failed}개` : '\n모두 통과!');
 process.exit(failed ? 1 : 0);
