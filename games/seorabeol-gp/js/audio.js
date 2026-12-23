@@ -16,6 +16,14 @@ const FIRE = {
   cp2: [0, 270], // MT-07 270° 병렬 2기통: V트윈 같은 고동
   p2: [0, 180], // R3 180° 병렬 2기통
   vtwin: [0, 315], // 할리 45° V트윈: 감자-감자
+  one: [0], // 단기통: 두 바퀴에 한 번, 통통통
+  l90: [0, 270], // 90° V·L트윈(두카티 몬스터·SV650)
+  d11: [0, 349], // 두카티 디아벨: 폭발 간격이 11°씩 벌어진 L트윈
+  vrod: [0, 300], // 할리 레볼루션 60° V트윈
+  p360: [0, 360], // 360° 병렬 2기통: 고르게 둥둥
+  i3: [0, 240, 480], // 트라이엄프 3기통
+  i6: [0, 120, 240, 360, 480, 600], // BMW 6기통
+  lc8: [0, 285], // KTM 75° V트윈
 };
 export const BIKE_SOUND = {
   r3: { fire: 'p2', res: 330, tau: 0.004, thump: 0.25, grit: 0.25 },
@@ -28,6 +36,18 @@ export const BIKE_SOUND = {
   s1000r: { fire: 'i4', res: 470, tau: 0.003, thump: 0.3, grit: 0.35 },
   v4: { fire: 'v4', res: 320, tau: 0.0045, thump: 0.55, grit: 0.4 },
   iron883: { fire: 'vtwin', res: 105, tau: 0.016, thump: 1, grit: 0.5 },
+  // ── 새로 넣은 오토바이(영상에서 잰 가장 센 음역에 맞춤)
+  cbr1000: { fire: 'i4', res: 440, tau: 0.003, thump: 0.25, grit: 0.32 },
+  pcx: { fire: 'one', res: 260, tau: 0.005, thump: 0.5, grit: 0.2 },
+  cub: { fire: 'one', res: 220, tau: 0.005, thump: 0.55, grit: 0.3 },
+  africa: { fire: 'cp2', res: 200, tau: 0.0075, thump: 0.65, grit: 0.3 },
+  z1000: { fire: 'i4', res: 390, tau: 0.0034, thump: 0.4, grit: 0.25 },
+  zx6r: { fire: 'i4', res: 510, tau: 0.0026, thump: 0.2, grit: 0.22 },
+  monster: { fire: 'l90', res: 230, tau: 0.007, thump: 0.65, grit: 0.38 },
+  nightrod: { fire: 'vrod', res: 200, tau: 0.008, thump: 0.75, grit: 0.45 },
+  exc450: { fire: 'one', res: 235, tau: 0.007, thump: 0.6, grit: 0.5 },
+  vespa: { fire: 'one', res: 380, tau: 0.004, thump: 0.4, grit: 0.22 },
+  nmax: { fire: 'one', res: 240, tau: 0.005, thump: 0.5, grit: 0.25 },
 };
 // 회전수 구간마다 토막을 따로 만듦: 한 토막을 빠르게 돌리면 배기 울림(res)까지 같이 올라가 소리가 가늘고 높아졌음
 const BANDS = [1500, 3000, 5500, 9000, 14000];
