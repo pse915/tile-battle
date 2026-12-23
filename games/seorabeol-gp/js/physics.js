@@ -154,7 +154,7 @@ export function iceOf(C) {
   const red = C.red || 6300, dial = Math.ceil((red + 600) / 1000) * 1000;
   return (C._ice = { top, idle: C.idle || 800, red, dial });
 }
-function gearbox(b, thr, brk, dt) {
+export function gearbox(b, thr, brk, dt) {
   const C = b.C, sp = Math.abs(b.vx), ICE = iceOf(C), T = ICE.top;
   if (b.shift > 0) b.shift -= dt;
   const r = (g) => ICE.idle * 0.6 + (sp / (C.vmax * T[g - 1])) * (ICE.red - ICE.idle * 0.6);

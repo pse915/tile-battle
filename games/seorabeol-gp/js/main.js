@@ -344,7 +344,7 @@ function frame(ms) {
   post.render(scene, camera, G.uNight.value > 0.5 ? 0.7 : 1.5);
   gpuT?.end(); cpuSum += performance.now() - t0; cpuN++;
   if (race.net) tags(live);
-  if (live) { hud(dt); audio.drive(me.b, me.inp.throttle); }
+  if (live) { hud(dt); audio.drive(me.b, me.inp.throttle, me.inp.brake); }
 }
 /** 자동 화질: 느리면 해상도부터 낮추고, 그래도 느리면 한 단계 내림 */
 function adapt(raw) {
