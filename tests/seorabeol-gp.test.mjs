@@ -79,7 +79,7 @@ console.log('그랑프리: 물리·AI 통과');
 import { Input } from '../games/seorabeol-gp/js/input.js';
 function human(k, C, { delay = 0.15, cut = 0.85, dead = 0.04, assist = 2, wet = 0, laps = 1 } = {}) {
   const { w, p: P } = at[k], L = racingLine(P), b = newBody(C), tr = new Tracker(P, -5); place(b, P, P.at(P.s0 - 5), 0, w);
-  const I = Object.assign(Object.create(Input.prototype), { k: { up: true }, t: {}, steer: 0, ts: null, padPrev: {} }), inp = {}, q = [];
+  const I = Object.assign(Object.create(Input.prototype), { k: { up: true }, t: {}, steer: 0, gas: 0, pg: 0, ts: null, padPrev: {} }), inp = {}, q = [];
   let off = 0, rst = 0, hit = 0, spin = 0, T = 0, mx = 0, lost = 0;
   for (; T < 700 && tr.total < P.lapN * laps; T += 1 / 60) {
     const v = Math.abs(b.vx), i = (tr.i + Math.round((7 + v * 0.55) / P.ds)) % P.n, x = P.x[i] + P.nx[i] * L.off[i] * 0.7, z = P.z[i] + P.nz[i] * L.off[i] * 0.7;
@@ -106,6 +106,12 @@ for (const C of SPEC.filter((c) => !c.bike)) { // 바이크는 미끄러뜨리�
   const end = Math.abs(Math.atan2(b.vy, Math.abs(b.vx)));
   console.log('드리프트', C.name, `최대 ${(max * 57.3).toFixed(0)}도`, `끝 ${(end * 57.3).toFixed(0)}도`, `${(b.vx * 3.6).toFixed(0)}km/h`);
   assert.ok(max > 0.25 && max < 1.4 && end < 0.12 && b.vx > 5);
+}
+{ // 자판 스로틀은 부드럽게 오르고, 터치 가속 페달은 민 만큼, 자동 가속은 늘 끝까지, 브레이크를 밟으면 풀림
+  const I = Object.assign(Object.create(Input.prototype), { k: { up: true }, t: {}, steer: 0, gas: 0, pg: 0, ts: null, padPrev: {} }), o = {}, go = (s) => { for (let i = 0; i < s * 60; i++) I.read(1 / 60, o, 10); return o.throttle; };
+  assert.ok(go(0.1) < 0.3 && go(0.6) === 1); I.k = {}; assert.equal(go(0.4), 0);
+  I.touch = true; I.auto = false; assert.equal(go(0.1), 0); I.pg = 0.4; assert.equal(go(0.1), 0.4); I.t.brake = true; assert.equal(go(0.1), 0);
+  I.t = {}; I.auto = true; assert.equal(go(0.1), 1);
 }
 console.log('그랑프리: 조작감 통과');
 

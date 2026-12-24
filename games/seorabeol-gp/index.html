@@ -68,9 +68,9 @@
         <label class="row">효과음 <input id="sfx" type="range" min="0" max="100" /></label>
         <label class="row">추천 주행선 <input id="opt-line" type="checkbox" /></label>
         <label class="row">운전 도움(미끄럼 줄이기) <input id="opt-assist" type="checkbox" /></label>
-        <label class="row">자동 가속(터치 화면) <input id="opt-auto" type="checkbox" /></label>
+        <label class="row">자동 가속(터치 화면, 끄면 가속 페달) <input id="opt-auto" type="checkbox" /></label>
         <label class="row">화면 흔들림·흐림 <input id="opt-shake" type="checkbox" /></label>
-        <p class="keys">자판: 방향키 또는 WASD로 운전, 스페이스 드리프트, R 되감기, C 시점, Esc 멈춤. 게임패드도 쓸 수 있어요.</p>
+        <p class="keys">자판: 방향키 또는 WASD로 운전(위쪽 키를 톡톡 누르면 살살), 스페이스 드리프트, R 되감기, C 시점, Esc 멈춤. 게임패드도 쓸 수 있어요.</p>
         <p class="keys">경주·통영·거제 모두 실제 길과 땅 높이, 건물 자리, 호수와 고분, 땅 쓰임새를 썼고, 자료가 없는 곳의 건물은 어림해서 채웠어요. 첨성대와 월정교 같은 문화재는 모양을 줄여 빚었어요. 한산도는 0.65배, 거가대교와 신거제대교 코스는 0.8배 크기예요. 지도 자료: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자. 땅 높이: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a>. 건물 윤곽·층수·이름·용도: <a href="https://www.vworld.kr/" target="_blank" rel="noopener">브이월드</a>(국토교통부 공간정보 오픈플랫폼, 도로명주소 건물·건축물정보). 땅과 지붕 색: 항공정사영상 © 국토지리정보원(브이월드 영상지도, 공공누리 제1유형). 건물 모델: Sketchfab의 gwangju_inmunstory, clon6767, FenixST, aitortilla01, reckzilla, Nicholas01 (자세한 목록은 models/CREDITS.md), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. 고층 외벽 재질: ambientCG(CC0)</p>
         <p class="keys">가게 간판의 상호와 위치: 소상공인시장진흥공단 상가(상권)정보, 신호등과 횡단보도 위치: 전국신호등표준데이터·전국횡단보도표준데이터 (<a href="https://www.data.go.kr" target="_blank" rel="noopener">공공데이터포털</a>, 2026년 자료). 간판의 색과 글꼴은 실제와 달라요.</p>
         <p class="keys">길·땅·벽·하늘 사진: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0). 실제 그 자리의 사진은 아니에요.</p>
@@ -97,6 +97,7 @@
       <button data-hold="rewind" class="tb rw">되감기</button>
       <button data-hold="hand" class="tb hb">드리프트</button>
       <button data-hold="brake" class="tb bk">브레이크</button>
+      <div id="gas" aria-label="가속 페달. 위로 밀수록 세게"><i></i><span>가속</span></div>
     </div>
   </section>
 

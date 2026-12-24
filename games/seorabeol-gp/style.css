@@ -99,6 +99,9 @@ input[type='text'] { user-select: text; -webkit-user-select: text; font: 600 1.0
 #steer i { width: 76px; height: 76px; border-radius: 50%; background: rgb(245 239 224 / 0.82); }
 .tb { pointer-events: auto; position: absolute; border-radius: 50%; background: rgb(20 32 28 / 0.6); border: 2px solid rgb(245 239 224 / 0.45); font-size: 1rem; } .tb.on { background: var(--gold); color: #221803; text-shadow: none; }
 .bk { right: calc(18px + var(--sr)); bottom: calc(18px + var(--sb)); width: 104px; height: 104px; } .hb { right: calc(130px + var(--sr)); bottom: calc(14px + var(--sb)); width: 80px; height: 80px; } .rw { right: calc(112px + var(--sr)); bottom: calc(102px + var(--sb)); width: 66px; height: 66px; font-size: 0.85rem; }
+#gas { display: none; pointer-events: auto; touch-action: none; position: absolute; right: calc(14px + var(--sr)); bottom: calc(18px + var(--sb)); width: 76px; height: 156px; border-radius: 22px; overflow: hidden; background: rgb(20 32 28 / 0.6); border: 2px solid rgb(245 239 224 / 0.45); } #gas.on { border-color: var(--gold); }
+#gas i { position: absolute; inset: 0; background: var(--gold); opacity: 0.85; transform: scaleY(0); transform-origin: bottom; } #gas span { position: absolute; inset: auto 0 12px; text-align: center; font-size: 1rem; }
+.is-touch.pedal #gas { display: block; }
 
 @media (max-height: 480px) {
   .panel { padding-top: 10px; padding-bottom: 10px; gap: 8px; width: min(410px, 52vw); } .panel h1 { font-size: 1.5rem; } .tabs button { padding: 5px 2px; } .page { gap: 8px; } .list button { padding: 5px 12px; } .list span { display: none; } .go { padding: 8px; font-size: 1.3rem; } .card { padding: 14px; gap: 7px; } .card h2 { font-size: 1.5rem; }
@@ -110,3 +113,7 @@ input[type='text'] { user-select: text; -webkit-user-select: text; font: 600 1.0
   .is-touch:not([data-cam='0']) #meter { bottom: calc(190px + var(--sb)); } #steer { width: 44vw; } .hb { right: calc(16px + var(--sr)); bottom: calc(128px + var(--sb)); } .rw { right: calc(104px + var(--sr)); bottom: calc(130px + var(--sb)); } #note { top: 30%; }
 }
 @media (prefers-reduced-motion: reduce) { #big.pop { animation-duration: 0.9s; animation-timing-function: steps(2); } #place { transition: none; } }
+/* 가속 페달이 나오면 나머지 단추를 왼쪽으로 옮김 */
+.is-touch.pedal .bk { right: calc(100px + var(--sr)); bottom: calc(18px + var(--sb)); width: 82px; height: 82px; }
+.is-touch.pedal .hb { right: calc(104px + var(--sr)); bottom: calc(108px + var(--sb)); width: 74px; height: 74px; }
+.is-touch.pedal .rw { right: calc(21px + var(--sr)); bottom: calc(184px + var(--sb)); width: 62px; height: 62px; }

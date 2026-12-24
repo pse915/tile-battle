@@ -591,12 +591,14 @@ function buildMenu() {
   maker = spec(S.car).mk; makerMenu(); $('#maker').onchange = (e) => { maker = e.target.value; inMaker().includes(spec(S.car)) ? carInfo() : (S.car = inMaker()[0].id, turn(0)); };
   $('#car-prev').onclick = () => turn(-1); $('#car-next').onclick = () => turn(1); carInfo();
   for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => { document.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-selected', x === b)); document.querySelectorAll('[data-page]').forEach((p) => (p.hidden = p.dataset.page !== b.dataset.tab)); };
-  for (const [id, k] of [['line', 'line'], ['assist', 'assist'], ['auto', 'auto'], ['shake', 'shake']]) { const e = $('#opt-' + id); e.checked = S[k]; e.onchange = () => { S[k] = e.checked; save(); }; }
+  for (const [id, k] of [['line', 'line'], ['assist', 'assist'], ['auto', 'auto'], ['shake', 'shake']]) { const e = $('#opt-' + id); e.checked = S[k]; e.onchange = () => { S[k] = e.checked; save(); pedal(); }; }
+  pedal();
   for (const k of ['bgm', 'sfx']) { const e = $('#' + k); e.value = audio.settings[k] * 100; e.oninput = () => { audio.unlock(); audio.apply({ [k]: e.value / 100 }); store.save('sound', { bgm: audio.settings.bgm, sfx: audio.settings.sfx }); }; }
   refreshMenu(); buildNet();
 }
 const pause = () => { const v = document.body.dataset.view; if (v === 'race' && race.state !== 'done') { $('#restart').hidden = !!race.net; $('#pause h2').textContent = race.net ? '경주는 계속되고 있어요' : '잠깐 멈춤'; $('#quit').textContent = race.net ? '방에서 나가기' : '준비 화면으로'; view('pause'); audio.engine(false); audio.stopBgm(); $('#resume').focus(); } else if (v === 'pause') resume(); };
 const resume = () => { view('race'); audio.engine(true); audio.startBgm(); };
+const pedal = () => document.body.classList.toggle('pedal', !S.auto);
 const input = new Input(document, (a) => { if (a === 'pause') pause(); if (a === 'camera') nextCam(); if (a === 'touch') document.body.classList.add('is-touch'); });
 Object.defineProperty(input, 'active', { get: () => document.body.dataset.view === 'race' });
 if (input.touch) document.body.classList.add('is-touch');
