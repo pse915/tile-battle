@@ -37,7 +37,7 @@ export function stepCar(b, inp, dt, world, hits, wet = 0, assist = 1) {
   const thr = b.air ? 0 : inp.throttle, brk = b.air ? 0 : inp.brake;
   if (thr > 0 && b.vx > -0.5) {
     // 내연기관: 회전수에 따라 힘이 달라지고(낮으면 약함), 기어를 바꾸는 동안 잠깐 힘이 끊김
-    const ice = C.ice ? (b.shift > 0 ? 0.15 : 0.62 + 0.38 * clamp((b.erpm / iceOf(C).red - 0.24) / 0.4, 0, 1)) * (b.erpm > iceOf(C).red * 0.99 ? 0.4 : 1) : 1;
+    const ice = C.ice ? (b.shift > 0 ? 0.15 : 0.62 + 0.38 * clamp((b.erpm / iceOf(C).ref[b.gear - 1] - 0.24) / 0.4, 0, 1)) * (b.erpm > iceOf(C).red * 0.99 ? 0.4 : 1) : 1;
     const want2 = Math.min((C.power * 1000) / Math.max(v, 6), m * (C.acc || (C.ice ? 7.2 : 8.4))) * thr * ice;
     const lim = mu * (Fr + Ff * 0.5) * 0.92, f = Math.min(want2, lim);
     fx += f; use = clamp(want2 / (mu * Fr * 1.7), 0, assist ? 0.72 : 1);
@@ -154,12 +154,12 @@ const SHIFT = { a: [0.18, 0.95], o: [0.42, 0.92], d: [0.09, 0.97], m: [0.3, 0.97
 export function iceOf(C) {
   if (C._ice) return C._ice;
   const red = C.red || 6300, dial = Math.ceil((red + 600) / 1000) * 1000, idle = C.idle || 800, G = GEARS[C.id];
-  let k, cvt = null, sh = SHIFT.a;
+  let k, cvt = null, sh = SHIFT.a, calm = false;
   if (G) {
     const [tire, kind, fd, ratios] = G; k = ratios.map((x, i) => (x * (Array.isArray(fd) ? fd[i] : fd) * 9.5493) / rollR(tire));
     if (kind === 'c') cvt = k; else sh = SHIFT[kind];
-    // 평범한 자동변속기 차는 한계까지 끌지 않고 일찍 올림(자판·터치는 늘 끝까지 밟은 것이 되므로)
-    if ((kind === 'a' || kind === 'o') && C.power / C.mass < 0.14) sh = [sh[0], 0.74];
+    // 스포츠카·바이크만 한계까지 끌고, 나머지는 평소 운전처럼 올림(자판·터치는 늘 끝까지 밟은 것이 되므로)
+    calm = !cvt && !C.bike && C.power / C.mass < (kind === 'a' || kind === 'o' ? 0.17 : red >= 7400 ? 0.08 : 0.125);
     if (C.bike) sh = [0.14, 0.96];
     if (!cvt) k[k.length - 1] = Math.min(k[k.length - 1], red / (C.vmax * 1.02)); // 마지막 단은 게임 최고 속도까지는 돌게 함
   } else {
@@ -167,10 +167,16 @@ export function iceOf(C) {
   }
   // 살살 밟을 때 올리는 회전수
   const lo = Math.max(idle * 2.1, red * (C.bike ? 0.36 : 0.29));
-  return (C._ice = { k, cvt, idle, red, dial, lo, hi: red * sh[1], time: sh[0] });
+  // 단마다 올리는 회전수. 스포츠카·바이크는 끝까지 밟으면 한계까지 끌고, 평소 운전 차는 차마다 정한 속도(end)에서 마지막 단에 들어감.
+  // end = 100km/h를 바탕으로 힘이 좋을수록(마력÷무게) 늦게, 마지막 단이 길수록(그 속도에서 회전이 낮을수록) 늦게. 1단을 끄는 정도도 힘을 따름
+  const n = k.length, pm = C.power / C.mass, hi = red * sh[1], cap = calm ? red * (0.72 + pm * 0.6) : hi;
+  const end = 29 * clamp((pm / 0.11) ** 0.3 * ((0.27 * red) / (k[n - 1] * 27.8)) ** 0.3, 0.6, 1.6);
+  const line = (r0, v) => { const v0 = r0 / k[0], v1 = Math.max(v0, Math.min(v, C.vmax * 0.8)), rr = (v1 * k[Math.max(0, n - 2)]) / r0; return k.map((q, i) => { const t = i / Math.max(1, n - 2); return Math.min(cap, (q * (v0 + (v1 - v0) * t) + r0 * rr ** t) / 2); }); };
+  const ups = calm ? line(n > 2 ? red * (0.5 + pm) : cap, end) : k.map(() => hi), soft = G ? line(lo, end * (calm ? 0.72 : 0.8)).map((r, i) => Math.min(r, ups[i] * 0.85)) : k.map(() => lo);
+  return (C._ice = { k, cvt, idle, red, dial, lo: soft, hi: ups, calm, ref: calm ? ups : k.map(() => red), time: sh[0] });
 }
-/** 이 만큼 밟았을 때 윗단으로 올리는 회전수 */
-export const upAt = (E, thr) => E.lo + (E.hi - E.lo) * clamp((thr - 0.12) / 0.83, 0, 1) ** 1.5;
+/** 이 만큼 밟았을 때 i+1단에서 윗단으로 올리는 회전수 */
+export const upAt = (E, thr, i) => E.lo[i] + (E.hi[i] - E.lo[i]) * clamp((thr - 0.12) / 0.83, 0, 1) ** 1.5;
 export function gearbox(b, thr, brk, dt) {
   const C = b.C, sp = Math.abs(b.vx), E = iceOf(C), K = E.k;
   if (E.cvt) { // 무단변속기: 밟으면 회전이 먼저 올라 머물고 속도가 따라옴. 기어비 범위를 벗어나지는 못함
@@ -182,9 +188,9 @@ export function gearbox(b, thr, brk, dt) {
   if (b.gear > K.length) b.gear = K.length;
   if (b.vx < -0.5) b.gear = 1;
   else if (b.shift <= 0 && !b.air) {
-    const up = upAt(E, thr), now = sp * K[b.gear - 1], under = b.gear > 1 ? sp * K[b.gear - 2] : 0;
+    const up = upAt(E, thr, b.gear - 1), dn = b.gear > 1 ? upAt(E, thr, b.gear - 2) : 0, now = sp * K[b.gear - 1], under = b.gear > 1 ? sp * K[b.gear - 2] : 0;
     if (b.gear < K.length && now > up && brk < 0.2) { b.gear++; b.shift = E.time; }
-    else if (b.gear > 1 && (under < up * 0.8 || (brk > 0.3 && under < E.red * 0.6))) { b.gear--; b.shift = E.time * 0.7; }
+    else if (b.gear > 1 && (under < dn * 0.8 || (!E.calm && brk > 0.3 && under < E.red * 0.6))) { b.gear--; b.shift = E.time * 0.7; }
   }
   const slip = b.gear === 1 ? E.idle + thr * 1100 : E.idle, want = b.air ? E.idle + thr * 4200 : Math.max(slip, sp * K[b.gear - 1]);
   b.erpm += (Math.min(E.red, want) - b.erpm) * Math.min(1, dt * (b.shift > 0 ? 18 : 12));

@@ -117,15 +117,20 @@ console.log('그랑프리: 조작감 통과');
   for (const id of Object.keys(GEARS)) assert.ok(ids.has(id), `${id}: 없는 차의 기어비`);
   // 속도를 조금씩 올리며 단이 오른 속도(km/h)를 모음
   const ups = (C, thr) => { const b = newBody(C), out = []; let g = 1; for (b.vx = 0; b.vx < C.vmax * 0.98; b.vx += 0.02) { gearbox(b, thr, 0, 1 / 60); if (b.gear !== g) { assert.equal(b.gear, g + 1, `${C.id}: 단이 오르내림`); g = b.gear; out.push(b.vx * 3.6); } } return out; };
-  const seen = new Set();
+  const seen = new Set(), tops = new Set();
   for (const C of SPEC) if (C.ice) {
     assert.ok(GEARS[C.id], `${C.id}: 기어비 없음`); const E = iceOf(C);
     if (E.cvt) { assert.equal(ups(C, 1).length, 0); continue; }
     for (let i = 1; i < E.k.length; i++) assert.ok(E.k[i] < E.k[i - 1], `${C.id}: ${i + 1}단이 아랫단보다 느림`);
     const hard = ups(C, 1), soft = ups(C, 0.25); assert.ok(soft.length >= hard.length && soft[0] <= hard[0], `${C.id}: 살살 밟을 때 더 늦게 변속`); seen.add(hard.map((v) => v.toFixed(1)).join());
+    // 평소 운전 차는 끝까지 밟아도 140km/h 안에서 마지막 단에 들어가되 그 속도가 차마다 다르고, 스포츠카는 한계 가까이까지 끎
+    if (E.calm) { assert.ok(hard.length === E.k.length - 1 && hard.at(-1) < 140, `${C.id}: 마지막 단이 너무 늦음 ${hard.map(Math.round)}`); tops.add(hard.at(-1).toFixed(1)); }
+    else assert.ok(E.hi[0] >= E.red * 0.9, `${C.id}: 스포츠카가 너무 일찍 변속`);
+    assert.ok(soft.length === E.k.length - 1, `${C.id}: 살살 몰면 마지막 단까지 못 감 ${soft.map(Math.round)}`);
   }
+  assert.ok(tops.size > 150, `마지막 단에 드는 속도가 비슷함 ${tops.size}`);
   assert.ok(seen.size > 200, `차마다 변속 속도가 비슷함 ${seen.size}`);
-  const c = ups(SPEC.find((q) => q.id === 'carnival'), 1); assert.ok(c[0] > 34 && c[0] < 45 && c[1] > 58 && c[1] < 72, `카니발 변속 속도 ${c}`);
+  const c = ups(SPEC.find((q) => q.id === 'carnival'), 1); assert.ok(c[0] > 27 && c[0] < 38 && c[1] > 40 && c[1] < 52 && c.at(-1) > 90, `카니발 변속 속도 ${c}`);
   console.log('그랑프리: 변속기 통과');
 }
 
