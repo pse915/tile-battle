@@ -201,6 +201,123 @@
 | revuelto.glb | [Free Lamborghini Revuelto](https://sketchfab.com/3d-models/cf52245eb68f48daa909c7ad2a8deaa3) | ALIEEEN |
 | urus.glb | [Lamborghini Urus 2018](https://sketchfab.com/3d-models/32964087f5d24c3e90482724ddfc2fef) | Kai Xiang |
 | chiron.glb | [2023 Bugatti Chiron Profilee](https://sketchfab.com/3d-models/6da5092ee455446cb050e4c6b4a3ac05) | DisneyCars |
+| excel90.glb | [1990 Hyundai Excel](https://sketchfab.com/3d-models/eaa8b99f11c54df58d00cd3873895e02) | m3ika |
+| excel92.glb | [Hyundai Excel 1992](https://sketchfab.com/3d-models/a76d991b5e88420194aba1cf10a35d32) | teenlin3 |
+| matiz.glb | [Daewoo Matiz turbo](https://sketchfab.com/3d-models/b7aafdf572914452a6e4c1858c3f4e9c) | dikijivan8 |
+| lanos.glb | [Daewoo Lanos 5-door](https://sketchfab.com/3d-models/f7d2a1ba5e7d49a0aedf5374cc724b83) | ORO_POPROSTU |
+| sonata95.glb | [Hyundai Sonata 1995](https://sketchfab.com/3d-models/616aee1894c14b5cac73f7f8d7986248) | teenlin3 |
+| sonata89.glb | [Hyundai Sonata 1989](https://sketchfab.com/3d-models/a2b794bb576b4a889e81f4a9635e4064) | teenlin3 |
+| avantexd.glb | [Hyundai Elantra 2000](https://sketchfab.com/3d-models/519096ebe2784b54a6357de98825c571) | teenlin3 |
+| tiburon98.glb | [Hyundai Tiburon 1998](https://sketchfab.com/3d-models/be25e17f21dd47f283af8206395a53ba) | teenlin3 |
+| accent95.glb | [HYUNDAI ACCENT 1995](https://sketchfab.com/3d-models/abc5bf4f7c294e21883a9748c6e418b0) | teenlin3 |
+| equus.glb | [Hyundai Equus 2004](https://sketchfab.com/3d-models/888189da8f534508954e984c632a3d83) | teenlin3 |
+| galloper.glb | [2000 Hyundai GALLOPER](https://sketchfab.com/3d-models/64ac6e6dd55444e4bcbbbaf1995fd08b) | teenlin3 |
+| grace.glb | [1995 HYUNDAI GRACE](https://sketchfab.com/3d-models/c4a30cbfbe8c4094871782b301d2f198) | teenlin3 |
+| espero.glb | [Daewoo Espero](https://sketchfab.com/3d-models/b04008e3baae4d3da5863e12fb59a63c) | Abdelrahman Elbaqsawi 🇵🇸🇪🇬 |
+| grandeurxg.glb | [Hyundai Grandeur 2002](https://sketchfab.com/3d-models/8a333a1fecdb4b04ac4fa3bf9a4b5b82) | teenlin3 |
+| minic.glb | [Austin Mini - Mini Cooper - 1968](https://sketchfab.com/3d-models/34651008e7074c03ab3aa7e1795dbd00) | Márcio Meireles |
+| cv2.glb | [Laytonmobile (Professor Layton Car)(Citroen 2CV)](https://sketchfab.com/3d-models/35bf247a88ce49c2a2be1af65279e374) | KidpaddleetcieGlin |
+| fiat500c.glb | [1965 Fiat 500F](https://sketchfab.com/3d-models/3d8f2b36a6734b39a9ba3c5391cdfd57) | 007 |
+| p205.glb | [1997 Peugeot 205](https://sketchfab.com/3d-models/b0dbc2e209d545f9a2becdf9a7ab43ef) | tonielpro520 |
+| a110c.glb | [1972 Alpine A110 1600S](https://sketchfab.com/3d-models/4f83e288cbee4c43a2841ad80f9466f5) | tonielpro520 |
+| sl300.glb | [Mercedes-Benz 300 SL Gullwing](https://sketchfab.com/3d-models/505241c829c540a4921533000736904e) | Lexyc16 |
+| p356.glb | [Vintage Red Porsche 356 Model](https://sketchfab.com/3d-models/fed65064ba70464898b83c45af8d3bef) | Cygnos |
+| e30.glb | [FREE BMW M3 E30](https://sketchfab.com/3d-models/ac3c7013434e403e8faff87948caf422) | Martin Trafas |
+| bmw2002.glb | [1973 BMW 2002 Turbo](https://sketchfab.com/3d-models/72a33f305dea40f7b72da6fb1487376c) | DisneyCars |
+| p959.glb | [1987 Porsche 959](https://sketchfab.com/3d-models/678ed0b096bd4b99839888eef6075666) | valvetin |
+| quattro.glb | [1980 Audi Ur Quattro](https://sketchfab.com/3d-models/b9ccdd8ddc154ee99ab153794042fd07) | Robert Doman |
+| isetta.glb | [Isetta](https://sketchfab.com/3d-models/9cc125175db746c9b5187d04c6ad52d1) | PapaX007 |
+| db5.glb | [Aston Martin DB5](https://sketchfab.com/3d-models/bf1fe23e1578417ab11db67dc89fbe32) | AngryBearr |
+| etype.glb | [Jaguar E_TYPE](https://sketchfab.com/3d-models/32aa25ea6e1b40f395b2aff33ca0a279) | Nommoc |
+| modelt.glb | [Ford Model T v2 Downloadable](https://sketchfab.com/3d-models/028ff3c03a284216801eb05623c5b2a3) | Libau Media |
+| bronco70.glb | [Ford Bronco](https://sketchfab.com/3d-models/85803c7c7fe347eca6c50ffc2dd5bb33) | zhe_kan |
+| ford32.glb | [HOT ROD](https://sketchfab.com/3d-models/2e36cc55ba934eb4bbab9e4fb84362b5) | TomasLA |
+| crownvic.glb | [ford crown victoria  FREE](https://sketchfab.com/3d-models/b1615ed43a5443a2876c8020a734cf6e) | L95XP |
+| belair.glb | [1956 - Chevrolet Bel Air Nomad](https://sketchfab.com/3d-models/efd82e3b0a5e415a921853c88e2a18ab) | Free Vehicle Archive |
+| impala67.glb | [Chevrolet Impala 1967](https://sketchfab.com/3d-models/bce35ef0c10d41fdb3f7d8c4225144d2) | Eques_inferno |
+| c10.glb | [Low Poly Car - Chevrolet C10 Pickup 1963](https://sketchfab.com/3d-models/679354c151984747bb74310ec5af8995) | tedpermana |
+| fury.glb | [Plymouth Fury 1958 "Christine" (draft)](https://sketchfab.com/3d-models/941b53251e0143eb811ce82ac6dfe581) | Pixman |
+| eldorado.glb | [Cadillac Eldorado](https://sketchfab.com/3d-models/8e212317cdf34a0f9d99a8acb0dd392b) | Savelliy 07 |
+| citroends.glb | [Citroën DS 19](https://sketchfab.com/3d-models/0f18d5dc34324abc9c1386cc30e961d7) | Jitske Bauwens |
+| gto250.glb | [Ferrari 250 GTO 1962](https://sketchfab.com/3d-models/9dc5da1ed66a48b4b9dca4e6a508965f) | Jayakrishnan Marath |
+| e190.glb | [Mercedes 190E EVO 1982 3D Model Free](https://sketchfab.com/3d-models/15e5576f4b724f2db357165caed3492b) | Betier Models |
+| jagmk2.glb | [1962 Jaguar MK2](https://sketchfab.com/3d-models/5a58d1a8eb2043af8916e828fc9d7ff4) | tonielpro520 |
+| countach.glb | [Lamborghini Countach lp500s - Special 500k views](https://sketchfab.com/3d-models/32e9ee8d129e4c2992e1753b4fc3094c) | SDC PERFORMANCE™️ |
+| corvettec2.glb | [1963 Chevy Corvette C2 Stingray](https://sketchfab.com/3d-models/11b73ee6e15445f6bd488d6ffc2b82a8) | Kryox Shade |
+| corvettec3.glb | [Chevrolet Corvette C3 Stingray](https://sketchfab.com/3d-models/98ebe847ca9541ad894fbb9c3988dfd9) | Kryox Shade |
+| camaro69.glb | [1969 Copo Camaro Chevy](https://sketchfab.com/3d-models/523cd491be494b76a665029c20000336) | Kryox Shade |
+| renault5.glb | [Concept Renault 5 Turbo](https://sketchfab.com/3d-models/f11905f9ac5c446b92ca37601689c050) | yugengen |
+| mustang65.glb | [1965 Ford Mustang Convertible](https://sketchfab.com/3d-models/05f2a294087541ab82f681136d134344) | Kristian LaGrange |
+| lemans.glb | [Daewoo Le Mans 1989](https://sketchfab.com/3d-models/50f7e07b4c224bb4844e23faf7fc673b) | teenlin3 |
+| prince.glb | [Daewoo Prince 1997](https://sketchfab.com/3d-models/de5d486b7a5c4d638c03300604ceb2c6) | teenlin3 |
+| supersalon.glb | [Daewoo super salon](https://sketchfab.com/3d-models/2a5ccd78e75440d48978ef4b36f905cb) | teenlin3 |
+| nubira.glb | [Daewoo nubira 1997](https://sketchfab.com/3d-models/f498b654dacf478a9ff12ec6ff97d291) | teenlin3 |
+| avella.glb | [KIA Avella](https://sketchfab.com/3d-models/b8d3f8a308224fb4be947458b5300629) | teenlin3 |
+| sephia.glb | [Kia Sephia 1997](https://sketchfab.com/3d-models/135d9b48b2994ede85ec48362ba2cee2) | teenlin3 |
+| potentia.glb | [Kia Potentia 2000](https://sketchfab.com/3d-models/0da978328aa6498db1c80ce18828897b) | teenlin3 |
+| concord.glb | [Kia Concord](https://sketchfab.com/3d-models/6179d0ffec8f48d3ae37440c04ef6a1d) | teenlin3 |
+| nexia.glb | [Daewoo Nexia 2](https://sketchfab.com/3d-models/046bb8f994c3472393551ac7f729a477) | Q.SARDOR |
+| cobra.glb | [Shelby Cobra 427](https://sketchfab.com/3d-models/944d9d164d1540ffad3079cf0eca9886) | DRIVER-FIRE |
+| cosmo.glb | [mazda cosmo wip](https://sketchfab.com/3d-models/6ece313864b44d0494da96e3d79f103d) | Andrei V |
+| delorean.glb | [DeLorean  DMC-12](https://sketchfab.com/3d-models/7001f739fe594314b5a3081163577139) | JandroS |
+| gc8.glb | [TOON Japan : Subaru Impreza 22B STi](https://sketchfab.com/3d-models/60fdfd0a70c44ad1bca0d3764e42f347) | LePoint_BAT |
+| gnx.glb | [1987 Buick Grand National Regal GNX](https://sketchfab.com/3d-models/4572494cd9cd432e8da50efb5c7a47c9) | snafuj |
+| lada.glb | [LADA / VAZ_2101 (Жигули, Копейка)](https://sketchfab.com/3d-models/b67bb648e67043f4b589aa83717dc58d) | panderlaike_design |
+| niva.glb | [Lada NIVA (1600)](https://sketchfab.com/3d-models/2c50095886bd4b679f06b3d85225b999) | zhe_kan |
+| p1800.glb | [VolvoP1800](https://sketchfab.com/3d-models/8eb64f5f49ff4032ae0e18db8c03df49) | jaquillin |
+| trabant.glb | [Trabant](https://sketchfab.com/3d-models/b2506c44e3004c998ce656cd07527124) | Declan McCulloch |
+| z240.glb | [Nissan 240z Rocket Bunny](https://sketchfab.com/3d-models/2e8630e7c085464cb332cec0f5faaef0) | danok98 |
+| rexton.glb | [2011 Ssangyong Rexton](https://sketchfab.com/3d-models/a424dad4bda7493ba440d51c651e0e83) | tonielpro520 |
+| visto.glb | [Kia Visto 2002](https://sketchfab.com/3d-models/bf97d1bc42654f19919a4940a742671e) | teenlin3 |
+| carnival99.glb | [KIA Carnival 1999](https://sketchfab.com/3d-models/6bcfbb50d1574df6bba46d2c1a31c3fb) | teenlin3 |
+| opirus.glb | [Kia Opirus 2005](https://sketchfab.com/3d-models/941957772a514291abd0e2161de9652f) | teenlin3 |
+| bongo99.glb | [Kia Bongo Frontier 1999](https://sketchfab.com/3d-models/ed899eb00c8f4fe2a5cd0d9418e3d5f8) | teenlin3 |
+| besta.glb | [Kia- Besta 1992](https://sketchfab.com/3d-models/febf63ddcd1f4eada0824949d4f5b46e) | teenlin3 |
+| topic.glb | [asia topic](https://sketchfab.com/3d-models/3944fa9ac1364e218c3b17597551cd24) | teenlin3 |
+| combi.glb | [1996 Asia COMBI](https://sketchfab.com/3d-models/9ad7cadd9f274e708a114a62b37abf30) | teenlin3 |
+| chairman.glb | [Ssang Yong Chairman 1998](https://sketchfab.com/3d-models/f6206a13b5df4d568caa1cbff1ee6885) | teenlin3 |
+| korando.glb | [Ssang Yong Korando 1997](https://sketchfab.com/3d-models/fa40bef8bf474c94a9e3ac99214b593c) | teenlin3 |
+| esprit.glb | [Lotus Esprit Turbo 1983](https://sketchfab.com/3d-models/886bcf8ce52f46e3b36115e01319ec44) | esprit3d.website |
+| seven.glb | [1980 Caterham Super 7](https://sketchfab.com/3d-models/c5f0c7c1c6014eeda91b74e592183aee) | the_86_guy |
+| landy.glb | [LowPoly_Land Rover Defender 110 (1987)](https://sketchfab.com/3d-models/ca40a4552d884ad1a54cdff9b9ad25c0) | degyuser |
+| willys.glb | [Willys Jeep UN](https://sketchfab.com/3d-models/133bed35638e47fc8bacf12319ee369a) | Mateusz Woliński |
+| hummerh1.glb | [Hummer H1 (Retry School)](https://sketchfab.com/3d-models/580511d3b2df43f2bd2edda79655428c) | Voxel_CG |
+| stratos.glb | [Lancia Stratos HF - Rally - Alitalia Livery](https://sketchfab.com/3d-models/76dfbe905346419d817fa03d1e46e547) | James Slater |
+| giulia.glb | [Alfa Romeo Giulia - 1965](https://sketchfab.com/3d-models/ee5f8e442fc443b284d35c917671d144) | Márcio Meireles |
+| c3.glb | [2025 Citroën C3](https://sketchfab.com/3d-models/a3c6ca57f0294992be496d7c62e120fa) | tonielpro520 |
+| granturismo.glb | [Maserati Granturismo Mc Stradale](https://sketchfab.com/3d-models/c4aa1cf6461048e3b75a77ff027f90c6) | Marcos Gigena |
+| octavia.glb | [2000 Skoda Octavia](https://sketchfab.com/3d-models/892e152237fa4e8bbeb6afb20169f0c2) | tonielpro520 |
+| fabia.glb | [Skoda Fabia Mk.2](https://sketchfab.com/3d-models/e2e0be2c52994e3bb6cae225f3e7482d) | barking_dogo |
+| formentor.glb | [Cupra Formentor 2021](https://sketchfab.com/3d-models/3674038309c84faa86c3be4642db2c27) | SLB |
+| chery.glb | [CHERY TIGGO 7 PRO 2026](https://sketchfab.com/3d-models/5257c2750cc84f8b97beeaaf7d5d43ca) | vinishows-1753d1 |
+| geely.glb | [GEELY EX5 2026](https://sketchfab.com/3d-models/e371c22f36454caca4eb076574c08f1e) | GARAGISTA |
+| hongqi.glb | [hongqi h9](https://sketchfab.com/3d-models/bbcbdc697a614c25a5b02ce2a4b2c6ca) | Davidson |
+| nio.glb | [NIO EP9 Hypercar](https://sketchfab.com/3d-models/d6a92c5643374fd4be7f639c7c94c2e9) | 3DCars4U |
+| smart.glb | [2010 Smart ForTwo](https://sketchfab.com/3d-models/5e456d65c1e9404184193712099e5641) | tonielpro520 |
+| zeekr.glb | [Zeekr 001 (2024)](https://sketchfab.com/3d-models/b278f4af168d410483b2e1ecc21097f6) | MimmoLagonigro |
+| vinfast.glb | [Vinfast VF3](https://sketchfab.com/3d-models/d7c0a9f69bc040c49f978155f042395c) | danghoanghuy69 |
+| nano.glb | [Tata Nano](https://sketchfab.com/3d-models/b40695a12723449dbdc5976700c8f1b6) | BumpkinCZ |
+| punch.glb | [Tata Punch](https://sketchfab.com/3d-models/1a85da7678ba4f708cfbee0d9303c5d7) | RahulD |
+| thar.glb | [THAR 4X4](https://sketchfab.com/3d-models/66ee970b18014c98a1750064b65657b0) | MB_Mahesh |
+| atom.glb | [Ariel_ Atom_300](https://sketchfab.com/3d-models/119b18d4e6f04009815246e38431e16e) | trystyrobot |
+| ptcruiser.glb | [2005 Chrysler PT Cruiser](https://sketchfab.com/3d-models/e8f2ad3dceb24e65b6b3b5b4259305eb) | tonielpro520 |
+| lykan.glb | [lykan hypersports car](https://sketchfab.com/3d-models/231de71589a04c3387eb99d8284b1609) | shindedhirendra780 |
+| studebaker.glb | [Studebaker - Car Model](https://sketchfab.com/3d-models/c7578ec0f82043e6b392fcdf9b00c743) | Allie2k |
+| carry.glb | [Suzuki Carry Kei Truck 1993](https://sketchfab.com/3d-models/bf028ba79f854d7b80ec038a27894ad7) | 777angels777 |
+| hudson.glb | [FREE 1950s American Sedan 4 (Hudson Hornet)](https://sketchfab.com/3d-models/0bb9ddc5ac9c4088bca39cd603d0100e) | Libau Media |
+| packard.glb | [1955 American Sedan (Packard based) FREE](https://sketchfab.com/3d-models/28d583f8d4bd4ce39dac2869fb77a197) | Libau Media |
+| dmax.glb | [2021 Isuzu D-Max](https://sketchfab.com/3d-models/5b4443c246b34b79bb2504c4c4a87f1a) | David_Holiday |
+| xbow.glb | [ktm x-bow gt xr](https://sketchfab.com/3d-models/4a7bd970f6584f469e5f2bff613a8ace) | yarifmx |
+| gv60.glb | [Genesis Gv60](https://sketchfab.com/3d-models/ae60c5668ed848e48e0ed987ccfc16c6) | teenlin3 |
+| g90.glb | [Genesis G90 2017](https://sketchfab.com/3d-models/8fada3242a6c46d993557f976e7747e8) | teenlin3 |
+| nvision.glb | [2023 Hyundai N Vision 74](https://sketchfab.com/3d-models/a9a33f9180eb45d8a8cf96557aea05bb) | Inchprint |
+| challenger70.glb | [Dodge Challenger 1970](https://sketchfab.com/3d-models/915d29c2e6af4ef8a48a93337835f3c8) | Artem P |
+| s13.glb | [1992 Nissan Silvia S13](https://sketchfab.com/3d-models/6fa8f1948f954e3b980b5e96f203815a) | bagged_ls |
+| beat.glb | [1991 Honda Beat (PP1)](https://sketchfab.com/3d-models/66e802c0bf7c4bda8fc3bc177fcc5ccb) | DisneyCars |
+| uaz.glb | [UAZ 469 1973 (Classic)](https://sketchfab.com/3d-models/027fa204ce25452fac61a93ccfb8f1f8) | zhe_kan |
+| maluch.glb | [Polski Fiat (Fiat 126p)](https://sketchfab.com/3d-models/edc1b9d866484e048b4c54d917cca900) | Martin Trafas |
+| multipla.glb | [Fiat Multipla 1998 3D Model](https://sketchfab.com/3d-models/53cb07fa6a264cca811952c7ff3f3b38) | Betier Models |
+| multipla600.glb | [Fiat Multipla 1956](https://sketchfab.com/3d-models/fa213d03a89349e9966e2e8ab49b0f0a) | Kryox Shade |
 | r3.glb | [Yamaha YZF R3 2015](https://sketchfab.com/3d-models/3b1aa6970bc944299c3f1e4914e630ca) | Nieve5677 |
 | mt07.glb | [Motorcycle Yamaha - MT 07 2024](https://sketchfab.com/3d-models/5dc9fd1a7d81449e853c12f4f8858972) | Nell_A4 |
 | r6.glb | [Yamaha R6 -Sportbike](https://sketchfab.com/3d-models/97cbd14896e04b538e302e609d17ce5e) | AwEsZ |
@@ -211,6 +328,7 @@
 | gsxr.glb | [Suzuki GSX-R 1000](https://sketchfab.com/3d-models/bd269daa31b542bb829e4c70e4bf31ba) | Belzar Sirus |
 | cbr600.glb | [Cbr600rr](https://sketchfab.com/3d-models/c55de4b5e63847e188add3736aed58bf) | Digital Sloppy |
 | iron883.glb | [Harley Davidson Iron 883 2018](https://sketchfab.com/3d-models/94c9d48a23a1407190e973001da63e50) | e-restrepo1114 |
+| lambretta.glb | [Lambretta Jet 200](https://sketchfab.com/3d-models/1929d76ed37741bf9a0e2c45d1228cfa) | Mark Asuncion |
 | nmax.glb | [Yamaha Nmax 155CC 2019 Jog Scooter](https://sketchfab.com/3d-models/c98a5ae880134148a2a9d6ff5c400879) | arabacaruby20 |
 | vespa.glb | [vespa primavera sprint](https://sketchfab.com/3d-models/5b501ed444834140a6c335c7af17d6cc) | ndnosleep |
 | exc450.glb | [KTM 450 EXC](https://sketchfab.com/3d-models/d4a99a39c0ff48378ba47af8f8b74dea) | Motocross 3D |

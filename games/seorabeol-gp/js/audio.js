@@ -48,6 +48,7 @@ export const BIKE_SOUND = {
   exc450: { fire: 'one', res: 235, tau: 0.007, thump: 0.6, grit: 0.5 },
   vespa: { fire: 'one', res: 380, tau: 0.004, thump: 0.4, grit: 0.22 },
   nmax: { fire: 'one', res: 240, tau: 0.005, thump: 0.5, grit: 0.25 },
+  lambretta: { fire: 'one', res: 520, tau: 0.0035, thump: 0.4, grit: 0.32 },
 };
 // 회전수 구간마다 토막을 따로 만듦: 한 토막을 빠르게 돌리면 배기 울림(res)까지 같이 올라가 소리가 가늘고 높아졌음
 const BANDS = [1500, 3000, 5500, 9000, 14000];
