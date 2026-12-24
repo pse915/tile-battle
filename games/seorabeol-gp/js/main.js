@@ -410,7 +410,7 @@ function hud(dt) {
   // 계기판
   if (camMode === 0) { // 리얼리티 뷰: 차 화면처럼 숫자와 기어만
     const c = tc, g = b.vx < -0.6 ? 'R' : 'D'; c.clearRect(0, 0, 440, 300); c.textAlign = 'center'; c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 14;
-    c.font = '600 38px "IBM Plex Sans KR"'; [...'PRND'].forEach((k, i) => { c.fillStyle = k === g ? '#fff' : 'rgba(255,255,255,.45)'; c.fillText(k === 'D' && g === 'D' && b.C.ice ? 'D' + b.gear : k, 148 + i * 48 + (k === 'D' && b.C.ice ? 10 : 0), 40); });
+    c.font = '600 38px "IBM Plex Sans KR"'; [...'PRND'].forEach((k, i) => { c.fillStyle = k === g ? '#fff' : 'rgba(255,255,255,.45)'; c.fillText(k === 'D' && g === 'D' && b.C.ice && !iceOf(b.C).cvt ? 'D' + b.gear : k, 148 + i * 48 + (k === 'D' && b.C.ice ? 10 : 0), 40); });
     if (b.C.ice) { // 내연기관: 회전계(×1000 r/min)와 빨간 한계 구간
       const E = iceOf(b.C), n = Math.min(1, b.erpm / E.dial), rz = Math.floor((E.red - 300) / 500) * 500 / E.dial; c.shadowBlur = 0; c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(70, 64, 300, 10); c.fillStyle = 'rgba(230,60,50,.55)'; c.fillRect(70 + 300 * rz, 64, 300 * (1 - rz), 10);
       c.fillStyle = b.erpm > E.red * 0.92 ? '#ff6a4d' : '#fff'; c.fillRect(70, 64, 300 * n, 10); c.font = '400 22px "IBM Plex Sans KR"'; c.fillStyle = 'rgba(255,255,255,.75)'; c.textAlign = 'left'; c.fillText((b.erpm / 1000).toFixed(1) + ' ×1000rpm', 376, 76); c.textAlign = 'center'; c.shadowBlur = 14; }
@@ -420,7 +420,7 @@ function hud(dt) {
   }
   const c = tc, cx = 250, cy = 170, R = 138, A = Math.PI * 0.8, Z = Math.PI * 2.02, q = A + (Z - A) * Math.min(1, b.C.ice ? b.erpm / iceOf(b.C).dial : b.rpm); c.clearRect(0, 0, 440, 300); c.lineCap = 'butt';
   c.strokeStyle = 'rgba(12,20,17,.6)'; c.lineWidth = 26; c.beginPath(); c.arc(cx, cy, R, A, Z); c.stroke(); c.strokeStyle = '#57b598'; c.lineWidth = 16; c.beginPath(); c.arc(cx, cy, R, A, q); c.stroke();
-  c.fillStyle = '#f5efe0'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 10; c.textAlign = 'center'; c.font = '112px "Do Hyeon"'; c.fillText(kmh, cx, cy + 34); c.font = '34px "Do Hyeon"'; c.fillStyle = '#b9c6bd'; c.fillText('km/h', cx, cy + 76); c.font = '62px "Do Hyeon"'; c.fillStyle = '#f2b632'; c.fillText(b.vx < -0.6 ? 'R' : b.C.ice ? 'D' + b.gear : 'D', cx + 2, cy + 128 - 4); c.shadowBlur = 0;
+  c.fillStyle = '#f5efe0'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 10; c.textAlign = 'center'; c.font = '112px "Do Hyeon"'; c.fillText(kmh, cx, cy + 34); c.font = '34px "Do Hyeon"'; c.fillStyle = '#b9c6bd'; c.fillText('km/h', cx, cy + 76); c.font = '62px "Do Hyeon"'; c.fillStyle = '#f2b632'; c.fillText(b.vx < -0.6 ? 'R' : b.C.ice && !iceOf(b.C).cvt ? 'D' + b.gear : 'D', cx + 2, cy + 128 - 4); c.shadowBlur = 0;
   if (b.C.ice) { const E = iceOf(b.C), D = E.dial / 1000, st = D > 10 ? 2 : 1, a0 = A + (Z - A) * (Math.floor((E.red - 300) / 500) * 500 / E.dial); c.strokeStyle = 'rgba(230,60,50,.85)'; c.lineWidth = 6; c.beginPath(); c.arc(cx, cy, R + 16, a0, Z); c.stroke(); c.fillStyle = '#b9c6bd'; c.font = '26px "Do Hyeon"'; c.fillText('×1000 rpm', cx, cy - 62); for (let k = 0; k <= D; k += st) { const t = A + (Z - A) * (k / D); c.fillStyle = k * 1000 >= E.red - 300 ? '#e8604c' : '#b9c6bd'; c.fillText(k, cx + Math.cos(t) * (R - 34), cy + Math.sin(t) * (R - 34) + 9); } }
 }
 

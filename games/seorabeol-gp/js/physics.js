@@ -1,6 +1,7 @@
 // 자동차 움직임: 앞뒤 바퀴의 미끄러짐을 따로 계산하는 자전거 모델. three.js 없이 순수 계산
 // 부호: 조향·옆 속도(vy)·회전(r) 모두 오른쪽이 +. 방향 h는 (sin h, cos h)가 앞
 import { RAIL_AT } from './course.js';
+import { GEARS, rollR } from './gears.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -147,28 +148,45 @@ export function stepCar(b, inp, dt, world, hits, wet = 0, assist = 1) {
   return b;
 }
 
-/** 내연기관 변속기: 차마다 단수(gears)·1단 최고 속도 비율(g1)·한계(red)·공회전(idle) 회전수. 각 단의 최고 속도는 최고 속도에 대한 비율 */
+// 변속에 걸리는 시간(초)과 끝까지 밟았을 때 올리는 회전수(한계에 대한 비율): 자동·옛 자동·듀얼클러치·수동
+const SHIFT = { a: [0.18, 0.95], o: [0.42, 0.92], d: [0.09, 0.97], m: [0.3, 0.97] };
+/** 내연기관 변속기. k[단]은 차가 1m/s일 때의 엔진 회전수(실제 기어비×종감속비÷타이어 반지름). 표(gears.js)에 없으면 최고 속도를 나눠 씀(전기차 가상 엔진) */
 export function iceOf(C) {
   if (C._ice) return C._ice;
-  const n = C.gears || 8, g1 = C.g1 || 0.19, top = Array.from({ length: n }, (_, i) => g1 + (1.04 - g1) * (i / (n - 1 || 1)) ** 0.9);
-  const red = C.red || 6300, dial = Math.ceil((red + 600) / 1000) * 1000;
-  return (C._ice = { top, idle: C.idle || 800, red, dial });
+  const red = C.red || 6300, dial = Math.ceil((red + 600) / 1000) * 1000, idle = C.idle || 800, G = GEARS[C.id];
+  let k, cvt = null, sh = SHIFT.a;
+  if (G) {
+    const [tire, kind, fd, ratios] = G; k = ratios.map((x, i) => (x * (Array.isArray(fd) ? fd[i] : fd) * 9.5493) / rollR(tire));
+    if (kind === 'c') cvt = k; else sh = SHIFT[kind];
+    // 평범한 자동변속기 차는 한계까지 끌지 않고 일찍 올림(자판·터치는 늘 끝까지 밟은 것이 되므로)
+    if ((kind === 'a' || kind === 'o') && C.power / C.mass < 0.14) sh = [sh[0], 0.74];
+    if (C.bike) sh = [0.14, 0.96];
+    if (!cvt) k[k.length - 1] = Math.min(k[k.length - 1], red / (C.vmax * 1.02)); // 마지막 단은 게임 최고 속도까지는 돌게 함
+  } else {
+    const n = C.gears || 8, g1 = C.g1 || 0.19; k = Array.from({ length: n }, (_, i) => red / (C.vmax * (g1 + (1.04 - g1) * (i / (n - 1 || 1)) ** 0.9)));
+  }
+  // 살살 밟을 때 올리는 회전수
+  const lo = Math.max(idle * 2.1, red * (C.bike ? 0.36 : 0.29));
+  return (C._ice = { k, cvt, idle, red, dial, lo, hi: red * sh[1], time: sh[0] });
 }
+/** 이 만큼 밟았을 때 윗단으로 올리는 회전수 */
+export const upAt = (E, thr) => E.lo + (E.hi - E.lo) * clamp((thr - 0.12) / 0.83, 0, 1) ** 1.5;
 export function gearbox(b, thr, brk, dt) {
-  const C = b.C, sp = Math.abs(b.vx), ICE = iceOf(C), T = ICE.top;
-  if (C.cvt) { // 무단변속기(스쿠터): 밟으면 회전이 먼저 올라 머물고 속도가 따라옴
-    const k = Math.min(1, sp / C.vmax), hold = thr > 0.05 ? 0.3 + thr * 0.42 + k * 0.24 : 0.2 + k * 0.3, clutch = Math.min(1, 0.35 + sp / 5), want = b.air ? ICE.idle + thr * 4200 : Math.max(ICE.idle, ICE.red * hold * clutch * (thr > 0.05 || sp > 1.5 ? 1 : 0));
-    b.gear = 1; b.shift = 0; b.erpm += (Math.min(ICE.red, want) - b.erpm) * Math.min(1, dt * (want > b.erpm ? 4.5 : 3)); b.rpm = b.erpm / ICE.red; return;
+  const C = b.C, sp = Math.abs(b.vx), E = iceOf(C), K = E.k;
+  if (E.cvt) { // 무단변속기: 밟으면 회전이 먼저 올라 머물고 속도가 따라옴. 기어비 범위를 벗어나지는 못함
+    const h = Math.min(1, sp / C.vmax), hold = thr > 0.05 ? 0.3 + thr * 0.42 + h * 0.24 : 0.2 + h * 0.3, go = thr > 0.05 || sp > 1.5;
+    const want = b.air ? E.idle + thr * 4200 : Math.max(E.idle + (go ? thr * 1100 : 0), clamp(go ? E.red * hold : 0, sp * E.cvt[1], sp * E.cvt[0]));
+    b.gear = 1; b.shift = 0; b.erpm += (Math.min(E.red, want) - b.erpm) * Math.min(1, dt * (want > b.erpm ? 4.5 : 3)); b.rpm = b.erpm / E.red; return;
   }
   if (b.shift > 0) b.shift -= dt;
-  const r = (g) => ICE.idle * 0.6 + (sp / (C.vmax * T[g - 1])) * (ICE.red - ICE.idle * 0.6);
+  if (b.gear > K.length) b.gear = K.length;
   if (b.vx < -0.5) b.gear = 1;
-  else if (b.shift <= 0) {
-    const up = thr > 0.6 ? 0.93 : thr > 0.2 ? 0.62 : 0.42, now = r(b.gear) / ICE.red;
-    if (b.gear < T.length && now > up && sp > 2) { b.gear++; b.shift = 0.28; }
-    else if (b.gear > 1 && (r(b.gear - 1) / ICE.red < (thr > 0.6 ? 0.78 : 0.55) || (brk > 0.3 && now < 0.38))) { b.gear--; b.shift = 0.18; }
+  else if (b.shift <= 0 && !b.air) {
+    const up = upAt(E, thr), now = sp * K[b.gear - 1], under = b.gear > 1 ? sp * K[b.gear - 2] : 0;
+    if (b.gear < K.length && now > up && brk < 0.2) { b.gear++; b.shift = E.time; }
+    else if (b.gear > 1 && (under < up * 0.8 || (brk > 0.3 && under < E.red * 0.6))) { b.gear--; b.shift = E.time * 0.7; }
   }
-  const free = ICE.idle + thr * (b.air ? 4200 : 1400), want = Math.max(ICE.idle + (thr > 0.05 && sp < 4 ? thr * 1100 : 0), b.air ? free : r(b.gear));
-  b.erpm += (Math.min(ICE.red, want) - b.erpm) * Math.min(1, dt * (b.shift > 0 ? 18 : 12));
-  b.rpm = b.erpm / ICE.red;
+  const slip = b.gear === 1 ? E.idle + thr * 1100 : E.idle, want = b.air ? E.idle + thr * 4200 : Math.max(slip, sp * K[b.gear - 1]);
+  b.erpm += (Math.min(E.red, want) - b.erpm) * Math.min(1, dt * (b.shift > 0 ? 18 : 12));
+  b.rpm = b.erpm / E.red;
 }
