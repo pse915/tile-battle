@@ -83,3 +83,9 @@ export const GEARS = {
 };
 /** 타이어가 구르는 반지름(m). 눌리는 만큼 3% 뺌 */
 export const rollR = (t) => { if (typeof t === 'number') return t * 0.97; const m = t.match(/(\d+)\/(\d+)R(\d+)/); return (m[3] * 12.7 + (m[1] * m[2]) / 100) * 0.00097; };
+/** 오토바이를 살살 몰 때 윗단으로 올리는 속도(km/h). 야마하·혼다·가와사키 ZX-6R·할리는 회사 설명서의 권장 변속 속도(같은 회사 다른 모델 값을 쓴 것도 있음), 나머지는 비슷한 바이크를 보고 어림 */
+const JP = [20, 30, 40, 50, 60], KW = [15, 25, 35, 45, 55], HD = [25, 40, 55, 70];
+export const SOFT = {
+  r3: JP, r6: JP, r1: JP, mt07: JP, cbr600: JP, cbr1000: JP, africa: JP, zx6r: KW, zx10r: KW, z1000: KW, iron883: HD, nightrod: HD,
+  s1000r: [22, 34, 46, 58, 70], v4: [25, 38, 51, 64, 76], gsxr: [22, 33, 44, 55, 66], monster: [20, 32, 44, 55, 66], exc450: [15, 24, 34, 45, 57], cub: [15, 27, 40], lambretta: [15, 28, 43],
+};

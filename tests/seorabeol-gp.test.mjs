@@ -111,7 +111,7 @@ console.log('그랑프리: 조작감 통과');
 
 // ---- 변속기: 내연기관 차마다 실제 기어비가 있고, 그 차에 맞는 속도에서 단이 오르는지 ----
 {
-  const { GEARS } = await import('../games/seorabeol-gp/js/gears.js');
+  const { GEARS, SOFT } = await import('../games/seorabeol-gp/js/gears.js');
   const { iceOf, gearbox } = await import('../games/seorabeol-gp/js/physics.js');
   const ids = new Set(SPEC.filter((c) => c.ice).map((c) => c.id));
   for (const id of Object.keys(GEARS)) assert.ok(ids.has(id), `${id}: 없는 차의 기어비`);
@@ -127,6 +127,10 @@ console.log('그랑프리: 조작감 통과');
     if (E.calm) { assert.ok(hard.length === E.k.length - 1 && hard.at(-1) < 140, `${C.id}: 마지막 단이 너무 늦음 ${hard.map(Math.round)}`); tops.add(hard.at(-1).toFixed(1)); }
     else assert.ok(E.hi[0] >= E.red * 0.9, `${C.id}: 스포츠카가 너무 일찍 변속`);
     assert.ok(soft.length === E.k.length - 1, `${C.id}: 살살 몰면 마지막 단까지 못 감 ${soft.map(Math.round)}`);
+  }
+  for (const C of SPEC) if (C.bike && !iceOf(C).cvt) {
+    const w = SOFT[C.id], E = iceOf(C); assert.equal(w?.length, E.k.length - 1, `${C.id}: 권장 변속 속도 개수`);
+    ups(C, 0.05).forEach((v, i) => assert.ok(Math.abs(v - w[i]) < 3, `${C.id}: 살살 몰 때 ${i + 1}단 ${v}`));
   }
   assert.ok(tops.size > 150, `마지막 단에 드는 속도가 비슷함 ${tops.size}`);
   assert.ok(seen.size > 200, `차마다 변속 속도가 비슷함 ${seen.size}`);

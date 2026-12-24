@@ -1,7 +1,7 @@
 // 자동차 움직임: 앞뒤 바퀴의 미끄러짐을 따로 계산하는 자전거 모델. three.js 없이 순수 계산
 // 부호: 조향·옆 속도(vy)·회전(r) 모두 오른쪽이 +. 방향 h는 (sin h, cos h)가 앞
 import { RAIL_AT } from './course.js';
-import { GEARS, rollR } from './gears.js';
+import { GEARS, SOFT, rollR } from './gears.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -158,8 +158,8 @@ export function iceOf(C) {
   if (G) {
     const [tire, kind, fd, ratios] = G; k = ratios.map((x, i) => (x * (Array.isArray(fd) ? fd[i] : fd) * 9.5493) / rollR(tire));
     if (kind === 'c') cvt = k; else sh = SHIFT[kind];
-    // 스포츠카·바이크만 한계까지 끌고, 나머지는 평소 운전처럼 올림(자판·터치는 늘 끝까지 밟은 것이 되므로)
-    calm = !cvt && !C.bike && C.power / C.mass < (kind === 'a' || kind === 'o' ? 0.17 : red >= 7400 ? 0.08 : 0.125);
+    // 스포츠카·힘센 바이크만 한계까지 끌고, 나머지는 평소 운전처럼 올림(자판·터치는 늘 끝까지 밟은 것이 되므로)
+    calm = !cvt && C.power / C.mass < (C.bike ? 0.12 : kind === 'a' || kind === 'o' ? 0.17 : red >= 7400 ? 0.08 : 0.125);
     if (C.bike) sh = [0.14, 0.96];
     if (!cvt) k[k.length - 1] = Math.min(k[k.length - 1], red / (C.vmax * 1.02)); // 마지막 단은 게임 최고 속도까지는 돌게 함
   } else {
@@ -167,12 +167,12 @@ export function iceOf(C) {
   }
   // 살살 밟을 때 올리는 회전수
   const lo = Math.max(idle * 2.1, red * (C.bike ? 0.36 : 0.29));
-  // 단마다 올리는 회전수. 스포츠카·바이크는 끝까지 밟으면 한계까지 끌고, 평소 운전 차는 차마다 정한 속도(end)에서 마지막 단에 들어감.
+  // 단마다 올리는 회전수. 스포츠카·힘센 바이크는 끝까지 밟으면 한계까지 끌고, 평소 운전 차는 차마다 정한 속도(end)에서 마지막 단에 들어감.
   // end = 100km/h를 바탕으로 힘이 좋을수록(마력÷무게) 늦게, 마지막 단이 길수록(그 속도에서 회전이 낮을수록) 늦게. 1단을 끄는 정도도 힘을 따름
   const n = k.length, pm = C.power / C.mass, hi = red * sh[1], cap = calm ? red * (0.72 + pm * 0.6) : hi;
   const end = 29 * clamp((pm / 0.11) ** 0.3 * ((0.27 * red) / (k[n - 1] * 27.8)) ** 0.3, 0.6, 1.6);
   const line = (r0, v) => { const v0 = r0 / k[0], v1 = Math.max(v0, Math.min(v, C.vmax * 0.8)), rr = (v1 * k[Math.max(0, n - 2)]) / r0; return k.map((q, i) => { const t = i / Math.max(1, n - 2); return Math.min(cap, (q * (v0 + (v1 - v0) * t) + r0 * rr ** t) / 2); }); };
-  const ups = calm ? line(n > 2 ? red * (0.5 + pm) : cap, end) : k.map(() => hi), soft = G ? line(lo, end * (calm ? 0.72 : 0.8)).map((r, i) => Math.min(r, ups[i] * 0.85)) : k.map(() => lo);
+  const ups = calm ? line(n > 2 ? red * (0.5 + pm) : cap, end) : k.map(() => hi), soft = SOFT[C.id] ? k.map((q, i) => Math.min((q * (SOFT[C.id][i] || 0)) / 3.6, ups[i] * 0.85)) : G ? line(lo, end * (calm ? 0.72 : 0.8)).map((r, i) => Math.min(r, ups[i] * 0.85)) : k.map(() => lo);
   return (C._ice = { k, cvt, idle, red, dial, lo: soft, hi: ups, calm, ref: calm ? ups : k.map(() => red), time: sh[0] });
 }
 /** 이 만큼 밟았을 때 i+1단에서 윗단으로 올리는 회전수 */
@@ -185,11 +185,12 @@ export function gearbox(b, thr, brk, dt) {
     b.gear = 1; b.shift = 0; b.erpm += (Math.min(E.red, want) - b.erpm) * Math.min(1, dt * (want > b.erpm ? 4.5 : 3)); b.rpm = b.erpm / E.red; return;
   }
   if (b.shift > 0) b.shift -= dt;
+  b.off = thr < 0.05 ? (b.off || 0) + dt : 0; // 스포츠카·바이크는 코너 앞에서 잠깐 발을 뗀 것으로는 윗단으로 올리지 않음
   if (b.gear > K.length) b.gear = K.length;
   if (b.vx < -0.5) b.gear = 1;
   else if (b.shift <= 0 && !b.air) {
     const up = upAt(E, thr, b.gear - 1), dn = b.gear > 1 ? upAt(E, thr, b.gear - 2) : 0, now = sp * K[b.gear - 1], under = b.gear > 1 ? sp * K[b.gear - 2] : 0;
-    if (b.gear < K.length && now > up && brk < 0.2) { b.gear++; b.shift = E.time; }
+    if (b.gear < K.length && now > up && brk < 0.2 && (E.calm || !b.off || b.off > 1.2 || now > E.hi[b.gear - 1])) { b.gear++; b.shift = E.time; }
     else if (b.gear > 1 && (under < dn * 0.8 || (!E.calm && brk > 0.3 && under < E.red * 0.6))) { b.gear--; b.shift = E.time * 0.7; }
   }
   const slip = b.gear === 1 ? E.idle + thr * 1100 : E.idle, want = b.air ? E.idle + thr * 4200 : Math.max(slip, sp * K[b.gear - 1]);
