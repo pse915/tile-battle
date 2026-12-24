@@ -59,14 +59,20 @@ function paintMat(color, stripe, rich, { dark, steel }) {
         c = uPaint * (.9 + .2 * texture2D(uNoise, vO.xz * 9. + vO.y * 5.).a);
         if (uStripe > .5 && vNo.y > .45 && vO.y > .7) { float d = abs(abs(vO.x) - .2) - .1, w = fwidth(vO.x) + .001; c = mix(c, uStripe > 1.5 ? vec3(.02) : vec3(.86), 1. - smoothstep(-w, w, d)); }
       } else if (part == 3) cE = vec3(1., .97, .9) * (.25 + uLamp * 7.);
-      else if (part == 4) cE = vec3(1., .02, .012) * (.35 + uLamp * 1.5 + uBrake * 6.);
+      else if (part == 4) { cE = vec3(1., .006, .004) * (.3 + uLamp * 1.3 + uBrake * 3.6); c *= vec3(.6, .06, .05); } // 더 밝히면 화면 색 보정에서 빨강이 살구색으로 뜸
       ${dark ? 'else if (part == 2 && vCol.g > .2) c *= .12;' : ''}
       diffuseColor.rgb = c;`,
     rough: 'roughnessFactor = cR;', metal: 'metalnessFactor = cM;', light: rich ? 'material.clearcoat *= vPart < .5 ? 1. : 0.;' : '', emis: 'totalEmissiveRadiance += cE;',
   }, rich ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial);
   return { m, u };
 }
-const glassMat = () => mat({ color: 0x07090b, roughness: 0.03, metalness: 0, transparent: true, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }, { alpha: 'diffuseColor.a = mix(.62, 1., pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.));' });
+/** 유리. 앞등 덮개(부위 3)는 맑게, 뒷등 덮개(4)는 붉게 */
+const glassMat = (u) => mat({ color: 0x07090b, roughness: 0.03, metalness: 0, transparent: true, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }, {
+  uniforms: { uBrake: u.uBrake, uLamp: u.uLamp }, vh: 'attribute vec4 aP; flat varying float vPart;', v: 'vPart = aP.x * 15.9375;', fh: 'flat varying float vPart; uniform float uBrake, uLamp;',
+  color: 'if (vPart > 2.5) diffuseColor.rgb = vPart < 3.5 ? vec3(.5, .53, .57) : vec3(.2, .004, .003);',
+  alpha: 'diffuseColor.a = mix(vPart > 2.5 ? vPart < 3.5 ? .3 : .8 : .62, 1., pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.));',
+  emis: 'if (vPart > 2.5) totalEmissiveRadiance += vPart < 3.5 ? vec3(1., .97, .9) * (.06 + uLamp * 3.) : vec3(1., .006, .004) * (.12 + uLamp * 1.1 + uBrake * 3.4);',
+});
 
 const shadowTex = (() => { let t; return () => (t ||= canvasTex(64, 128, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, 64, 128); c.filter = 'blur(7px)'; c.fillStyle = '#fff'; c.fillRect(13, 14, 38, 100); }, false)); })();
 
@@ -75,7 +81,7 @@ export function makeCar(C, color, { stripe = 0, rich = false } = {}) {
   const q = parts[C.file] || parts.model3, { m, u } = paintMat(color, stripe, rich, C), own = [m];
   const root = new THREE.Group(), shell = new THREE.Group(), body = new THREE.Mesh(q[rich ? 'body0' : 'body1'], m);
   body.castShadow = body.receiveShadow = true; shell.add(body); root.add(shell);
-  if (rich && q.glass0) { const gm = glassMat(), g = new THREE.Mesh(q.glass0, gm); own.push(gm); g.renderOrder = 3; shell.add(g); }
+  if (rich && q.glass0) { const gm = glassMat(u), g = new THREE.Mesh(q.glass0, gm); own.push(gm); g.renderOrder = 3; shell.add(g); }
   const ex = q.ex || {}, bike = !!ex.bike;
   if (q.plate) { const pm = new THREE.MeshStandardMaterial({ map: plate(), roughness: 0.5 }); own.push(pm); shell.add(new THREE.Mesh(q.plate, pm)); }
   const rd = bike ? makeRider(ex, color, C.style || 'sport') : null;
