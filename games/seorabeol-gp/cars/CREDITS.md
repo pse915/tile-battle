@@ -318,6 +318,114 @@
 | maluch.glb | [Polski Fiat (Fiat 126p)](https://sketchfab.com/3d-models/edc1b9d866484e048b4c54d917cca900) | Martin Trafas |
 | multipla.glb | [Fiat Multipla 1998 3D Model](https://sketchfab.com/3d-models/53cb07fa6a264cca811952c7ff3f3b38) | Betier Models |
 | multipla600.glb | [Fiat Multipla 1956](https://sketchfab.com/3d-models/fa213d03a89349e9966e2e8ab49b0f0a) | Kryox Shade |
+| grandeur86.glb | [Hyundai Grandeur 1990](https://sketchfab.com/3d-models/bd9523a229544460b33251d08519f714) | teenlin3 |
+| grandeur92.glb | [Hyundai Grandeur 1993](https://sketchfab.com/3d-models/85e93e2a528446ab8b2e2147cd1e2ddd) | teenlin3 |
+| sonatalf.glb | [2017 Hyundai Sonata  Hybrid](https://sketchfab.com/3d-models/c435ef02b27140e2a5f800c622bb4c04) | m3ika |
+| elantra90.glb | [Hyundai Elantra 1992](https://sketchfab.com/3d-models/0e1d2811759f48ff963b059b1f370d0e) | teenlin3 |
+| avante95.glb | [Hyundai Elantra 1996](https://sketchfab.com/3d-models/20dcc5147f4d4000b528c617da76f0a6) | teenlin3 |
+| verna99.glb | [1999 HYUNDAI ACCENT](https://sketchfab.com/3d-models/611c354861df4d07ab38e19cb3afc44b) | teenlin3 |
+| accentrb.glb | [2010 HYUNDAI VERNA](https://sketchfab.com/3d-models/118e03b3288042c0b5e710741a3ba447) | teenlin3 |
+| scoupe.glb | [Hyundai S Coupe](https://sketchfab.com/3d-models/ce3305acfd6843c59c6426e23cf2e7df) | teenlin3 |
+| marcia.glb | [Hyundai Marcia 1998](https://sketchfab.com/3d-models/7070bfe3ee6d44e19a8fd4fb28bebdee) | teenlin3 |
+| dynasty.glb | [Hyundai Dynasty](https://sketchfab.com/3d-models/91ab8f0960c741f4b23f8749abb3e674) | teenlin3 |
+| santafe00.glb | [2004 Hyundai Santa- Fe](https://sketchfab.com/3d-models/b33c872e79b24508a1b9213e3537651c) | teenlin3 |
+| santafecm.glb | [HYUNDAI SANTA FE 2012](https://sketchfab.com/3d-models/e3ca827d14bb49449cdcd0d34e2c8120) | teenlin3 |
+| tucsonix.glb | [2014 Hyundai Tucson](https://sketchfab.com/3d-models/19484159a9bd40d9a49368e1d4e08c0f) | teenlin3 |
+| terracan.glb | [Hyundai Terracan](https://sketchfab.com/3d-models/71aaeb63e28e4a56bae15823eb1952cb) | teenlin3 |
+| trajet.glb | [Hyundai Trajet](https://sketchfab.com/3d-models/5eb29c82bf5a4ebca0b928576d6fde64) | teenlin3 |
+| santamo.glb | [Hyundai Santamo](https://sketchfab.com/3d-models/65fdd9ecc61949dfb3f50492b3087d02) | teenlin3 |
+| lavita.glb | [Hyundai Lavita](https://sketchfab.com/3d-models/ee75302e5d3e4f2ca9c80e0068aee2d9) | teenlin3 |
+| veracruz.glb | [Hyundai Veracruz 2012](https://sketchfab.com/3d-models/77919b69073142c5880fd84c180f614d) | teenlin3 |
+| palisade.glb | [Hyundai Palisade 2026](https://sketchfab.com/3d-models/307840c131284fa8a50bf4624ed865d7) | teenlin3 |
+| venue.glb | [Hyundai Venue 2025](https://sketchfab.com/3d-models/8c35967cadbd4a55a94aad9e743ce0f7) | teenlin3 |
+| santacruz.glb | [Hyundai Santa Cruz](https://sketchfab.com/3d-models/420882c3f43f4aa6a78e1b15ab636f61) | teenlin3 |
+| atos.glb | [Hyundai Atos 1999](https://sketchfab.com/3d-models/49fc106c8bc443b0b8cd521624b49d9c) | teenlin3 |
+| i30fd.glb | [2011 Hyundai i30 FD](https://sketchfab.com/3d-models/036a13aefc3f48c5ba996aa2361b429e) | D3NK |
+| i10.glb | [Hyundai I10 2014](https://sketchfab.com/3d-models/27aa2ceb732648fabaaa1ee089ab0131) | teenlin3 |
+| i20.glb | [Hyundai I20 2016](https://sketchfab.com/3d-models/c20cf75b83204118818b653652e2c42e) | teenlin3 |
+| ioniqhev.glb | [Hyundai Ioniq](https://sketchfab.com/3d-models/f7014a5d2f68498d8dfa3b0e32670ed7) | teenlin3 |
+| starex.glb | [Hyundai Staria 2004](https://sketchfab.com/3d-models/032fe5d05d5840c4aad8608f060d4993) | teenlin3 |
+| porter96.glb | [Hyundai Porter 1996](https://sketchfab.com/3d-models/b7f6189cf2b647a1a1900ae7796d52ee) | teenlin3 |
+| porter2.glb | [Hyundai - Pother II (Bongo III)](https://sketchfab.com/3d-models/3869c5bc8dff40ad97ee165ba31e0ee1) | yunho98 |
+| libero.glb | [HYUNDAI LIBERO](https://sketchfab.com/3d-models/964b5d23aaa54626acad9522f5927365) | teenlin3 |
+| genesiscoupe.glb | [VEHICLE - Hyundai Genesis Coupe 3.8](https://sketchfab.com/3d-models/eac436f9b1a34e58843a72625b9b57b5) | Thcyrax |
+| pony.glb | [Hyundai Pony1 Taxi](https://sketchfab.com/3d-models/04b1bede9039489eb7a8695e33e9e35a) | ANdrewsss |
+| capital.glb | [Kia Capital](https://sketchfab.com/3d-models/637c709f4a6d4c91bd9b85ef56459d13) | teenlin3 |
+| credos.glb | [Kia Credos 1996](https://sketchfab.com/3d-models/9f3d59746149454ca55ebd6cdffef1ad) | teenlin3 |
+| enterprise.glb | [Kia Enterprise](https://sketchfab.com/3d-models/54f39903331942e6a93344a01ca2b14d) | teenlin3 |
+| sephia2.glb | [1999 KIA Sephia](https://sketchfab.com/3d-models/bba2c0fced94434681ea0900a958d108) | teenlin3 |
+| shuma.glb | [Kia Shuma 1998](https://sketchfab.com/3d-models/c9f7d6f0da2a4280a6290f6ef4e8cc6b) | teenlin3 |
+| spectra.glb | [Kia Spectra 2000](https://sketchfab.com/3d-models/da772edebd27451eb9b35260762fde2b) | teenlin3 |
+| carens99.glb | [Kia Carens 1999](https://sketchfab.com/3d-models/303ec9f1ac75440c9dc30fb4a98ebdca) | teenlin3 |
+| carens02.glb | [Kia Carens 2002](https://sketchfab.com/3d-models/57c9627be50347e195afa2feb50fccc7) | teenlin3 |
+| carens06.glb | [Kia Carens 2010](https://sketchfab.com/3d-models/36c0db47c10a478f86e97cf20f175e22) | teenlin3 |
+| carens13.glb | [Kia Carens 2014](https://sketchfab.com/3d-models/53dc14aa103844b89cf7bc74312bc46a) | teenlin3 |
+| carnival2.glb | [KIA Carnival 2002](https://sketchfab.com/3d-models/9d018169a2844af9b02ee0409edeff4c) | teenlin3 |
+| carnivalvq.glb | [Kia Carnival 2010](https://sketchfab.com/3d-models/f451b47d6d1c46e1988a90246cb66ee4) | teenlin3 |
+| carnivalka4.glb | [Kia Carnival 2026](https://sketchfab.com/3d-models/c43e34a6597a4b8f854745697b1f62d5) | teenlin3 |
+| rio.glb | [Kia Rio 1999](https://sketchfab.com/3d-models/5803e95ef3d94204b78268f7806d2fff) | teenlin3 |
+| pride05.glb | [KIA RIO 2006 Hatch](https://sketchfab.com/3d-models/a481c9211d124f8e9ec270d94711c1a4) | teenlin3 |
+| pride11.glb | [KIA RIO 2013 Hatch](https://sketchfab.com/3d-models/1e458d21862f4cef96076147f0744d62) | teenlin3 |
+| forte.glb | [Kia Forte 2008](https://sketchfab.com/3d-models/e8222efaf11c48caa4cf59857b46a97a) | teenlin3 |
+| k3yd.glb | [Kia Cerato 2014](https://sketchfab.com/3d-models/0bc7438d41914a6ab094b6fb59e3857d) | teenlin3 |
+| k3bd.glb | [Kia Forte 2019](https://sketchfab.com/3d-models/6d6b3c1ecec44756ae7868dad4e00874) | teenlin3 |
+| k4.glb | [Kia K4 Hatch](https://sketchfab.com/3d-models/1bd43e042d8f4b979f6185e5fd09c715) | teenlin3 |
+| ev4.glb | [Kia Ev4](https://sketchfab.com/3d-models/baf083380b1147e9a55cfb29f1b6af91) | teenlin3 |
+| ev5.glb | [Kia EV5](https://sketchfab.com/3d-models/d4f12762cebe4f95915817083ff6351b) | teenlin3 |
+| pv5.glb | [Kia Pv5](https://sketchfab.com/3d-models/25dc3716894c4c5ba7b2789b7bdcd1de) | teenlin3 |
+| lotze.glb | [Kia Optima LX 2006](https://sketchfab.com/3d-models/1d5b69b327274bd19737946d1f8cc8f4) | teenlin3 |
+| lotze2.glb | [Kia Optima LX 2009](https://sketchfab.com/3d-models/02bb4bc28ada4ffd9ba9c3b7a6e78a14) | teenlin3 |
+| k5tf.glb | [KIA Optima](https://sketchfab.com/3d-models/d677a6fb59e440a59e040a52e7585476) | TestPilot3D |
+| k9rj.glb | [Kia K9 2018](https://sketchfab.com/3d-models/7b5cf2b5f8524091900b132f5a9b63d5) | teenlin3 |
+| km420.glb | [KIA KM420](https://sketchfab.com/3d-models/fe4a582d45db4a269bfe634734267f89) | Basic Hsu |
+| corvettec1.glb | [1961 Chevrolet Corvette](https://sketchfab.com/3d-models/8cddfa57a7d749adb5ddc279d3a56393) | Nathaniel Onandia |
+| corvettec4.glb | [1990 Corvette C4](https://sketchfab.com/3d-models/2d005bd8f19b4959b5196e69defebae7) | Ricy |
+| corvettec5.glb | [C5 Corvette](https://sketchfab.com/3d-models/04031b5f460a42118905708d90b50a96) | RYDNESS |
+| camaro78.glb | ['78 Chevrolet Camaro](https://sketchfab.com/3d-models/a39f002322334a4faa96dc4234a5e97d) | selo920 |
+| camaro85.glb | [1985 Chevrolet Camaro IROC-Z](https://sketchfab.com/3d-models/c6d20cc339f64cbfbde07f66f36ca8d0) | Tony |
+| camaro10.glb | [Chevrolet Camaro SS 2009](https://sketchfab.com/3d-models/e0dc72a58f01413b8b9ba67e2bd09344) | andikapratamaw |
+| camaro19.glb | [2019 Chevrolet Camaro](https://sketchfab.com/3d-models/88092013ed914de09b58dde1b39cbc16) | IsaacOldton |
+| camarozl1.glb | [Chevrolet Camaro ZL1-1LE](https://sketchfab.com/3d-models/958fedaf07134d0fa13ca52136c4644b) | booth4684 |
+| impala63.glb | [Chevrolet Impala 1963 - Home Work 7 (anatomy)](https://sketchfab.com/3d-models/a0330ed5d12c4379b2835ee12800b964) | Dmitry Borisov |
+| elcamino.glb | [1959 Chevrolet El Camino](https://sketchfab.com/3d-models/69bf1b25b0474838af6e8000f28a90e1) | Kryox Shade |
+| chevelle68.glb | [1968 Chevrolet Chevelle SS](https://sketchfab.com/3d-models/7558ed69102a4d59be0ab1db25fc5dd3) | Libau Media |
+| chevelle70.glb | [Chevrolet Chevelle SS 1970](https://sketchfab.com/3d-models/ddcba6667cce46ad92545fc38beda4ed) | mohamedhussien |
+| malibu65.glb | ['65 Chevy Malibu](https://sketchfab.com/3d-models/170df9c498a84dcea040985871ee4e67) | Joko_P |
+| malibu82.glb | [Chevrolet Malibu 82](https://sketchfab.com/3d-models/30705ef951a64da9bedd426d0d3aab70) | Neakster |
+| chevy3100.glb | [1951 Chevy StepSide Truck](https://sketchfab.com/3d-models/4f53676a14ec4d3295d969441655b09c) | Nick Rosenthal |
+| blazerk5.glb | [1986 Chevrolet M1009](https://sketchfab.com/3d-models/d2a462c09f054bb093e360a263478732) | snafuj |
+| montecarlo.glb | [Chevrolet Monte Carlo SS '1989](https://sketchfab.com/3d-models/5e02f08f6e56418d8f85b2c68139f341) | mk2design |
+| chevette.glb | [Chevrolet Chevette sl 76](https://sketchfab.com/3d-models/2322139894c545b6838000f08d853662) | Laerte.Hubaleque |
+| opala.glb | [Chevrolet Opala diplomata 87](https://sketchfab.com/3d-models/a704d368afce4f9cae6c2a26dcc0a9ff) | Ynklar |
+| chevy28.glb | [1928 Chevy Tudor](https://sketchfab.com/3d-models/875f36225e0b416e97c49176d1d30c91) | Libau Media |
+| mohave08.glb | [2008 KIA MOHAVE](https://sketchfab.com/3d-models/f3f248df5add46b49a6e6ec11a279cf6) | teenlin3 |
+| mohave20.glb | [Kia Mohave 2020](https://sketchfab.com/3d-models/31785daf23c1482788ba3a8a59703575) | teenlin3 |
+| sorento02.glb | [KIA SORENTO 2007](https://sketchfab.com/3d-models/41ce9abda7e5459fad4ada41fdbfaf7f) | teenlin3 |
+| sorentor.glb | [Kia Sorento 2009](https://sketchfab.com/3d-models/2f99d72b6bd7412390109be7c9cf7929) | teenlin3 |
+| sorentor2.glb | [Kia Sorento 2015](https://sketchfab.com/3d-models/d6d22a7c1ce74bf684393da8c13e074f) | teenlin3 |
+| sportage93.glb | [Kia Sportage 1995](https://sketchfab.com/3d-models/4f80931267dc49bc911d95e2cc298a7c) | teenlin3 |
+| sportage04.glb | [Kia Sportage 2006](https://sketchfab.com/3d-models/990251906d7d433bafda2f307ba9c788) | teenlin3 |
+| sportager.glb | [Kia Sportage 2014](https://sketchfab.com/3d-models/0d5dd9b8670f4348bc8d6021a1758885) | teenlin3 |
+| sportage26.glb | [Kia Sportage 2026](https://sketchfab.com/3d-models/330cfc0ad1cd41c1bcf54aaf421bb601) | teenlin3 |
+| ray12.glb | [Kia Ray 2012](https://sketchfab.com/3d-models/1e6bb119e4f4477bb7234d242fd30561) | teenlin3 |
+| bongofr.glb | [kia bongo 2002](https://sketchfab.com/3d-models/c6e4119fbd394e9982e4f364e927c095) | teenlin3 |
+| bongo3.glb | [2006 KIA BONGO 3](https://sketchfab.com/3d-models/949deabd8dfe4b2b819966283da9b4c6) | teenlin3 |
+| pregio.glb | [Kia Pregio 1996](https://sketchfab.com/3d-models/bf32a6f0bfb8432887916208a17ac10f) | teenlin3 |
+| joice.glb | [Kia Joice](https://sketchfab.com/3d-models/5ec87184db1c4c7f8797c030beaaf021) | teenlin3 |
+| stonic.glb | [Kia Stonic 2026](https://sketchfab.com/3d-models/b20bc9ce31334eb2af9b85b6d5912b07) | teenlin3 |
+| sonet.glb | [Kia Sonet 2020](https://sketchfab.com/3d-models/793540f634c5451ba565501e590921b3) | teenlin3 |
+| syros.glb | [Kia Syros](https://sketchfab.com/3d-models/8a10dec603454a93ac61c422ec3a32db) | teenlin3 |
+| lumina92.glb | [Chevrolet Lumina Sedan 1992](https://sketchfab.com/3d-models/313031d1d86d4041980c18369140e6ad) | teenlin3 |
+| astro.glb | [Chevrolet Astro 1996](https://sketchfab.com/3d-models/70f4b6df1d4b4a0ea32d9622ad23d9fa) | teenlin3 |
+| cavalier.glb | [Chevrolet Cavalier](https://sketchfab.com/3d-models/fbc4b8f9eb7a4bd788c1ba39999d0109) | teenlin3 |
+| cobalt.glb | [Chevrolet Cobalt 2008](https://sketchfab.com/3d-models/74ce5f6ae5b64af4a16c55f2311637f4) | teenlin3 |
+| cruze.glb | [2018 Chevrolet Cruze Hatch](https://sketchfab.com/3d-models/128fceb54fda45fc8005ec6c7eeb0854) | teenlin3 |
+| malibu98.glb | [Chevrolet Malibu 1998](https://sketchfab.com/3d-models/31d80fc17a884a93b25aa79eb6e6b76d) | teenlin3 |
+| malibu09.glb | [Chevrolet Malibu LT 2009](https://sketchfab.com/3d-models/a7ec5eb43b6b4c1f9458e749ac92d354) | teenlin3 |
+| traverse.glb | [2009 Chevrolet Traverse](https://sketchfab.com/3d-models/cb501c2ae39146cb8129111bb0cbec6d) | teenlin3 |
+| venture.glb | [Chevrolet Venture](https://sketchfab.com/3d-models/ed52dbf3f50745fdad064ea7697e5c29) | teenlin3 |
+| onix.glb | [Chevrolet Onix sedan 2012](https://sketchfab.com/3d-models/1a535cb0e42a4009bd704e79e9fb6b87) | teenlin3 |
+| menlo.glb | [Chevrolet Menlo](https://sketchfab.com/3d-models/553924b567f942e485985a53620306e0) | teenlin3 |
 | r3.glb | [Yamaha YZF R3 2015](https://sketchfab.com/3d-models/3b1aa6970bc944299c3f1e4914e630ca) | Nieve5677 |
 | mt07.glb | [Motorcycle Yamaha - MT 07 2024](https://sketchfab.com/3d-models/5dc9fd1a7d81449e853c12f4f8858972) | Nell_A4 |
 | r6.glb | [Yamaha R6 -Sportbike](https://sketchfab.com/3d-models/97cbd14896e04b538e302e609d17ce5e) | AwEsZ |
