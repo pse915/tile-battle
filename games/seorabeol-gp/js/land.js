@@ -1,5 +1,6 @@
 // 땅: 지형 조각(LOD), 먼 산, 길, 난간
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BUMP, mat } from './gfx.js';
 import { PHOTO } from './photo.js';
 import { RAIL_AT } from './course.js';
@@ -125,6 +126,12 @@ export async function buildLand(scene, world, onStep) {
     m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
     chunks.push({ i, j, m, lod: 3, g: [null, null, null, g], x: x0 + (i + 0.5) * CH * cell, z: z0 + (j + 0.5) * CH * cell });
   }
+  // 먼 조각은 4×4개씩 합쳐 한 번에 그림(그리기 호출 줄이기). 열여섯 조각이 모두 가장 성긴 모양일 때만 씀
+  const SUP = 4, blocks = new Map();
+  for (const c of chunks) { const k = Math.floor(c.i / SUP) + ',' + Math.floor(c.j / SUP); (blocks.get(k) || blocks.set(k, []).get(k)).push(c); }
+  for (const [k, list] of blocks) { const g = mergeGeometries(list.map((c) => c.g[3])); g.computeBoundingSphere(); const m = new THREE.Mesh(g, ground); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); blocks.set(k, { list, m }); }
+  const regroup = () => { for (const { list, m } of blocks.values()) { const far = list.every((c) => c.lod === 3); m.visible = far; for (const c of list) c.m.visible = !far; } };
+  regroup();
   onStep(0.5);
   farHills(group, map, x0, z0, x1, z1);
   onStep(0.65);
@@ -134,11 +141,11 @@ export async function buildLand(scene, world, onStep) {
   let last = null;
   return {
     group,
-    dispose() { for (const c of chunks) for (const g of c.g) g?.dispose(); }, // 지금 안 쓰는 거리별 모양까지
+    blocks, dispose() { for (const c of chunks) for (const g of c.g) g?.dispose(); }, // 지금 안 쓰는 거리별 모양까지
     update(cam, k = 1) {
       if (last && last.distanceToSquared(cam) < 400) return;
       last = cam.clone(); lodUpdate(cam);
-      let made = 0;
+      let made = 0, moved = false;
       for (const c of chunks) {
         const d = Math.max(0, Math.max(Math.abs(c.x - cam.x), Math.abs(c.z - cam.z)) - (CH * cell) / 2);
         const L = d < 90 * k ? 0 : d < 420 * k ? 1 : d < 1000 * k ? 2 : 3;
@@ -147,8 +154,9 @@ export async function buildLand(scene, world, onStep) {
           if (made++ > 3) { last = null; continue; } // 한 번에 몇 조각씩만 만들어 끊김을 막음
           c.g[L] = geo(c.i, c.j, LODS[L]);
         }
-        c.m.geometry = c.g[L]; c.lod = L;
+        c.m.geometry = c.g[L]; c.lod = L; moved = true;
       }
+      if (moved) regroup();
     },
   };
 }

@@ -95,7 +95,7 @@ async function load() {
   sky = buildSky(scene, renderer); fx = buildFx(scene);
   await openMap(courseOf(S.course));
   step(0.94, 0.94, '자동차를 충전하는 중…')(0); await carsReady; await photos; setSky(); await tick(); setupRace(true);
-  await renderer.compileAsync(scene, camera); step(1, 1)(0);
+  await renderer.compileAsync(scene, camera); await warmUp(); step(1, 1)(0);
   view('menu'); last = performance.now(); renderer.setAnimationLoop(frame);
 }
 /** 지도 한 장을 통째로 만들어 올림. 먼저 있던 지도는 지움 */
@@ -114,6 +114,20 @@ async function openMap(c) {
   for (const s of marks.solids) { const R = Math.ceil((s.r + 4) / 16); for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { const k = (Math.floor(s.x / 16) + i) * 4096 + Math.floor(s.z / 16) + j; (solidHash.get(k) || solidHash.set(k, []).get(k)).push(s); } }
   setQuality(S.qual === 'auto' ? quality : +S.qual); setSky();
 }
+/** 달리다가 처음 보이는 건물 때문에 멈칫하지 않게, 그림과 모양을 출발 전에 그래픽 칩에 올려 둠 */
+async function warmUp() {
+  const tex = new Set(), take = (m) => { if (m) for (const v of [...Object.values(m), ...Object.values(m.userData?.u || {}).map((u) => u?.value)]) if (v?.isTexture && !v.isRenderTargetTexture && v.image) tex.add(v); };
+  root.traverse((o) => [o.material].flat().forEach(take));
+  let t = performance.now(); for (const x of tex) { renderer.initTexture(x); if (performance.now() - t > 30) { await tick(); t = performance.now(); } }
+  await tick();
+  // 가까이 가야 켜지는 건물까지 한 점짜리 화면에 한 번 그려 모양 자료를 올림. 올리기만 하면 되니 그리는 수는 0으로 함
+  const was = [], cut = new Map(), near = new Set(CELL_LOD.flatMap((c) => c.near)), rt = new THREE.WebGLRenderTarget(1, 1);
+  try {
+    renderer.setRenderTarget(rt); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); // 그림자 그림이 없으면 그리기가 거절되므로 먼저 만듦
+    root.traverse((o) => { if (!o.isMesh) return; was.push([o, o.visible, o.frustumCulled]); o.frustumCulled = false; if (near.has(o)) o.visible = true; const r = o.geometry.drawRange; if (!cut.has(r)) { cut.set(r, r.count); r.count = 0; } });
+    renderer.render(scene, camera);
+  } finally { renderer.setRenderTarget(null); for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } for (const [r, n] of cut) r.count = n; rt.dispose(); }
+}
 function closeMap() {
   if (!root) return;
   clearCars(); guide?.dispose(); guide = null; scene.remove(root); trees.dispose(); water.dispose(); land.dispose();
@@ -127,7 +141,7 @@ const ensureMap = () => (mapJob = mapJob.then(async () => {
   const c = courseOf(S.course); if (world?.map.id === c.map) return true;
   const old = world?.map.id; opening = true; renderer.setAnimationLoop(null); audio.engine(false); step(0, 0, `${c.region} 지도를 펼치는 중…`)(0); view('loading'); await tick();
   try { await openMap(c); } catch (e) { console.error(e); opening = false; if (!root || !world) { $('#load-text').textContent = '지도를 불러오지 못했어요. 새로고침해 주세요.'; throw e; } S.course = idsOf(old)[0]; say('지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); }
-  setupRace(true); await renderer.compileAsync(scene, camera); step(1, 1)(0); opening = false;
+  setupRace(true); await renderer.compileAsync(scene, camera); await warmUp(); step(1, 1)(0); opening = false;
   view('menu'); last = performance.now(); renderer.setAnimationLoop(frame); refreshMenu(); return true;
 }));
 /** 코스를 바꿨을 때 */
