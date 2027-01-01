@@ -12,7 +12,7 @@ vec3 groundCol(vec3 w, vec4 m, float up, out float h){
   vec4 a = texture2D(uNoise, p * .011), b = texture2D(uNoise, p * .09), c = texture2D(uNoise, p * .53);
   float n = a.g * .5 + b.g * .3 + c.r * .28;
   h = c.r * .6 + c.b * .25 + b.r * .5;
-  vec3 X = dFdx(w), Y = dFdy(w); float r = smoothstep(.66, .46, up + uRock + (b.r - .5) * .2 + (a.g - .5) * .25), k = (1. - r) * gSee; r *= gSee;
+  vec3 X = dFdx(w), Y = dFdy(w); float r = smoothstep(.52, .34, up + uRock + (b.r - .5) * .2 + (a.g - .5) * .25), k = (1. - r) * gSee; r *= gSee;
   vec3 pg = vec3(1.), pf = pg, ps = pg, pp = pg, pr = pg; // 보이는 재질만 읽음
   if (k * (1. - m.x) * (1. - m.y) > .01) pg = phg(p, X.xz, Y.xz, 3.4, 1);
   if (k * m.y > .01) pf = phg(p, X.xz, Y.xz, 4.2, 3);
@@ -29,8 +29,8 @@ vec3 groundCol(vec3 w, vec4 m, float up, out float h){
   h = mix(mix(h, dot(mix(pg, pf, m.y), vec3(.3)), .6), dot(pp, vec3(.12)), m.x);
   // 숲은 멀리서 보면 나무 꼭대기들이 뭉친 결로 보임
   vec4 q = texture2D(uNoise, p * .031);
-  vec3 cp = mix(uFloor, uGrassA, .35 + .4 * a.g) * (.28 + 1.05 * q.b * (.5 + b.g)) * .9;
-  col = mix(col, cp, m.y * smoothstep(40., 200., distance(w, cameraPosition)));
+  vec3 cp = mix(uFloor, uGrassA, .35 + .4 * a.g) * (.3 + 1.15 * q.b * (.35 + .8 * b.b + .35 * b.g)) * .95;
+  col = mix(col, cp, max(m.y, smoothstep(.9, .78, up)) * smoothstep(12., 90., distance(w, cameraPosition)));
   h = mix(h, dot(pr, vec3(.7)), r);
   return mix(col, rk, r);
 }`;
@@ -67,11 +67,15 @@ export async function buildLand(scene, world, onStep) {
   if (aer) { U.uAer = AERU.uAer; U.uAB = { value: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) }; }
   const photo = aer ? `{ vec2 t = (vW.xz - uAB.xy) / uAB.zw; vec3 a = texture2D(uAer, t).rgb * 1.08;
       float e = smoothstep(0., .012, min(min(t.x, t.y), min(1. - t.x, 1. - t.y))) * step(.03, a.r + a.g + a.b), near = smoothstep(60., 6., distance(vW, cameraPosition));
+      float vd = distance(vW, cameraPosition), al = dot(a, vec3(.3, .55, .15)), cool = smoothstep(-.01, .025, a.b - a.r);
+      a = mix(a, al * mix(vec3(1.02, 1.1, .6), vec3(1.25, 1.12, .8), smoothstep(.05, .2, al)), cool * .85 * (1. - vMix.x)); // 항공사진의 푸르스름한 그늘진 숲·풀을 눈으로 본 색으로
+      a = mix(a, vec3(.2, .195, .18) * (.75 + .5 * texture2D(uNoise, vW.xz * .09).g), cool * vMix.x * smoothstep(900., 250., vd) * smoothstep(.9, .97, vUp) * .9); // 시내: 지붕·바다가 찍힌 자국은 시멘트 바닥으로
+      a *= mix(min(1., .2 / max(al, .01)), 1., max(vMix.x, smoothstep(100., 500., vd))); near = smoothstep(110., 14., vd) * (1. - .75 * vMix.x);
       float L = dot(diffuseColor.rgb, vec3(.33)), det = clamp(L / max(dot(a, vec3(.33)), .02), .7, 1.35);
-      diffuseColor.rgb = mix(diffuseColor.rgb, a * mix(1., det, near * .5), e * (.92 - .25 * near)); }` : '';
+      diffuseColor.rgb = mix(diffuseColor.rgb, a * mix(1., det, near * .5), e * mix(.92 - .62 * near, .12, vMix.a * smoothstep(130., 50., vd))); }` : '';
   if (NP) { U.uPa = { value: portals.map((p) => new THREE.Vector4(p.x, p.y, p.z, p.slope)) }; U.uPb = { value: portals.map((p) => new THREE.Vector2(p.tx, p.tz)) }; }
   const extra = (street ? `{ float q = (.50196 - texture2D(uStreet, (vW.xz - uBox.xy) / uBox.zw).r) * 12.75, e = fwidth(vW.x) + fwidth(vW.z) + .02, r = 1. - smoothstep(-e, e, q);
-      vec4 n = texture2D(uNoise, vW.xz * .7); vec3 c = vec3(.085, .087, .09) * (.75 + .6 * n.r); float far = smoothstep(.25, .05, e);
+      vec4 n = texture2D(uNoise, vW.xz * .7); vec3 c = vec3(.165, .163, .16) * (.75 + .5 * n.r); float far = smoothstep(.25, .05, e);
       c = mix(c, vec3(.6), far * smoothstep(.09, .03, abs(q + .55))); c = mix(c, vec3(.36, .35, .33), far * smoothstep(.3, .22, abs(q)) );
       diffuseColor.rgb = mix(diffuseColor.rgb, c, max(r, far * smoothstep(.3, .22, abs(q)))); gH = mix(gH, n.r * .4, r); }` : '')
     + (NP ? `for (int i = 0; i < ${NP}; i++) { vec3 d = vW - uPa[i].xyz; float a = dot(d.xz, uPb[i]), l = dot(d.xz, vec2(-uPb[i].y, uPb[i].x)), y = d.y - a * uPa[i].w; if (a > -14. && a < 26. && abs(l) < 9.4 && y > -.22 && y < 7.6) discard; }` : '');
@@ -124,14 +128,14 @@ export async function buildLand(scene, world, onStep) {
     return g;
   };
   for (let j = 0; j < cz; j++) for (let i = 0; i < cx; i++) {
-    const g = geo(i, j, LODS[3]), m = new THREE.Mesh(g, ground);
+    const g = geo(i, j, LODS[3]), m = new THREE.Mesh(g, ground); m.renderOrder = 2; // 건물·길에 가려진 땅은 칠하지 않게 나중에
     m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
     chunks.push({ i, j, m, lod: 3, g: [null, null, null, g], x: x0 + (i + 0.5) * CH * cell, z: z0 + (j + 0.5) * CH * cell });
   }
   // 먼 조각은 4×4개씩 합쳐 한 번에 그림(그리기 호출 줄이기). 열여섯 조각이 모두 가장 성긴 모양일 때만 씀
   const SUP = 4, blocks = new Map();
   for (const c of chunks) { const k = Math.floor(c.i / SUP) + ',' + Math.floor(c.j / SUP); (blocks.get(k) || blocks.set(k, []).get(k)).push(c); }
-  for (const [k, list] of blocks) { const g = mergeGeometries(list.map((c) => c.g[3])); g.computeBoundingSphere(); const m = new THREE.Mesh(g, ground); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); blocks.set(k, { list, m }); }
+  for (const [k, list] of blocks) { const g = mergeGeometries(list.map((c) => c.g[3])); g.computeBoundingSphere(); const m = new THREE.Mesh(g, ground); m.renderOrder = 2; m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); blocks.set(k, { list, m }); }
   const regroup = () => { for (const { list, m } of blocks.values()) { const far = list.every((c) => c.lod === 3); m.visible = far; for (const c of list) c.m.visible = !far; } };
   regroup();
   onStep(0.5);
@@ -155,7 +159,7 @@ export async function buildLand(scene, world, onStep) {
         const L = d < 90 * k ? 0 : d < 420 * k ? 1 : d < 1000 * k ? 2 : 3;
         if (L === c.lod) continue;
         if (!c.g[L]) {
-          if (made++ > 3) { last = null; continue; } // 한 번에 몇 조각씩만 만들어 끊김을 막음
+          if (made++ > 3 && L) { last = null; continue; } // 한 번에 몇 조각씩만 만들어 끊김을 막음(바로 앞 땅은 늦으면 꺼져 보이므로 곧바로)
           c.g[L] = geo(c.i, c.j, LODS[L]);
         }
         c.m.geometry = c.g[L]; c.lod = L; moved = true;
@@ -180,7 +184,7 @@ function farHills(group, map, x0, z0, x1, z1) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setIndex(idx);
-  const m = new THREE.Mesh(g, mat({ roughness: 1 }, { fh: 'uniform vec3 uFloor, uGrassA;', color: 'diffuseColor.rgb = mix(uFloor, uGrassA, texture2D(uNoise, vW.xz * .004).g) * (.35 + .5 * texture2D(uNoise, vW.xz * .02).r);' }));
+  const m = new THREE.Mesh(g, mat({ roughness: 1 }, { fh: 'uniform vec3 uFloor, uGrassA;', color: 'diffuseColor.rgb = mix(uFloor, uGrassA, texture2D(uNoise, vW.xz * .004).g) * (.35 + .5 * texture2D(uNoise, vW.xz * .02).r);' })); m.renderOrder = 2;
   m.frustumCulled = false;
   group.add(m);
 }
@@ -195,7 +199,7 @@ function buildRoads(group, world) {
       float lat = vRoad.x, sD = vRoad.y, al = abs(lat);
       vec4 n1 = texture2D(uNoise, vW.xz * .9), n2 = texture2D(uNoise, vW.xz * .06), n3 = texture2D(uNoise, vW.xz * 3.7);
       float far = smoothstep(30., 160., length(vViewPosition));
-      vec3 pa = ph2(vW.xz / 3.6, 0); vec3 asp = vec3(.082, .082, .084) * pa * (.78 + .44 * n2.g);
+      vec3 pa = ph2(vW.xz / 3.6, 0); vec3 asp = vec3(.168, .166, .163) * mix(vec3(dot(pa, vec3(.33))), pa, .5) * (.8 + .4 * n2.g);
       float track = exp(-pow((abs(al - 3.25) - .85) * 2.2, 2.)); asp *= 1. - .2 * track * (.6 + n2.r);
       float crack = smoothstep(.02, .0, abs(texture2D(uNoise, vW.xz * .021).r - .5)) * smoothstep(.45, .7, n2.r); asp *= 1. - .35 * crack * (1. - far);
       float wear = .55 + .45 * smoothstep(.25, .6, n1.r * .6 + n3.r * .4);
@@ -211,7 +215,14 @@ function buildRoads(group, world) {
       float fd = max(fwidth(dc), 1e-3), stp = step(.35, al) * (1. - smoothstep(6.05, 6.15, al)) * near * (1. - smoothstep(.23 - fd, .23 + fd, abs(dc + sign(lat) * 4.9)));
       float keep = 1. - (1. - smoothstep(4.6, 5.2, abs(dc))) * step(abs(dc), 29.);
       vec3 col = mix(asp, vec3(.78, .46, .04), line(al, .16, .07) * wear * keep);
-      col = mix(col, vec3(.72), max(wh * keep, max(zb, stp)) * wear);
+      // 로드뷰에서 본 것: 덧씌운 아스팔트 자리, 맨홀, 시내 길가의 노란 주정차 금지선
+      { float ps = floor(sD / 23.), h1 = fract(sin(ps * 12.99 + step(0., lat) * 4.1) * 43758.5), h2 = fract(h1 * 91.7), h3 = fract(h2 * 57.3); vec2 c = vec2(mix(1.4, 5., h2), (ps + .2 + .6 * h3) * 23.), q = vec2(al, sD) - c, hw = vec2(.5 + h3 * .9, 1. + h2 * 3.2), e2 = max(vec2(fwidth(al), fwidth(sD)), 1e-4);
+        float pt = (1. - smoothstep(-e2.x, e2.x, abs(q.x) - hw.x)) * (1. - smoothstep(-e2.y, e2.y, abs(q.y) - hw.y)) * step(h1, .42), rim = pt * (1. - (1. - smoothstep(-e2.x, e2.x, abs(q.x) - hw.x + .05)) * (1. - smoothstep(-e2.y, e2.y, abs(q.y) - hw.y + .05)));
+        col *= mix(1., .7 + .1 * n3.r, pt * keep) * (1. - .35 * rim);
+        vec2 mq = vec2(al - mix(1.9, 4.9, step(.5, h3)), sD - (ps + h2) * 23.); float mr = length(mq), me = max(fwidth(mr), 1e-4), mh = (1. - smoothstep(.33 - me, .33 + me, mr)) * step(.6, h1) * (1. - far); vec2 mg = abs(fract(mq / .09) - .5);
+        col = mix(col, vec3(.11, .105, .1) * (.7 + .6 * smoothstep(.3, .4, max(mg.x, mg.y))) * (1. - .6 * smoothstep(.26, .28, mr) * smoothstep(.32, .3, mr)), mh); }
+      float yl = clamp(vRoad.w, 0., 1.) * step(vRoad.w, 1.5) * (1. - one); // 시가지만
+      col = mix(col, mix(vec3(.72), vec3(.74, .47, .06), step(5.8, al) * smoothstep(.45, .6, yl) * (1. - max(zb, stp))), max(wh * keep, max(zb, stp)) * wear);
       float cb = smoothstep(6.48, 6.52, al) * (1. - smoothstep(7.08, 7.12, al));
       vec3 cc = vec3(.4, .39, .37) * (.8 + .4 * n1.r); // 실제 길처럼 회색 콘크리트 연석 (경주용 빨강·흰 연석 없음)
       col = mix(col, cc, cb);
@@ -236,7 +247,7 @@ function buildRoads(group, world) {
     emis: /* glsl */ `{
       float q = (fract(vRoad.y / 40.) - .5) * 40., side = step(.5, fract(vRoad.y / 80.)) * 2. - 1.;
       float L = exp(-(q * q) / 90. - pow(vRoad.x - side * 5., 2.) / 50.);
-      totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .62, .3) * L * 7. * smoothstep(.2, 1., uNight) * (1. - gTun);
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .62, .3) * L * 3.8 * smoothstep(.2, 1., uNight) * (1. - gTun);
       float t = (fract(vRoad.y / 12.) - .5) * 12.; totalEmissiveRadiance += gAlb * gTun * vec3(1., .9, .72) * (1.1 + .9 * exp(-t * t / 8.)) * 1.5; }`,
   });
   world.roads.forEach((r, ri) => {
@@ -270,7 +281,7 @@ function buildRoads(group, world) {
         g.setIndex(idx); g.computeVertexNormals();
       }
       m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -8; // 멀리서 깊이 정밀도가 모자라 아래 땅(그려진 길)이 비쳐 번들거리는 것 막기: 도로가 늘 땅보다 앞
-      const mesh = new THREE.Mesh(g, m);
+      const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 1;
       mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh);
     }
   });

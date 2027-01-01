@@ -1,6 +1,6 @@
 # 사진 재질 출처
 
-모두 [Poly Haven](https://polyhaven.com)의 CC0(저작권 없음) 자료를 줄여서 썼습니다.
+[Poly Haven](https://polyhaven.com)과 [ambientCG](https://ambientcg.com)의 CC0(저작권 없음) 자료를 줄여서 썼습니다.
 
 | 파일 | 원본 |
 |---|---|
@@ -14,5 +14,6 @@
 | soil | [brown_mud_dry](https://polyhaven.com/a/brown_mud_dry) |
 | sky_day | [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) |
 | sky_sunset | [belfast_sunset_puresky](https://polyhaven.com/a/belfast_sunset_puresky) |
+| foliage (나무·풀 그림, `tools/gp-foliage.py`로 엮음) | ambientCG [LeafSet001](https://ambientcg.com/a/LeafSet001), [LeafSet004](https://ambientcg.com/a/LeafSet004), [Foliage001](https://ambientcg.com/a/Foliage001), [Bark012](https://ambientcg.com/a/Bark012) |
 
-고층 건물 외벽 `facades.webp`: [ambientCG](https://ambientcg.com)의 CC0 자료 Facade018A, Facade019A, Facade020A, Facade021A의 색 그림을 한 장으로 합쳤습니다.
+건물 앞면(가게, 창문, 간판, 거리 물건)은 `js/facade.js`와 `js/street.js`에서 직접 그립니다. 카카오 로드뷰는 거리 모습을 참고할 때만 보았고, 사진은 쓰지 않았습니다.

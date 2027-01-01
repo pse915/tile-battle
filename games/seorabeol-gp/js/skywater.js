@@ -4,15 +4,15 @@ import { G, SKY, FOG } from './gfx.js';
 
 export function buildSky(scene, renderer) {
   const mk = (disc) => new THREE.ShaderMaterial({
-    uniforms: { ...G }, side: THREE.BackSide, depthWrite: false, depthTest: false,
-    vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); }',
+    uniforms: { ...G }, side: THREE.BackSide, depthWrite: false,
+    vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = (projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.)).xyww; }', // 가장 먼 깊이: 맨 나중에 빈 곳만 칠함
     fragmentShader: `varying vec3 vD; ${SKY}
       void main(){ vec3 d = normalize(vD); vec3 c = skyFull(normalize(vec3(d.x, max(d.y, .001), d.z)), ${disc}.);
         ${disc ? '' : 'c = mix(vec3(dot(c, vec3(.3, .55, .15))), c, .5); c = mix(c, uHor * vec3(.3, .28, .22), smoothstep(.02, -.15, d.y));'} gl_FragColor = vec4(c, 1.); }`,
   });
   const g = new THREE.SphereGeometry(50, 32, 20);
   const sky = new THREE.Mesh(g, mk(1));
-  sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
+  sky.frustumCulled = false; sky.renderOrder = 9; scene.add(sky);
   const envScene = new THREE.Scene();
   envScene.add(new THREE.Mesh(g, mk(0)));
   const pm = new THREE.PMREMGenerator(renderer);

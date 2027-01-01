@@ -12,5 +12,4 @@ def aer(f):
 def small(f): Image.open(f).convert('RGB').resize((512, 512), Image.LANCZOS).save(f'{GP}/photo/s/{os.path.basename(f)}', quality=80, method=5)
 os.makedirs(f'{GP}/photo/s', exist_ok=True)
 with ThreadPoolExecutor(4) as e:
-    list(e.map(aer, glob.glob(f'{SRC}/*.aer.jpg'))); list(e.map(small, [f for f in glob.glob(f'{GP}/photo/*.webp') if 'sky_' not in f and 'facades' not in f]))
-if os.path.exists(f'{SRC}/facades.jpg'): Image.open(f'{SRC}/facades.jpg').convert('RGB').save(f'{GP}/photo/facades.webp', quality=82, method=5)
+    list(e.map(aer, glob.glob(f'{SRC}/*.aer.jpg'))); list(e.map(small, [f for f in glob.glob(f'{GP}/photo/*.webp') if 'sky_' not in f]))

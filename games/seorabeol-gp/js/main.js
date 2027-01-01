@@ -5,6 +5,7 @@ import { COURSES, idsOf, loadMap } from './maps/index.js';
 import { G, SEASONS, TIMES, makeNoise } from './gfx.js';
 import { buildLand, LOD, CELL_LOD } from './land.js';
 import { cullModels, modelDetail } from './city.js';
+import { cullStreet } from './street.js';
 import { buildSky, buildWater } from './skywater.js';
 import { buildFoliage } from './foliage.js';
 import { buildCoastal } from './coastal.js';
@@ -33,6 +34,12 @@ const NAMES = ['김유신', '선덕', '처용', '장보고', '최치원', '설�
 
 // ---------------------------------------------------------------- 그리기 준비
 const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance', stencil: false });
+{ // 불투명한 것은 가까운 것부터 그림: 가려질 곳을 미리 칠하지 않음(그래픽 칩 일 줄이기)
+  const at = new THREE.Vector3(), key = new WeakMap(); let stamp = 0;
+  const far = (it) => { const o = it.object; let k = key.get(o); if (!k) key.set(o, (k = { n: -1, d: 0 })); if (k.n !== stamp) { k.n = stamp; const s = o.isInstancedMesh ? o.boundingSphere : o.geometry.boundingSphere; k.d = s ? (o.isInstancedMesh && o.count < 1 ? 1e9 : Math.max(0, at.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(camera.position) - s.radius)) : it.z; } return k.d; };
+  renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || far(a) - far(b) || a.material.id - b.material.id || a.id - b.id);
+  renderer.sortTick = () => { stamp++; };
+}
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; // 그림자는 frame()에서 필요할 때만 다시 그림
 /** 그래픽 칩이 실제로 쓴 시간(ms)을 재는 도구. 지원하지 않으면 null */
 const gpuT = (() => { const gl = renderer.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); if (!ext) return null; const live = []; let q = null; const T = { ms: 0, n: 0, sum: 0,
@@ -47,7 +54,7 @@ sun.castShadow = true; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; 
 
 let world, root, land, sky, water, trees, marks, fx, solidHash, quality = 1, ratio = 1;
 // 화질 단계: 0 가볍게(패드·휴대폰), 1 보통(내장 그래픽), 2 최고, 3 울트라(외장 그래픽). mr: 실제 건물 모델을 보여 주는 거리(m)
-const Q = [{ sh: 1024, px: 0.55e6, ms: 0, refl: false, k: 0.6, ext: 45, mr: 230, msh: false }, { sh: 1536, px: 0.95e6, ms: 0, refl: false, k: 0.85, ext: 60, mr: 380, msh: false }, { sh: 2048, px: 2.1e6, ms: 4, refl: true, k: 1, ext: 75, mr: 480, msh: true }, { sh: 4096, px: 3.7e6, ms: 4, refl: true, k: 1.25, ext: 95, mr: 700, msh: true }];
+const Q = [{ sh: 1024, px: 0.55e6, ms: 0, refl: false, k: 0.6, ext: 45, mr: 230, msh: false }, { sh: 1536, px: 0.95e6, ms: 0, refl: false, k: 0.85, ext: 60, mr: 380, msh: false }, { ao: 1, sh: 2048, px: 2.1e6, ms: 4, refl: true, k: 1, ext: 75, mr: 480, msh: true }, { ao: 1, sh: 4096, px: 3.7e6, ms: 4, refl: true, k: 1.25, ext: 95, mr: 700, msh: true }];
 /** 그래픽 칩 이름으로 처음 화질과 올라갈 수 있는 최고 단계를 정함 */
 const GPU = (() => {
   let s = ''; try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); s = String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch {}
@@ -57,6 +64,7 @@ const GPU = (() => {
   if (/NVIDIA|GeForce|Quadro|RTX|GTX|Radeon RX|Radeon Pro|Arc\(TM\) A|Arc A\d|Apple M\d (Pro|Max|Ultra)/i.test(s)) return { s, start: /RTX|RX [67]\d\d\d|RX 9|Max|Ultra/i.test(s) ? 3 : 2, max: 3 };
   return { s, start: 1, max: 2 }; // 인텔·AMD 내장 그래픽, 기본 M칩
 })();
+if (GPU.max === 1) { Q[0].px = 1e6; Q[1].px = 1.6e6; } // 휴대폰: 화면이 촘촘하니 더 선명하게. 느리면 adapt()가 알아서 낮춤
 quality = GPU.start;
 
 /** 화면 크기와 상관없이 그리는 점의 수를 비슷하게 맞춤 */
@@ -72,17 +80,17 @@ function setQuality(q) {
 function resize() {
   const w = innerWidth, h = innerHeight, k = (ratio = best() * slack);
   renderer.setPixelRatio(1); renderer.setSize(Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k)), false);
-  post.setSize(renderer.domElement.width, renderer.domElement.height, Q[quality].ms);
+  post.setSize(renderer.domElement.width, renderer.domElement.height, Q[quality].ms, Q[quality].ao);
   camera.aspect = w / h; camera.updateProjectionMatrix(); if (fx) fx.u.uH.value = renderer.domElement.height * 0.8;
 }
 function setSky() {
   const t = TIMES[S.time], s = SEASONS[S.season], set = (u, c) => G[u].value.set(c);
   G.uSun.value.set(...t.sun).normalize(); set('uSunCol', t.sunCol); set('uZen', t.zen); set('uHor', t.hor); set('uGlow', t.glow); G.uGlow.value.multiplyScalar(t.glowK);
   photoSky(S.time, S.wet);
-  G.uFogDen.value = t.fog; G.uCloud.value = t.cloud + S.wet * 0.2; G.uNight.value = t.night; G.uWet.value = S.wet;
+  G.uSkyK.value.set(...(t.sky || [1, 1])); G.uFogDen.value = t.fog; G.uCloud.value = t.cloud + S.wet * 0.2; G.uNight.value = t.night; G.uWet.value = S.wet;
   set('uGrassA', s.grassA); set('uGrassB', s.grassB); set('uFieldA', s.field); set('uFloor', s.floor);
   sun.color.set(t.sunCol); sun.intensity = t.sunI; env = t.env; post.u.exp.value = t.exp;
-  head.visible = t.night > 0.2; head.intensity = t.night > 0.5 ? 44 : 8;
+  head.visible = t.night > 0.2; head.intensity = t.night > 0.5 ? 26 : 5;
   fx.u.uL.value.set(t.hor).lerp(tmpC.set(t.sunCol), 0.45).multiplyScalar(t.night > 0.5 ? 0.35 : 1);
   sky.refresh(); trees.setSeason(s); trees.petals.m.material.uniforms.uL.value = t.night > 0.5 ? 0.25 : 1;
 }
@@ -111,7 +119,7 @@ async function openMap(c) {
   step(0.55, 0.55, map.inland ? '건물을 세우고 첨성대와 월정교를 빚는 중…' : '건물과 다리를 세우고 배를 띄우는 중…')(0); await tick();
   marks = await buildCoastal(root, world, step(0.55, 0.75)); await tick();
   step(0.75, 0.75, '나무를 심는 중…')(0); await tick();
-  trees = buildFoliage(root, renderer, world, step(0.75, 0.92)); await tick();
+  trees = await buildFoliage(root, renderer, world, step(0.75, 0.92)); await tick();
   solidHash = new Map();
   for (const s of marks.solids) { const R = Math.ceil((s.r + 4) / 16); for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { const k = (Math.floor(s.x / 16) + i) * 4096 + Math.floor(s.z / 16) + j; (solidHash.get(k) || solidHash.set(k, []).get(k)).push(s); } }
   setQuality(S.qual === 'auto' ? quality : +S.qual); setSky();
@@ -354,10 +362,10 @@ function frame(ms) {
   proj.copy(camera.position).addScaledVector(sd, 1000).project(camera); const sv = proj.z < 1 ? clamp(1.35 - Math.max(Math.abs(proj.x), Math.abs(proj.y)), 0, 1) : 0;
   post.u.sun.value.set(proj.x / 2 + 0.5, proj.y / 2 + 0.5, quality > 0 && G.uNight.value < 0.5 && dim < 0.2 ? sv : 0);
   post.u.blur.value = S.shake && live ? clamp((Math.abs(me.b.vx) - 18) / 70, 0, 1) * (camMode ? 0.115 : 0.03) : 0; post.u.vp.value.set(0.5, 0.52);
-  cullModels(camera, LOD.R); renderer.shadowMap.needsUpdate = quality >= 2 || (++frameN & 1) === 0 || !sun.shadow.map; // 낮은 화질에선 그림자를 한 프레임 걸러 그림
+  cullModels(camera, LOD.R); cullStreet(camera, Math.min(260, LOD.R * 0.55)); renderer.shadowMap.needsUpdate = quality >= 2 || (++frameN & 1) === 0 || !sun.shadow.map; // 낮은 화질에선 그림자를 한 프레임 걸러 그림
   gpuT?.begin();
   if (Q[quality].refl && sun.shadow.map) water.reflect(renderer, scene, camera, [fx.pts, trees.grass.m].filter(Boolean)); else water.off();
-  post.render(scene, camera, G.uNight.value > 0.5 ? 0.7 : 1.5);
+  renderer.sortTick(); post.render(scene, camera, G.uNight.value > 0.5 ? 0.7 : 1.5);
   gpuT?.end(); cpuSum += performance.now() - t0; cpuN++;
   if (race.net) tags(live);
   if (live) { hud(dt); audio.drive(me.b, me.inp.throttle, me.inp.brake); }
