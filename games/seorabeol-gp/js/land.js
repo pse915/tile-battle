@@ -67,10 +67,12 @@ export async function buildLand(scene, world, onStep) {
   if (aer) { U.uAer = AERU.uAer; U.uAB = { value: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) }; }
   const photo = aer ? `{ vec2 t = (vW.xz - uAB.xy) / uAB.zw; vec3 a = texture2D(uAer, t).rgb * 1.08;
       float e = smoothstep(0., .012, min(min(t.x, t.y), min(1. - t.x, 1. - t.y))) * step(.03, a.r + a.g + a.b), near = smoothstep(60., 6., distance(vW, cameraPosition));
-      float cool = smoothstep(.0, .035, a.b - a.r) * smoothstep(900., 250., distance(vW, cameraPosition)) * smoothstep(.9, .97, vUp) * smoothstep(.04, .1, dot(a, vec3(.33))) * (1. - vMix.y); // 지붕·바다가 찍힌 푸른 자국은 가까이서 시멘트 바닥으로
-      a = mix(a, vec3(.2, .195, .18) * (.75 + .5 * texture2D(uNoise, vW.xz * .09).g), cool * .9); a = mix(vec3(dot(a, vec3(.3, .55, .15))), a, .8);
+      float vd = distance(vW, cameraPosition), al = dot(a, vec3(.3, .55, .15)), cool = smoothstep(-.01, .025, a.b - a.r);
+      a = mix(a, al * mix(vec3(1.02, 1.1, .6), vec3(1.25, 1.12, .8), smoothstep(.05, .2, al)), cool * .85 * (1. - vMix.x)); // 항공사진의 푸르스름한 그늘진 숲·풀을 눈으로 본 색으로
+      a = mix(a, vec3(.2, .195, .18) * (.75 + .5 * texture2D(uNoise, vW.xz * .09).g), cool * vMix.x * smoothstep(900., 250., vd) * smoothstep(.9, .97, vUp) * .9); // 시내: 지붕·바다가 찍힌 자국은 시멘트 바닥으로
+      a *= mix(min(1., .2 / max(al, .01)), 1., max(vMix.x, smoothstep(100., 500., vd))); near = smoothstep(110., 14., vd) * (1. - .75 * vMix.x);
       float L = dot(diffuseColor.rgb, vec3(.33)), det = clamp(L / max(dot(a, vec3(.33)), .02), .7, 1.35);
-      diffuseColor.rgb = mix(diffuseColor.rgb, a * mix(1., det, near * .5), e * (.92 - .25 * near)); }` : '';
+      diffuseColor.rgb = mix(diffuseColor.rgb, a * mix(1., det, near * .5), e * mix(.92 - .62 * near, .12, vMix.a * smoothstep(130., 50., vd))); }` : '';
   if (NP) { U.uPa = { value: portals.map((p) => new THREE.Vector4(p.x, p.y, p.z, p.slope)) }; U.uPb = { value: portals.map((p) => new THREE.Vector2(p.tx, p.tz)) }; }
   const extra = (street ? `{ float q = (.50196 - texture2D(uStreet, (vW.xz - uBox.xy) / uBox.zw).r) * 12.75, e = fwidth(vW.x) + fwidth(vW.z) + .02, r = 1. - smoothstep(-e, e, q);
       vec4 n = texture2D(uNoise, vW.xz * .7); vec3 c = vec3(.165, .163, .16) * (.75 + .5 * n.r); float far = smoothstep(.25, .05, e);
@@ -126,14 +128,14 @@ export async function buildLand(scene, world, onStep) {
     return g;
   };
   for (let j = 0; j < cz; j++) for (let i = 0; i < cx; i++) {
-    const g = geo(i, j, LODS[3]), m = new THREE.Mesh(g, ground);
+    const g = geo(i, j, LODS[3]), m = new THREE.Mesh(g, ground); m.renderOrder = 2; // 건물·길에 가려진 땅은 칠하지 않게 나중에
     m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
     chunks.push({ i, j, m, lod: 3, g: [null, null, null, g], x: x0 + (i + 0.5) * CH * cell, z: z0 + (j + 0.5) * CH * cell });
   }
   // 먼 조각은 4×4개씩 합쳐 한 번에 그림(그리기 호출 줄이기). 열여섯 조각이 모두 가장 성긴 모양일 때만 씀
   const SUP = 4, blocks = new Map();
   for (const c of chunks) { const k = Math.floor(c.i / SUP) + ',' + Math.floor(c.j / SUP); (blocks.get(k) || blocks.set(k, []).get(k)).push(c); }
-  for (const [k, list] of blocks) { const g = mergeGeometries(list.map((c) => c.g[3])); g.computeBoundingSphere(); const m = new THREE.Mesh(g, ground); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); blocks.set(k, { list, m }); }
+  for (const [k, list] of blocks) { const g = mergeGeometries(list.map((c) => c.g[3])); g.computeBoundingSphere(); const m = new THREE.Mesh(g, ground); m.renderOrder = 2; m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); blocks.set(k, { list, m }); }
   const regroup = () => { for (const { list, m } of blocks.values()) { const far = list.every((c) => c.lod === 3); m.visible = far; for (const c of list) c.m.visible = !far; } };
   regroup();
   onStep(0.5);
@@ -157,7 +159,7 @@ export async function buildLand(scene, world, onStep) {
         const L = d < 90 * k ? 0 : d < 420 * k ? 1 : d < 1000 * k ? 2 : 3;
         if (L === c.lod) continue;
         if (!c.g[L]) {
-          if (made++ > 3) { last = null; continue; } // 한 번에 몇 조각씩만 만들어 끊김을 막음
+          if (made++ > 3 && L) { last = null; continue; } // 한 번에 몇 조각씩만 만들어 끊김을 막음(바로 앞 땅은 늦으면 꺼져 보이므로 곧바로)
           c.g[L] = geo(c.i, c.j, LODS[L]);
         }
         c.m.geometry = c.g[L]; c.lod = L; moved = true;
@@ -182,7 +184,7 @@ function farHills(group, map, x0, z0, x1, z1) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setIndex(idx);
-  const m = new THREE.Mesh(g, mat({ roughness: 1 }, { fh: 'uniform vec3 uFloor, uGrassA;', color: 'diffuseColor.rgb = mix(uFloor, uGrassA, texture2D(uNoise, vW.xz * .004).g) * (.35 + .5 * texture2D(uNoise, vW.xz * .02).r);' }));
+  const m = new THREE.Mesh(g, mat({ roughness: 1 }, { fh: 'uniform vec3 uFloor, uGrassA;', color: 'diffuseColor.rgb = mix(uFloor, uGrassA, texture2D(uNoise, vW.xz * .004).g) * (.35 + .5 * texture2D(uNoise, vW.xz * .02).r);' })); m.renderOrder = 2;
   m.frustumCulled = false;
   group.add(m);
 }
@@ -245,7 +247,7 @@ function buildRoads(group, world) {
     emis: /* glsl */ `{
       float q = (fract(vRoad.y / 40.) - .5) * 40., side = step(.5, fract(vRoad.y / 80.)) * 2. - 1.;
       float L = exp(-(q * q) / 90. - pow(vRoad.x - side * 5., 2.) / 50.);
-      totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .62, .3) * L * 7. * smoothstep(.2, 1., uNight) * (1. - gTun);
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .62, .3) * L * 3.8 * smoothstep(.2, 1., uNight) * (1. - gTun);
       float t = (fract(vRoad.y / 12.) - .5) * 12.; totalEmissiveRadiance += gAlb * gTun * vec3(1., .9, .72) * (1.1 + .9 * exp(-t * t / 8.)) * 1.5; }`,
   });
   world.roads.forEach((r, ri) => {
@@ -279,7 +281,7 @@ function buildRoads(group, world) {
         g.setIndex(idx); g.computeVertexNormals();
       }
       m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -8; // 멀리서 깊이 정밀도가 모자라 아래 땅(그려진 길)이 비쳐 번들거리는 것 막기: 도로가 늘 땅보다 앞
-      const mesh = new THREE.Mesh(g, m);
+      const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 1;
       mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh);
     }
   });

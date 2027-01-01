@@ -34,6 +34,12 @@ const NAMES = ['김유신', '선덕', '처용', '장보고', '최치원', '설�
 
 // ---------------------------------------------------------------- 그리기 준비
 const renderer = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance', stencil: false });
+{ // 불투명한 것은 가까운 것부터 그림: 가려질 곳을 미리 칠하지 않음(그래픽 칩 일 줄이기)
+  const at = new THREE.Vector3(), key = new WeakMap(); let stamp = 0;
+  const far = (it) => { const o = it.object; let k = key.get(o); if (!k) key.set(o, (k = { n: -1, d: 0 })); if (k.n !== stamp) { k.n = stamp; const s = o.isInstancedMesh ? o.boundingSphere : o.geometry.boundingSphere; k.d = s ? (o.isInstancedMesh && o.count < 1 ? 1e9 : Math.max(0, at.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(camera.position) - s.radius)) : it.z; } return k.d; };
+  renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || far(a) - far(b) || a.material.id - b.material.id || a.id - b.id);
+  renderer.sortTick = () => { stamp++; };
+}
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; // 그림자는 frame()에서 필요할 때만 다시 그림
 /** 그래픽 칩이 실제로 쓴 시간(ms)을 재는 도구. 지원하지 않으면 null */
 const gpuT = (() => { const gl = renderer.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); if (!ext) return null; const live = []; let q = null; const T = { ms: 0, n: 0, sum: 0,
@@ -84,7 +90,7 @@ function setSky() {
   G.uSkyK.value.set(...(t.sky || [1, 1])); G.uFogDen.value = t.fog; G.uCloud.value = t.cloud + S.wet * 0.2; G.uNight.value = t.night; G.uWet.value = S.wet;
   set('uGrassA', s.grassA); set('uGrassB', s.grassB); set('uFieldA', s.field); set('uFloor', s.floor);
   sun.color.set(t.sunCol); sun.intensity = t.sunI; env = t.env; post.u.exp.value = t.exp;
-  head.visible = t.night > 0.2; head.intensity = t.night > 0.5 ? 44 : 8;
+  head.visible = t.night > 0.2; head.intensity = t.night > 0.5 ? 26 : 5;
   fx.u.uL.value.set(t.hor).lerp(tmpC.set(t.sunCol), 0.45).multiplyScalar(t.night > 0.5 ? 0.35 : 1);
   sky.refresh(); trees.setSeason(s); trees.petals.m.material.uniforms.uL.value = t.night > 0.5 ? 0.25 : 1;
 }
@@ -359,7 +365,7 @@ function frame(ms) {
   cullModels(camera, LOD.R); cullStreet(camera, Math.min(260, LOD.R * 0.55)); renderer.shadowMap.needsUpdate = quality >= 2 || (++frameN & 1) === 0 || !sun.shadow.map; // 낮은 화질에선 그림자를 한 프레임 걸러 그림
   gpuT?.begin();
   if (Q[quality].refl && sun.shadow.map) water.reflect(renderer, scene, camera, [fx.pts, trees.grass.m].filter(Boolean)); else water.off();
-  post.render(scene, camera, G.uNight.value > 0.5 ? 0.7 : 1.5);
+  renderer.sortTick(); post.render(scene, camera, G.uNight.value > 0.5 ? 0.7 : 1.5);
   gpuT?.end(); cpuSum += performance.now() - t0; cpuN++;
   if (race.net) tags(live);
   if (live) { hud(dt); audio.drive(me.b, me.inp.throttle, me.inp.brake); }

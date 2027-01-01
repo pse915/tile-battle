@@ -135,7 +135,7 @@ const MODELS = { // s: 모델 가로·높이·깊이(모델 단위)
 const PICK = {
   0: [[2, ['jhome1']], [99, ['multi']]],
   1: [[3, ['multi']]], // 4층 넘는 아파트는 직접 만든 한국 아파트(발코니·칸막이)로
-  2: [[1, ['notredame']], [2, ['samhui', 'streethouse', 'dotumal']], [3, ['tailor', 'gungjeon']], [5, ['sinseong', 'gungjeon']], [8, ['mbc']], [99, ['office_low']]],
+  2: [[1, ['notredame']], [2, ['samhui', 'streethouse', 'dotumal']], [3, ['tailor', 'gungjeon']], [5, ['sinseong', 'gungjeon']]], // 6층부터는 직접 만든 상가 건물(간판·창문이 실제 거리와 맞고 훨씬 가벼움)
   3: [[1, ['station']]], // 2층 넘는 공공건물은 직접 만든 한국 관공서·학교 모양으로
   4: [[99, ['jhome3']]], 5: [[99, ['warehouse']]],
 };

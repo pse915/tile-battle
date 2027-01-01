@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """그랑프리 식물 그림 만들기: ambientCG(CC0) 잎·솔잎·풀·나무껍질 사진을 가지 모양으로 엮어 한 장으로 묶음
    사용: gp-foliage.py <ambientCG를 풀어 둔 폴더> <photo 폴더>
-   칸(512): 넓은잎 | 솔가지 | 하트잎(은행·단풍 자리) | 꽃    /    껍질 | 풀 | 덤불 | 마른 풀
+   칸(512): 넓은잎 | 솔가지 | 하트잎(은행·단풍 자리) | 꽃    /    껍질 | 풀 | (빈 칸) | 마른 풀
    색은 평균으로 나눈 회색빛이라 게임에서 계절 색을 곱해 씀"""
 import sys, math, random
 import numpy as np
@@ -27,7 +27,7 @@ def parts(im, mn=900):  # 사진 한 장에서 잎을 하나씩 떼어 냄(이�
 def put(cv, leaf, x, y, ang, ln, shade, sq=1.0):  # 잎자루가 (x, y), ang 방향으로 뻗음
     w = max(3, int(leaf.width * ln / leaf.height * sq)); l = leaf.resize((w, max(3, int(ln))), Image.LANCZOS)
     pad = Image.new('RGBA', (2 * int(ln) + 4,) * 2); pad.paste(l, (pad.width // 2 - w // 2, pad.height // 2 - l.height)); pad = pad.rotate(-math.degrees(ang), Image.BICUBIC)
-    a = np.asarray(pad).astype(float); a[..., :3] *= shade; pad = Image.fromarray(a.clip(0, 255).astype('uint8')); cv.alpha_composite(pad, (max(0, int(x - pad.width / 2)), max(0, int(y - pad.height / 2))))
+    a = np.asarray(pad).astype(float); a[..., :3] *= shade; pad = Image.fromarray(a.clip(0, 255).astype('uint8')); X, Y = int(x - pad.width / 2), int(y - pad.height / 2); cv.alpha_composite(pad.crop((max(0, -X), max(0, -Y), pad.width, pad.height)), (max(0, X), max(0, Y)))  # 밖으로 나간 쪽은 잘라 내고 자리는 그대로
 def cluster(leaves, n_tw, per, ln, R=.47):
     cv = Image.new('RGBA', (C * S, C * S)); d = ImageDraw.Draw(cv); M = C * S / 2; tw = []
     for i in range(n_tw):
@@ -47,8 +47,8 @@ def cluster(leaves, n_tw, per, ln, R=.47):
     return cv.resize((C, C), Image.LANCZOS)
 def pine():
     cv = Image.new('RGBA', (C * S, C * S)); d = ImageDraw.Draw(cv); M = C * S / 2; J = []
-    for i in range(15):
-        a = random.uniform(0, 6.283); r = math.sqrt(random.random()) * .33 * C * S; x, y = M + math.cos(a) * r, M + math.sin(a) * r * .8; d.line([(M, M), (x, y)], fill=(92, 78, 66, 255), width=6)
+    for i in range(24):
+        a = random.uniform(0, 6.283); r = math.sqrt(random.random()) * .36 * C * S; x, y = M + math.cos(a) * r, M + math.sin(a) * r * .8; d.line([(M, M), (x, y)], fill=(92, 78, 66, 255), width=6)
         for k in range(5): J.append((x + random.gauss(0, 34), y + random.gauss(0, 24), random.uniform(0, 6.283)))
     random.shuffle(J)
     for i, (x, y, a) in enumerate(J):
@@ -72,16 +72,17 @@ def blossom():  # 벚꽃: 다섯 잎 꽃이 뭉친 가지
         d.ellipse([x - 4, y - 4, x + 4, y + 4], fill=(int(200 * v0), int(120 * v0), int(130 * v0), 255))
     return cv.resize((C, C), Image.LANCZOS)
 def grass(blades, n, hmin, hmax, gain):
-    cv = Image.new('RGBA', (C * S, C * S)); J = [(random.uniform(.1, .9) * C * S, random.uniform(hmin, hmax) * C * S, random.gauss(0, .24)) for _ in range(n)]
+    cv = Image.new('RGBA', (C * S, C * S)); J = []
+    for _ in range(n): u = max(-1, min(1, random.gauss(0, .48))); J.append(((.5 + u * .34) * C * S, random.uniform(hmin, hmax) * (1 - .62 * u * u) * C * S, u * .42 + random.gauss(0, .13)))  # 가운데가 높고 옆으로 눕는 포기
     for i, (x, h, a) in enumerate(J): put(cv, random.choice(blades), x, C * S - 2, a, h * (1 - .25 * abs(a)), gain * (.55 + .5 * i / n), .9)
     a = np.asarray(cv).astype(float); a[..., :3] *= np.linspace(1.08, .35, C * S)[:, None, None] ** .8; return Image.fromarray(a.clip(0, 255).astype('uint8')).resize((C, C), Image.LANCZOS)
 b1 = parts(grey(load('LeafSet001'))); b4 = parts(grey(load('LeafSet004'))); gr = [l for l in parts(grey(load('Foliage001'), .8, .7)) if l.height > l.width * 3]; print(len(b1), len(b4), len(gr))
 o = Image.new('RGBA', (C * 4, C * 2))
 o.paste(cluster(b1, 13, 24, 52), (0, 0)); o.paste(pine(), (C, 0)); o.paste(cluster(b4, 12, 20, 50), (C * 2, 0)); o.paste(blossom(), (C * 3, 0))
 bk = Image.open(f'{SRC}/Bark012/Bark012_1K-JPG_Color.jpg').convert('RGBA'); o.paste(grey(bk, .7, .6).resize((C, C), Image.LANCZOS), (0, C))
-o.paste(grass(gr, 95, .35, .95, 1.), (C, C)); o.paste(cluster(b1, 20, 26, 40, .48), (C * 2, C)); o.paste(grass(gr, 46, .25, .8, 1.1), (C * 3, C))
+o.paste(grass(gr, 95, .35, .95, 1.), (C, C)); o.paste(grass(gr, 46, .25, .8, 1.1), (C * 3, C))
 # 투명한 곳의 색을 잎 색으로 번지게 채움(축소본 테두리가 검어지지 않게)
 a = np.asarray(o).astype(float); al = a[..., 3:] / 255; f = a[..., :3] * al; W = al * 255
 B = lambda x, r: np.stack([np.asarray(Image.fromarray(x[..., k].clip(0, 255).astype('uint8')).filter(ImageFilter.BoxBlur(r))).astype(float) for k in range(x.shape[-1])], -1)
 n = 255 * B(f, 12) / np.maximum(B(W, 12), 1); n = np.where(B(W, 12) > 4, n, 120); a[..., :3] = a[..., :3] * al + n * (1 - al); o = Image.fromarray(a.clip(0, 255).astype('uint8'))
-o.save(f'{OUT}/foliage.webp', quality=82, method=6, exact=True); o.resize((C * 2, C), Image.LANCZOS).save(f'{OUT}/s/foliage.webp', quality=82, method=6, exact=True)
+o.save(f'{OUT}/foliage.webp', quality=72, method=6, exact=True); o.resize((C * 2, C), Image.LANCZOS).save(f'{OUT}/s/foliage.webp', quality=72, method=6, exact=True)

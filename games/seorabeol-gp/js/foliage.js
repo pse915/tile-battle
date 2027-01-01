@@ -6,10 +6,10 @@ import { rng } from './course.js';
 
 const SIZE = [[11.4, 8.6], [9.4, 11.5], [9.6, 10.4], [7.4, 12.6]]; // 종류별 [폭, 높이]
 
-/** 사진 잎으로 엮은 그림(tools/gp-foliage.py). 칸: 넓은잎 | 솔가지 | 하트잎 | 꽃 / 껍질 | 풀 | 덤불 | 마른 풀 */
+/** 사진 잎으로 엮은 그림(tools/gp-foliage.py). 칸: 넓은잎 | 솔가지 | 하트잎 | 꽃 / 껍질 | 풀 | (빈 칸) | 마른 풀 */
 let atlasP = null;
 const atlas = (small) => atlasP ||= new THREE.TextureLoader().loadAsync(new URL(`../photo/${small ? 's/' : ''}foliage.webp`, import.meta.url).href).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = small ? 2 : 4; return t; });
-const CELL = { leaf: [0.125, 0.75], pine: [0.375, 0.75], heart: [0.625, 0.75], flower: [0.875, 0.75], bush: [0.625, 0.25] };
+const CELL = { leaf: [0.125, 0.75], pine: [0.375, 0.75], heart: [0.625, 0.75], flower: [0.875, 0.75] };
 
 /** 나무: 줄기에서 가지가 갈라져 나가고 가지 끝마다 잎가지 그림을 붙임. kind 0 벚나무 1 소나무 2 느티·단풍 3 은행(곧고 뾰족) */
 function treeGeo(kind) {
@@ -141,7 +141,7 @@ export async function buildFoliage(scene, renderer, world, onStep) {
     dispose() { rt.dispose(); },
     trees: T, far, near, hash, HC, lamps, grass, petals,
     setSeason(S) { bloom(!!S.fall && !/가을/.test(S.name)); leafAll = /가을/.test(S.name); S.leaves.forEach((c, i) => tint[i].set(c)); bake(); petals.set(S.fall); last = null; },
-    setQuality(q) { R = [60, 95, 140, 190][q]; U.uThin.value = [0.6, 0.9, 1.4, 2.2][q]; U.uNearR.value = R; grass.set([0, 5000, 11000, 16000][q]); last = null; },
+    setQuality(q) { R = [46, 80, 130, 180][q]; U.uThin.value = [0.6, 0.9, 1.4, 2.2][q]; U.uNearR.value = R; grass.set([0, 5000, 11000, 16000][q]); last = null; },
     /** fx, fz: 보는 방향. 등 뒤의 나무는 그림자에 필요한 것만 남김 */
     update(cam, fx = 0, fz = 0) {
       petals.m.material.uniforms.uEye.value.copy(cam); grass.u.uEye.value.copy(cam);
@@ -191,7 +191,7 @@ function buildGrass(scene, world, map) {
       vec2 muv = (q - vec2(${WORLD.x0}., ${WORLD.z0}.)) / (${WORLD.cell * 2}. * vec2(${mix.mw}., ${mix.md}.));
       float den = texture2D(uMt, muv).a * smoothstep(8.2, 9.6, hh.y) * smoothstep(${S / 2}., ${S / 2 - 9}., dd);
       float sc = smoothstep(.12, .5, den) * (.55 + .45 * aOff.w); float ca = cos(aOff.z), sa = sin(aOff.z);
-      transformed.xz = mat2(ca, sa, -sa, ca) * transformed.xz * sc * 1.1; vY = position.y; vR = fract(aOff.z * 7.); float reed = step(.8, vR) * step(.45, texture2D(uNoise, q * .013).g); transformed.y *= sc * (.36 + reed * .8); vReed = reed;
+      transformed.xz = mat2(ca, sa, -sa, ca) * transformed.xz * sc * 1.1; vY = position.y; vR = fract(aOff.z * 7.); float reed = step(.8, vR) * step(.45, texture2D(uNoise, q * .013).g); transformed.y *= sc * (.44 + reed * .7); vReed = reed;
       #ifdef USE_MAP
         vMapUv.x += .5 * reed;
       #endif
