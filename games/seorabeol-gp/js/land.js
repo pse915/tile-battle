@@ -211,7 +211,14 @@ function buildRoads(group, world) {
       float fd = max(fwidth(dc), 1e-3), stp = step(.35, al) * (1. - smoothstep(6.05, 6.15, al)) * near * (1. - smoothstep(.23 - fd, .23 + fd, abs(dc + sign(lat) * 4.9)));
       float keep = 1. - (1. - smoothstep(4.6, 5.2, abs(dc))) * step(abs(dc), 29.);
       vec3 col = mix(asp, vec3(.78, .46, .04), line(al, .16, .07) * wear * keep);
-      col = mix(col, vec3(.72), max(wh * keep, max(zb, stp)) * wear);
+      // 로드뷰에서 본 것: 덧씌운 아스팔트 자리, 맨홀, 시내 길가의 노란 주정차 금지선
+      { float ps = floor(sD / 23.), h1 = fract(sin(ps * 12.99 + step(0., lat) * 4.1) * 43758.5), h2 = fract(h1 * 91.7), h3 = fract(h2 * 57.3); vec2 c = vec2(mix(1.4, 5., h2), (ps + .2 + .6 * h3) * 23.), q = vec2(al, sD) - c, hw = vec2(.5 + h3 * .9, 1. + h2 * 3.2), e2 = max(vec2(fwidth(al), fwidth(sD)), 1e-4);
+        float pt = (1. - smoothstep(-e2.x, e2.x, abs(q.x) - hw.x)) * (1. - smoothstep(-e2.y, e2.y, abs(q.y) - hw.y)) * step(h1, .42), rim = pt * (1. - (1. - smoothstep(-e2.x, e2.x, abs(q.x) - hw.x + .05)) * (1. - smoothstep(-e2.y, e2.y, abs(q.y) - hw.y + .05)));
+        col *= mix(1., .7 + .1 * n3.r, pt * keep) * (1. - .35 * rim);
+        vec2 mq = vec2(al - mix(1.9, 4.9, step(.5, h3)), sD - (ps + h2) * 23.); float mr = length(mq), me = max(fwidth(mr), 1e-4), mh = (1. - smoothstep(.33 - me, .33 + me, mr)) * step(.6, h1) * (1. - far); vec2 mg = abs(fract(mq / .09) - .5);
+        col = mix(col, vec3(.11, .105, .1) * (.7 + .6 * smoothstep(.3, .4, max(mg.x, mg.y))) * (1. - .6 * smoothstep(.26, .28, mr) * smoothstep(.32, .3, mr)), mh); }
+      float yl = clamp(vRoad.w, 0., 1.) * step(vRoad.w, 1.5) * (1. - one); // 시가지만
+      col = mix(col, mix(vec3(.72), vec3(.74, .47, .06), step(5.8, al) * smoothstep(.45, .6, yl) * (1. - max(zb, stp))), max(wh * keep, max(zb, stp)) * wear);
       float cb = smoothstep(6.48, 6.52, al) * (1. - smoothstep(7.08, 7.12, al));
       vec3 cc = vec3(.4, .39, .37) * (.8 + .4 * n1.r); // 실제 길처럼 회색 콘크리트 연석 (경주용 빨강·흰 연석 없음)
       col = mix(col, cc, cb);

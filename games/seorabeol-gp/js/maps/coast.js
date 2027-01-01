@@ -13,6 +13,7 @@ const bil = (d, w, h, u, v) => { u = clamp(u, 0, w - 1.001); v = clamp(v, 0, h -
 export function coastMap(J) {
   const { x0, z0, x1, z1, cell, scale } = J, B = { x0, z0, x1, z1, cell };
   const dem = sum(J.h.d, 0.1), sd = sum(J.sd.d, 0.5), far = sum(J.far.d, 1);
+  { const n = J.far.n, f0 = far.slice(); for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const q = j * n + i, L = [-n - 1, -n, -n + 1, -1, 1, n - 1, n, n + 1].map((o) => f0[q + o]).sort((a, b) => a - b); if (f0[q] > L[7] + 60) far[q] = L[5]; } } // 높이 자료에 튄 점(바늘 같은 산)을 눌러 줌
   const demAt = (x, z) => bil(dem, J.h.w, J.h.h, (x - x0) / J.h.st, (z - z0) / J.h.st);
   const shore = (x, z) => (x < x0 || z < z0 || x > x1 || z > z1 ? 99 : bil(sd, J.sd.w, J.sd.h, (x - x0) / J.sd.st, (z - z0) / J.sd.st));
   const P = J.path, y = sum(P.y, 0.02); for (let i = 0; i < y.length; i++) y[i] += SEA;

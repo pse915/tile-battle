@@ -15,4 +15,4 @@
 | sky_day | [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) |
 | sky_sunset | [belfast_sunset_puresky](https://polyhaven.com/a/belfast_sunset_puresky) |
 
-고층 건물 외벽 `facades.webp`: [ambientCG](https://ambientcg.com)의 CC0 자료 Facade018A, Facade019A, Facade020A, Facade021A의 색 그림을 한 장으로 합쳤습니다.
+건물 앞면(가게, 창문, 간판, 거리 물건)은 `js/facade.js`와 `js/street.js`에서 직접 그립니다. 카카오 로드뷰는 거리 모습을 참고할 때만 보았고, 사진은 쓰지 않았습니다.

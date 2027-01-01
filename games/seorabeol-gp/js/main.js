@@ -5,6 +5,7 @@ import { COURSES, idsOf, loadMap } from './maps/index.js';
 import { G, SEASONS, TIMES, makeNoise } from './gfx.js';
 import { buildLand, LOD, CELL_LOD } from './land.js';
 import { cullModels, modelDetail } from './city.js';
+import { cullStreet } from './street.js';
 import { buildSky, buildWater } from './skywater.js';
 import { buildFoliage } from './foliage.js';
 import { buildCoastal } from './coastal.js';
@@ -57,6 +58,7 @@ const GPU = (() => {
   if (/NVIDIA|GeForce|Quadro|RTX|GTX|Radeon RX|Radeon Pro|Arc\(TM\) A|Arc A\d|Apple M\d (Pro|Max|Ultra)/i.test(s)) return { s, start: /RTX|RX [67]\d\d\d|RX 9|Max|Ultra/i.test(s) ? 3 : 2, max: 3 };
   return { s, start: 1, max: 2 }; // 인텔·AMD 내장 그래픽, 기본 M칩
 })();
+if (GPU.max === 1) { Q[0].px = 1e6; Q[1].px = 1.6e6; } // 휴대폰: 화면이 촘촘하니 더 선명하게. 느리면 adapt()가 알아서 낮춤
 quality = GPU.start;
 
 /** 화면 크기와 상관없이 그리는 점의 수를 비슷하게 맞춤 */
@@ -354,7 +356,7 @@ function frame(ms) {
   proj.copy(camera.position).addScaledVector(sd, 1000).project(camera); const sv = proj.z < 1 ? clamp(1.35 - Math.max(Math.abs(proj.x), Math.abs(proj.y)), 0, 1) : 0;
   post.u.sun.value.set(proj.x / 2 + 0.5, proj.y / 2 + 0.5, quality > 0 && G.uNight.value < 0.5 && dim < 0.2 ? sv : 0);
   post.u.blur.value = S.shake && live ? clamp((Math.abs(me.b.vx) - 18) / 70, 0, 1) * (camMode ? 0.115 : 0.03) : 0; post.u.vp.value.set(0.5, 0.52);
-  cullModels(camera, LOD.R); renderer.shadowMap.needsUpdate = quality >= 2 || (++frameN & 1) === 0 || !sun.shadow.map; // 낮은 화질에선 그림자를 한 프레임 걸러 그림
+  cullModels(camera, LOD.R); cullStreet(camera, Math.min(260, LOD.R * 0.55)); renderer.shadowMap.needsUpdate = quality >= 2 || (++frameN & 1) === 0 || !sun.shadow.map; // 낮은 화질에선 그림자를 한 프레임 걸러 그림
   gpuT?.begin();
   if (Q[quality].refl && sun.shadow.map) water.reflect(renderer, scene, camera, [fx.pts, trees.grass.m].filter(Boolean)); else water.off();
   post.render(scene, camera, G.uNight.value > 0.5 ? 0.7 : 1.5);
