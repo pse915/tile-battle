@@ -4,7 +4,7 @@ import { G } from './gfx.js';
 
 const NAMES = ['asphalt', 'grass', 'rock', 'forest', 'pave', 'brick', 'plaster', 'soil'];
 const MEAN = [[0.244, 0.228, 0.216], [0.325, 0.24, 0.105], [0.236, 0.146, 0.082], [0.297, 0.253, 0.12], [0.22, 0.18, 0.136], [0.282, 0.139, 0.084], [0.277, 0.25, 0.201], [0.196, 0.12, 0.054]];
-const bitmap = async (n) => { const r = await fetch(new URL(`../photo/${n}.webp`, import.meta.url)); if (!r.ok) throw Error(n); return createImageBitmap(await r.blob()); };
+const bitmap = async (n, dir = '') => { const r = await fetch(new URL(`../photo/${dir}${n}.webp`, import.meta.url)); if (!r.ok) throw Error(n); return createImageBitmap(await r.blob()); };
 
 /** 사진 무늬를 평균색으로 나눈 값. 고른 색(계절 등)에 곱해서 씀 */
 export const PHOTO = /* glsl */ `
@@ -33,7 +33,7 @@ const skies = {};
 export async function loadPhotos(renderer, small) {
   const size = small ? 512 : 1024, c = document.createElement('canvas'); c.width = c.height = size;
   const x = c.getContext('2d', { willReadFrequently: true });
-  const job = Promise.all(NAMES.map(bitmap)).then((L) => {
+  const job = Promise.all(NAMES.map((n) => bitmap(n, small ? 's/' : ''))).then((L) => {
     const old = G.uPh.value;
     G.uPh.value = pack(size, (l) => { x.drawImage(L[l], 0, 0, size, size); L[l].close(); return x.getImageData(0, 0, size, size).data; });
     G.uPh.value.anisotropy = Math.min(small ? 2 : 4, renderer.capabilities.getMaxAnisotropy()); old.dispose();
