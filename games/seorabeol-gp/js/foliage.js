@@ -1,102 +1,59 @@
 // 식물: 가까우면 입체 나무, 멀면 미리 찍어 둔 그림판(임포스터). 풀·꽃잎·청사초롱 가로등
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mat, canvasTex } from './gfx.js';
+import { mat } from './gfx.js';
 import { rng } from './course.js';
 
-const SIZE = [[9.4, 7.6], [8.4, 11.5], [7.4, 9.6], [6.2, 12]]; // 종류별 [폭, 높이]
+const SIZE = [[11.4, 8.6], [9.4, 11.5], [9.6, 10.4], [7.4, 12.6]]; // 종류별 [폭, 높이]
 
-function atlas() {
-  return canvasTex(1024, 1024, (c) => {
-    const r = rng(5);
-    const at = (x, y, f) => { c.save(); c.beginPath(); c.rect(x, y, 512, 512); c.clip(); c.translate(x + 256, y + 256); f(); c.restore(); };
-    // 잎·꽃 뭉치
-    at(0, 0, () => {
-      const tw = Array.from({ length: 34 }, () => [r() * 7, Math.sqrt(r()) * 190, 26 + r() * 44]);
-      for (let i = 0; i < 2600; i++) {
-        const w = tw[i % 34], e = r() * 7, f = Math.sqrt(r()) * w[2], v = 120 + (i / 2600) * 115 + r() * 20, X = Math.cos(w[0]) * w[1] + Math.cos(e) * f, Y = Math.sin(w[0]) * w[1] + Math.sin(e) * f, a = Math.atan2(Y, X), d = Math.hypot(X, Y);
-        c.fillStyle = `rgb(${v},${v},${v})`;
-        c.save(); c.translate(Math.cos(a) * d, Math.sin(a) * d); c.rotate(r() * 7);
-        c.beginPath(); c.ellipse(0, 0, 5 + r() * 6, 3 + r() * 4, 0, 0, 7); c.fill(); c.restore();
-      }
-    });
-    // 솔잎 다발
-    at(512, 0, () => {
-      for (let k = 0; k < 46; k++) {
-        const a = r() * 7, d = Math.sqrt(r()) * 185, x = Math.cos(a) * d, y = Math.sin(a) * d * 0.75;
-        for (let i = 0; i < 26; i++) {
-          const b = r() * 7, l = 28 + r() * 34, v = 110 + r() * 140;
-          c.strokeStyle = `rgb(${v},${v},${v})`; c.lineWidth = 2.6;
-          c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l); c.stroke();
-        }
-      }
-    });
-    // 나무껍질
-    at(0, 512, () => {
-      c.fillStyle = '#b5b5b5'; c.fillRect(-256, -256, 512, 512);
-      for (let i = 0; i < 900; i++) { const v = 60 + r() * 190; c.fillStyle = `rgba(${v},${v},${v},.35)`; c.fillRect(-256 + r() * 512, -256 + r() * 512, 4 + r() * 12, 30 + r() * 110); }
-    });
-    // 풀
-    at(512, 512, () => {
-      for (let i = 0; i < 110; i++) {
-        const x = -225 + r() * 450, h = 190 + r() * 300, b = (r() - 0.5) * 150, v = 130 + r() * 125, w = 6 + r() * 7;
-        const g = c.createLinearGradient(0, 256, 0, 256 - h);
-        g.addColorStop(0, `rgb(${v * 0.35},${v * 0.35},${v * 0.35})`); g.addColorStop(1, `rgb(${v},${v},${v})`);
-        c.fillStyle = g; c.beginPath(); c.moveTo(x - w, 256); c.quadraticCurveTo(x, 256 - h * 0.6, x + b, 256 - h); c.quadraticCurveTo(x + w, 256 - h * 0.5, x + w, 256); c.fill();
-      }
-    });
-  });
-}
+/** 사진 잎으로 엮은 그림(tools/gp-foliage.py). 칸: 넓은잎 | 솔가지 | 하트잎 | 꽃 / 껍질 | 풀 | 덤불 | 마른 풀 */
+let atlasP = null;
+const atlas = (small) => atlasP ||= new THREE.TextureLoader().loadAsync(new URL(`../photo/${small ? 's/' : ''}foliage.webp`, import.meta.url).href).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = small ? 2 : 4; return t; });
+const CELL = { leaf: [0.125, 0.75], pine: [0.375, 0.75], heart: [0.625, 0.75], flower: [0.875, 0.75], bush: [0.625, 0.25] };
 
+/** 나무: 줄기에서 가지가 갈라져 나가고 가지 끝마다 잎가지 그림을 붙임. kind 0 벚나무 1 소나무 2 느티·단풍 3 은행(곧고 뾰족) */
 function treeGeo(kind) {
-  const r = rng(100 + kind), P = [], N = [], UV = [], L = [];
-  const v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  const r = rng(100 + kind), P = [], N = [], UV = [], L = [], V = (x, y, z) => new THREE.Vector3(x, y, z), a = V(0, 0, 0), b = V(0, 0, 0), d = V(0, 0, 0);
   const tri = (p, n, uv, l) => { P.push(p.x, p.y, p.z); N.push(n.x, n.y, n.z); UV.push(...uv); L.push(...l); };
-  const tube = (p, q, r0, r1, seg = 6) => {
-    const d = v.subVectors(q, p).normalize(); a.set(0, 0, 1).cross(d).normalize(); b.crossVectors(d, a);
-    const ring = (c, R, i) => { const t = (i / seg) * Math.PI * 2, n = a.clone().multiplyScalar(Math.cos(t)).addScaledVector(b, Math.sin(t)); return [c.clone().addScaledVector(n, R), n]; };
-    for (let i = 0; i < seg; i++) {
-      const [A, n1] = ring(p, r0, i), [B, n2] = ring(p, r0, i + 1), [C] = ring(q, r1, i), [D] = ring(q, r1, i + 1), u0 = (i / seg) * 0.46 + 0.02, u1 = ((i + 1) / seg) * 0.46 + 0.02, l = [0, 1];
-      tri(A, n1, [u0, 0.02], l); tri(B, n2, [u1, 0.02], l); tri(C, n1, [u0, 0.46], l); tri(B, n2, [u1, 0.02], l); tri(D, n2, [u1, 0.46], l); tri(C, n1, [u0, 0.46], l);
+  const tube = (p, q, r0, r1, seg) => {
+    d.subVectors(q, p).normalize(); a.set(0.13, 0, 1).cross(d).normalize(); b.crossVectors(d, a);
+    const ring = (c, R, i) => { const t = (i / seg) * Math.PI * 2, n = a.clone().multiplyScalar(Math.cos(t)).addScaledVector(b, Math.sin(t)); return [c.clone().addScaledVector(n, R), n]; }, v1 = 0.02 + Math.min(0.46, p.distanceTo(q) * 0.12);
+    for (let i = 0; i < seg; i++) { const [A, n1] = ring(p, r0, i), [B, n2] = ring(p, r0, i + 1), [C] = ring(q, r1, i), [D] = ring(q, r1, i + 1), u0 = (i / seg) * 0.23 + 0.01, u1 = ((i + 1) / seg) * 0.23 + 0.01, l = [0, 1]; tri(A, n1, [u0, 0.02], l); tri(B, n2, [u1, 0.02], l); tri(C, n1, [u0, v1], l); tri(B, n2, [u1, 0.02], l); tri(D, n2, [u1, v1], l); tri(C, n1, [u0, v1], l); }
+  };
+  const K = [{ h: 2.1, top: 7, mid: V(0, 4.9, 0), rx: 4.1, ry: 2.5, n: 8, len: 3.2, up: 0.5, s: 1.9 }, { h: 5.4, top: 9.6, mid: V(0.1, 8, 0), rx: 3.3, ry: 2.3, n: 11, len: 2.5, up: 0.26, s: 2.2 }, { h: 2.9, top: 8.6, mid: V(0, 6, 0), rx: 3.3, ry: 3.2, n: 8, len: 2.7, up: 0.75, s: 1.8 }, { h: 2.2, top: 11, mid: V(0, 6.2, 0), rx: 2.4, ry: 5, n: 15, len: 2, up: 0.5, s: 1.7 }][kind];
+  const uv = CELL[['flower', 'pine', 'leaf', 'heart'][kind]];
+  const card = (c, s, flat) => { // 잎가지 그림 한 장: 나무 바깥을 보게 하되 많이 흩뜨림
+    const o = V((c.x - K.mid.x) / K.rx, (c.y - K.mid.y) / K.ry, (c.z - K.mid.z) / K.rx), q = V(o.x + (r() - 0.5) * 1.5, o.y + (r() - 0.5) * 1.3 + flat, o.z + (r() - 0.5) * 1.5).normalize(), x = V(0, 1, 0).cross(q); if (x.length() < 0.1) x.set(1, 0, 0); x.normalize();
+    const y = V(0, 0, 0).crossVectors(q, x), t = r() * 6.28, X = x.clone().multiplyScalar(Math.cos(t)).addScaledVector(y, Math.sin(t)), Y = x.clone().multiplyScalar(-Math.sin(t)).addScaledVector(y, Math.cos(t)), dep = Math.min(1, o.length()), v0 = 0.9 + r() * 0.2;
+    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+      const p = c.clone().addScaledVector(X, i * s * 0.5).addScaledVector(Y, j * s * 0.5), n = V((p.x - K.mid.x) / K.rx, (p.y - K.mid.y) / K.ry + 0.4, (p.z - K.mid.z) / K.rx).addScaledVector(q, 0.35).normalize();
+      const ao = Math.min(1.08, (0.34 + 0.4 * dep + 0.34 * Math.max(0, Math.min(1, (p.y - K.mid.y) / (K.ry * 2) + 0.5))) * v0); // 안쪽과 아래는 그늘
+      tri(p, n, [uv[0] + i * 0.1225, uv[1] + j * 0.245], [1, ao]);
     }
   };
-  const card = (c, s, center, R, flat = 0, sy = 1) => {
-    const out = new THREE.Vector3().subVectors(c, center), q = new THREE.Vector3(out.x + r() - 0.5, out.y + flat + r() * 0.8 - 0.4, out.z + r() - 0.5).normalize();
-    const x = new THREE.Vector3(0, 1, 0).cross(q); if (x.length() < 0.1) x.set(1, 0, 0); x.normalize();
-    const y = new THREE.Vector3().crossVectors(q, x), t = r() * 6.28, X = x.clone().multiplyScalar(Math.cos(t)).addScaledVector(y, Math.sin(t)), Y = x.clone().multiplyScalar(-Math.sin(t)).addScaledVector(y, Math.cos(t));
-    const u = kind === 1 ? 0.5 : 0, pts = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]];
-    for (const [i, j] of pts) {
-      const p = c.clone().addScaledVector(X, i * s * 0.5).addScaledVector(Y, j * s * 0.5 * sy), n = p.clone().sub(center).normalize(); n.y += 0.35; n.normalize();
-      const ao = 0.42 + 0.58 * Math.min(1, Math.max(0, (p.y - center.y) / (R * 1.5) + 0.62));
-      tri(p, n, [u + 0.25 + i * 0.245, 0.75 + j * 0.245], [1, ao]);
+  // 줄기: 살짝 휘어 올라감(소나무는 많이)
+  const bend = [0.2, 0.42, 0.16, 0.06][kind], R0 = [0.26, 0.27, 0.27, 0.24][kind], J = 5, T = [V(0, -0.3, 0)];
+  for (let i = 1; i <= J; i++) T.push(V(Math.sin(i * 1.05 + kind) * bend, (K.top * 0.86 * i) / J, Math.cos(i * 1.2 + kind) * bend));
+  const on = (y) => { const k = Math.min(J - 1, Math.max(0, Math.floor((y / (K.top * 0.86)) * J))); return T[k].clone().lerp(T[k + 1], Math.min(1, Math.max(0, (y - T[k].y) / (T[k + 1].y - T[k].y)))); };
+  for (let i = 0; i < J; i++) tube(T[i], T[i + 1], R0 * (1 - (i / J) * 0.85), R0 * (1 - ((i + 1) / J) * 0.85), i < 2 ? 7 : 5);
+  for (let i = 0; i < K.n; i++) {
+    const t = (i + 0.3) / K.n, y = K.h + (K.top * 0.84 - K.h) * t, s = on(y), g = i * 2.4 + r() * 0.5, taper = kind === 3 ? 1.15 - t * 0.8 : kind === 1 ? 1.05 - Math.abs(t - 0.45) * 0.5 : 1.1 - t * 0.45, len = K.len * taper * (0.85 + r() * 0.3), e = V(Math.cos(g), K.up + r() * 0.25 + t * 0.4, Math.sin(g)).normalize();
+    const m = s.clone().addScaledVector(e, len * 0.55), q = m.clone().addScaledVector(V(e.x, e.y * 0.55, e.z).normalize(), len * 0.55); tube(s, m, 0.1 * (1.2 - t * 0.6), 0.06, 4); tube(m, q, 0.06, 0.02, 3);
+    const flat = kind === 1 ? 0.9 : 0;
+    card(q, K.s * (0.85 + r() * 0.3), flat); card(m.clone().lerp(q, 0.45).add(V((r() - 0.5) * 0.9, 0.25, (r() - 0.5) * 0.9)), K.s, flat); if (kind !== 1) card(m.clone().add(V((r() - 0.5) * 0.8, 0.35, (r() - 0.5) * 0.8)), K.s * 0.9, flat);
+    for (let k = 0; k < (kind === 3 ? 2 : 3); k++) { // 잔가지
+      const h = g + (k - 1) * 0.95 + (r() - 0.5) * 0.4, f = V(Math.cos(h), K.up * 0.7 + (r() - 0.3) * 0.5, Math.sin(h)).normalize(), z = s.clone().lerp(q, 0.5 + r() * 0.35).addScaledVector(f, len * (0.45 + r() * 0.3)); tube(m, z, 0.04, 0.012, 3); card(z, K.s * (0.8 + r() * 0.35), flat); if (k < 2) card(z.clone().add(V((r() - 0.5) * 1.1, (r() - 0.3) * (kind === 1 ? 0.35 : 1), (r() - 0.5) * 1.1)), K.s * 0.85, flat);
     }
-  };
-  const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const blob = (c, rx, ry, n, s, flat) => { for (let i = 0; i < n; i++) { const t = i * 2.4 + r(), h = 1 - (2 * (i + 0.5)) / n, q = Math.sqrt(1 - h * h), k = 0.62 + r() * 0.3; card(V(c.x + Math.cos(t) * q * rx * k, c.y + h * ry * k, c.z + Math.sin(t) * q * rx * k), s * (0.85 + r() * 0.4), c, Math.max(rx, ry), flat); } };
-  if (kind === 0) {
-    tube(V(0, -0.3, 0), V(0.1, 1.9, 0), 0.3, 0.21, 7);
-    for (let i = 0; i < 5; i++) { const t = i * 1.26 + r() * 0.5, e = V(Math.cos(t) * 2.4, 3.9 + r() * 1.2, Math.sin(t) * 2.4); tube(V(0.1, 1.8, 0), e, 0.14, 0.04, 4); }
-    for (const [x, y, z, q] of [[0, 5.2, 0, 2.2], [2.3, 4.4, 0.6, 1.9], [-1.9, 4.6, 1.4, 1.9], [-1.1, 4.3, -2.2, 1.8], [1.3, 4.7, -1.9, 1.7], [0.6, 4.2, 2.5, 1.7]]) blob(V(x, y, z), q, q * 0.72, 9, 2.2);
-  } else if (kind === 1) {
-    const K = [V(0, -0.3, 0), V(0.35, 2.4, 0.1), V(-0.15, 5, 0.25), V(0.3, 7.6, 0), V(0.1, 9.6, 0)];
-    for (let i = 0; i < 4; i++) tube(K[i], K[i + 1], 0.3 - i * 0.06, 0.24 - i * 0.06, 6);
-    for (const [x, y, z, q] of [[2, 6.3, 0.4, 1.7], [-2, 7, -0.6, 1.8], [0.4, 7.7, 2, 1.7], [0.2, 8.3, -1.9, 1.7], [0.2, 9.9, 0, 2]]) { tube(V(0, y - 1.1, 0), V(x, y, z), 0.09, 0.04, 4); blob(V(x, y, z), q, 0.75, 8, 2.5, 1.6); }
-  } else if (kind === 2) {
-    tube(V(0, -0.3, 0), V(0, 3.4, 0), 0.25, 0.17, 6);
-    for (let i = 0; i < 4; i++) { const t = i * 1.6; tube(V(0, 2.6, 0), V(Math.cos(t) * 1.8, 5.2, Math.sin(t) * 1.8), 0.11, 0.04, 4); }
-    for (const [x, y, z, q] of [[0, 7.2, 0, 1.9], [1.5, 5.6, 0.6, 1.8], [-1.4, 5.9, 0.9, 1.8], [0.2, 5.3, -1.7, 1.8], [0, 4.4, 0.9, 1.6]]) blob(V(x, y, z), q, q * 0.85, 9, 2.1);
-  } else {
-    tube(V(0, -0.3, 0), V(0, 8, 0), 0.26, 0.08, 6);
-    blob(V(0, 4.6, 0), 2.6, 2.6, 16, 2.4); blob(V(0, 8, 0), 2, 3.4, 18, 2.3);
   }
+  for (let i = 0; i < (kind === 1 ? 5 : 7); i++) { const t = i * 2.4, q = (i / 7) * (kind === 3 ? 0.5 : 1.5); card(V(T[J].x + Math.cos(t) * q, K.top * 0.86 + (kind === 3 ? 0.9 - q : 0.5) - q * 0.2, T[J].z + Math.sin(t) * q), K.s, kind === 1 ? 0.9 : 0.4); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('aLeaf', new THREE.Float32BufferAttribute(L, 2));
   return g;
 }
 
-export function buildFoliage(scene, renderer, world, onStep) {
-  const map = atlas(), T = world.map.plant(world);
+export async function buildFoliage(scene, renderer, world, onStep) {
+  const small = matchMedia('(pointer: coarse)').matches, map = await atlas(small), T = world.map.plant(world);
   onStep(0.3);
   const leafMat = mat({ map, alphaTest: 0.42, side: THREE.DoubleSide }, {
     vh: 'attribute vec2 aLeaf; varying vec2 vLeaf;',
@@ -105,7 +62,7 @@ export function buildFoliage(scene, renderer, world, onStep) {
         vec3 ip = instanceMatrix[3].xyz; float ws = sin(uTime * 1.5 + ip.x * .12 + position.y) + .5 * sin(uTime * 3.7 + ip.z * .3 + position.x * 2.);
         transformed.xz += vec2(.045, .03) * ws * smoothstep(1.5, 7., position.y);
       #endif`,
-    vc: 'vColor.rgb = mix(vec3(.27, .19, .14), vColor.rgb * aLeaf.y, aLeaf.x);',
+    vc: 'vColor.rgb = mix(vec3(.3, .25, .2), vColor.rgb * aLeaf.y * 1.25, aLeaf.x);',
     fh: 'varying vec2 vLeaf;',
     normal: 'normal = normalize(vNormal);',
     emis: 'totalEmissiveRadiance += diffuseColor.rgb * uSunCol * vLeaf.x * .16 * pow(max(dot(normalize(vW - cameraPosition), uSun), 0.), 3.);',
@@ -119,7 +76,8 @@ export function buildFoliage(scene, renderer, world, onStep) {
     return m;
   });
   // 멀리 보이는 그림판
-  const rt = new THREE.WebGLRenderTarget(1024, 384, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+  const Q = small ? 1 : 2;
+  const rt = new THREE.WebGLRenderTarget(1024 * Q, 384 * Q, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   const U = { uNearR: { value: 120 }, uEye: { value: new THREE.Vector3() }, uThin: { value: 1 } };
   const farMat = mat({ map: rt.texture, alphaTest: 0.35, side: THREE.DoubleSide }, {
     uniforms: U, vh: 'uniform float uNearR; uniform vec3 uEye; uniform float uThin;',
@@ -154,12 +112,14 @@ export function buildFoliage(scene, renderer, world, onStep) {
     }
   });
   onStep(0.8);
+  // 벚꽃 그림은 봄에만: 다른 계절에는 벚나무도 잎 그림을 씀
+  let inBloom = true; const bloom = (on) => { if (on === inBloom) return; inBloom = on; const g = geos[0], u = g.attributes.uv, l = g.attributes.aLeaf; for (let i = 0; i < u.count; i++) if (l.getX(i) > 0.5) u.setX(i, u.getX(i) + (on ? 0.75 : -0.75)); u.needsUpdate = true; };
   const bake = () => {
     const s = new THREE.Scene(), c = new THREE.OrthographicCamera(0, 1, 1, 0, 0.1, 60);
     const flat = new THREE.ShaderMaterial({
       uniforms: { map: { value: map }, c: { value: new THREE.Color() } }, side: THREE.DoubleSide,
       vertexShader: 'attribute vec2 aLeaf; varying vec2 vL, vU; void main(){ vL = aLeaf; vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: 'uniform sampler2D map; uniform vec3 c; varying vec2 vL, vU; void main(){ vec4 t = texture2D(map, vU); if (t.a < .42) discard; gl_FragColor = vec4(t.rgb * mix(vec3(.27, .19, .14), c * vL.y, vL.x), 1.); }',
+      fragmentShader: 'uniform sampler2D map; uniform vec3 c; varying vec2 vL, vU; void main(){ vec4 t = texture2D(map, vU); if (t.a < .42) discard; gl_FragColor = vec4(t.rgb * mix(vec3(.3, .25, .2), c * vL.y * 1.25, vL.x), 1.); }',
     });
     const old = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha();
     renderer.setClearColor(0, 0); renderer.setRenderTarget(rt); renderer.clear();
@@ -167,9 +127,9 @@ export function buildFoliage(scene, renderer, world, onStep) {
     SIZE.forEach(([w, h], k) => {
       s.clear(); s.add(new THREE.Mesh(geos[k], flat)); flat.uniforms.c.value.copy(tint[k]);
       c.left = -w / 2; c.right = w / 2; c.bottom = -0.1; c.top = h; c.position.set(0, 0, 30); c.updateProjectionMatrix();
-      rt.viewport.set(k * 256, 0, 256, 384); renderer.setRenderTarget(rt); renderer.render(s, c);
+      rt.viewport.set(k * 256 * Q, 0, 256 * Q, 384 * Q); renderer.setRenderTarget(rt); renderer.render(s, c);
     });
-    rt.viewport.set(0, 0, 1024, 384); renderer.setRenderTarget(null); renderer.autoClear = ac; renderer.setClearColor(old, oa);
+    rt.viewport.set(0, 0, 1024 * Q, 384 * Q); renderer.setRenderTarget(null); renderer.autoClear = ac; renderer.setClearColor(old, oa);
   };
   const tint = [0, 1, 2, 3].map(() => new THREE.Color());
 
@@ -180,7 +140,7 @@ export function buildFoliage(scene, renderer, world, onStep) {
   const api = {
     dispose() { rt.dispose(); },
     trees: T, far, near, hash, HC, lamps, grass, petals,
-    setSeason(S) { leafAll = /가을/.test(S.name); S.leaves.forEach((c, i) => tint[i].set(c)); bake(); petals.set(S.fall); last = null; },
+    setSeason(S) { bloom(!!S.fall && !/가을/.test(S.name)); leafAll = /가을/.test(S.name); S.leaves.forEach((c, i) => tint[i].set(c)); bake(); petals.set(S.fall); last = null; },
     setQuality(q) { R = [60, 95, 140, 190][q]; U.uThin.value = [0.6, 0.9, 1.4, 2.2][q]; U.uNearR.value = R; grass.set([0, 5000, 11000, 16000][q]); last = null; },
     /** fx, fz: 보는 방향. 등 뒤의 나무는 그림자에 필요한 것만 남김 */
     update(cam, fx = 0, fz = 0) {
@@ -215,7 +175,7 @@ function buildGrass(scene, world, map) {
   const P = [], UV = [], N = [];
   for (let k = 0; k < 3; k++) {
     const a = (k / 3) * Math.PI, x = Math.cos(a) * 0.5, z = Math.sin(a) * 0.5;
-    for (const [i, j] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]) { P.push(x * i, j, z * i); UV.push(0.75 + i * 0.245, 0.005 + j * 0.485); N.push(0, 1, 0); }
+    for (const [i, j] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]) { P.push(x * i, j, z * i); UV.push(0.375 + i * 0.1225, 0.005 + j * 0.485); N.push(0, 1, 0); }
   }
   const g = new THREE.InstancedBufferGeometry(), r = rng(9), MAX = 11000, S = 76, off = new Float32Array(MAX * 4);
   for (let i = 0; i < MAX; i++) { off[i * 4] = r() * S; off[i * 4 + 1] = r() * S; off[i * 4 + 2] = r() * 6.28; off[i * 4 + 3] = 0.6 + r() * 0.8; }
@@ -224,18 +184,21 @@ function buildGrass(scene, world, map) {
   const u = { uEye: { value: new THREE.Vector3() }, uHt: { value: ht }, uMt: { value: mt } };
   const m = new THREE.Mesh(g, mat({ map, alphaTest: 0.4, side: THREE.DoubleSide }, {
     uniforms: u,
-    vh: `attribute vec4 aOff; uniform vec3 uEye; uniform highp sampler2D uHt; uniform sampler2D uMt; varying float vY, vR;
+    vh: `attribute vec4 aOff; uniform vec3 uEye; uniform highp sampler2D uHt; uniform sampler2D uMt; uniform sampler2D uNoise; varying float vY, vR, vReed;
       vec2 hr(vec2 p){ vec2 g = (p - vec2(${WORLD.x0}., ${WORLD.z0}.)) / ${WORLD.cell}.; ivec2 i = ivec2(floor(g)); vec2 f = fract(g);
         return mix(mix(texelFetch(uHt, i, 0).rg, texelFetch(uHt, i + ivec2(1, 0), 0).rg, f.x), mix(texelFetch(uHt, i + ivec2(0, 1), 0).rg, texelFetch(uHt, i + ivec2(1, 1), 0).rg, f.x), f.y); }`,
     v: `vec2 q = aOff.xy + floor((uEye.xz - aOff.xy) / ${S}. + .5) * ${S}.; vec2 hh = hr(q); float dd = distance(q, uEye.xz);
       vec2 muv = (q - vec2(${WORLD.x0}., ${WORLD.z0}.)) / (${WORLD.cell * 2}. * vec2(${mix.mw}., ${mix.md}.));
       float den = texture2D(uMt, muv).a * smoothstep(8.2, 9.6, hh.y) * smoothstep(${S / 2}., ${S / 2 - 9}., dd);
-      float sc = step(.3, den) * den * aOff.w; float ca = cos(aOff.z), sa = sin(aOff.z);
-      transformed.xz = mat2(ca, sa, -sa, ca) * transformed.xz * sc * 1.25; transformed.y *= sc * .5; vY = position.y; vR = fract(aOff.z * 7.);
+      float sc = smoothstep(.12, .5, den) * (.55 + .45 * aOff.w); float ca = cos(aOff.z), sa = sin(aOff.z);
+      transformed.xz = mat2(ca, sa, -sa, ca) * transformed.xz * sc * 1.1; vY = position.y; vR = fract(aOff.z * 7.); float reed = step(.8, vR) * step(.45, texture2D(uNoise, q * .013).g); transformed.y *= sc * (.36 + reed * .8); vReed = reed;
+      #ifdef USE_MAP
+        vMapUv.x += .5 * reed;
+      #endif
       transformed.xz += position.y * .1 * sc * vec2(sin(uTime * 2.1 + q.x * .35), cos(uTime * 1.7 + q.y * .3));
       transformed += vec3(q.x, hh.x - .05 + .32 * (1. - smoothstep(8., 11.5, hh.y)), q.y);`,
-    fh: 'varying float vY, vR; uniform vec3 uGrassA, uGrassB;',
-    color: 'diffuseColor.rgb *= mix(uGrassA, uGrassB, vR * .6 + vY * .4) * 1.9;', normal: 'normal = normalize(vNormal);',
+    fh: 'varying float vY, vR, vReed; uniform vec3 uGrassA, uGrassB;',
+    color: 'diffuseColor.rgb = mix(vec3(.26), sqrt(diffuseColor.rgb) * .62, .75) * mix(mix(uGrassA, uGrassB, vR * .6 + vY * .4) * 1.85, vec3(.9, .76, .5), vReed) * mix(.75, 1., vY);', normal: 'normal = normalize(vNormal);',
   }, THREE.MeshLambertMaterial));
   m.frustumCulled = false; m.receiveShadow = true; scene.add(m);
   return { m, u, set(n) { g.instanceCount = n; m.visible = n > 0; } };

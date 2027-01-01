@@ -1,5 +1,6 @@
 // 통영·거제 지도: 실제 길·해안선·높이·건물 자료(../../maps/*.json, tools/gp-maps.mjs가 만듦)를 세계 설계도로 바꿈
 // 높이는 바다가 40이 되게 올려 둠 (안개와 난간 규칙이 경주와 같은 높이에서 맞음)
+import { applyLooks } from '../looks.js';
 import { rawPath, ss, rng, noise, fbm, RAIL_AT } from '../course.js';
 
 export const SEA = 40;
@@ -35,6 +36,7 @@ export function coastMap(J) {
   // 공공데이터: 실제 가게(건물마다 [층, 이름, 업종]), 신호등, 횡단보도. 1층에 가게가 있는 건물은 상가 모양으로
   if (J.shops) { const d = plain(J.shops.d); for (let i = 0; i < d.length; i += 4) { const h = houses[d[i]]; if (h) (h.shops ||= []).push({ f: d[i + 1], n: J.shops.names[d[i + 2]], c: d[i + 3] }); } }
   for (const h of houses) if (h.shops?.some((q) => q.f === 1 && q.c !== 10) && h.kind !== 1 && h.kind !== 3) { h.kind = 2; h.lv = Math.max(h.lv, ...h.shops.filter((q) => q.c !== 10).map((q) => q.f)); }
+  applyLooks(J.id, houses);
   const pts = (s, k) => { const d = s ? plain(s) : [], o = []; for (let i = 0; i < d.length; i += k) o.push(Array.from(d.subarray(i, i + k))); return o; };
   const signals = pts(J.sig, 4).map(([x, z, t, n]) => ({ x: x / 5, z: z / 5, t, n })), cross = pts(J.cw, 2).map(([x, z]) => ({ x: x / 5, z: z / 5 }));
   // 한옥(6)과 옛 건물(7)은 기와지붕으로 따로 빚음: 가장 긴 변의 방향과 폭

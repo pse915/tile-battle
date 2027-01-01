@@ -74,7 +74,7 @@ export class Kit {
 }
 
 /** 기와지붕. brk: 팔작지붕이 꺾이는 자리(2면 네모난 우진각) */
-export function roof(K, w, d, h, y, { lift = 0.9, brk = 0.45, n = 12, ts = 0.42, x = 0, z = 0, ridge = 1 } = {}) {
+export function roof(K, w, d, h, y, { lift = 0.9, brk = 0.45, n = 12, ts = 0.42, x = 0, z = 0, ridge = 1, eave = 'eave' } = {}) {
   const W = w / 2, D = d / 2, bx = W - brk * D;
   const f = (px, pz) => {
     const a = 1 - Math.abs(pz) / D, b = (W - Math.abs(px)) / D, t = Math.max(0, Math.min(a, b < brk - 1e-4 ? b : 1));
@@ -98,7 +98,7 @@ export function roof(K, w, d, h, y, { lift = 0.9, brk = 0.45, n = 12, ts = 0.42,
   const edge = (a, b) => { const t1 = top(...a), t2 = top(...b), e1 = f(...a).e - 0.24, e2 = f(...b).e - 0.24; for (const q of [[a, t1], [a, e1], [b, t2], [b, t2], [a, e1], [b, e2]]) push(P2, U2, [q[0][0], q[1], q[0][1]], [(q[0][0] + q[0][1]) / 3, q[1]]); };
   for (let i = 0; i < xs.length - 1; i++) (edge([xs[i], D], [xs[i + 1], D]), edge([xs[i + 1], -D], [xs[i], -D]));
   for (let j = 0; j < m; j++) (edge([W, zs[j + 1]], [W, zs[j]]), edge([-W, zs[j]], [-W, zs[j + 1]]));
-  for (const [k, A, B] of [['tile', P, U], ['eave', P2, U2]]) {
+  for (const [k, A, B] of [['tile', P, U], [eave, P2, U2]]) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(B, 2)); g.computeVertexNormals();
     K.add(k, g.translate(x, y, z));
   }
@@ -268,8 +268,9 @@ export function buildSilla(scene, world, K, done) {
     else {
       const hh = 2.6; K.box('stone', w + 0.8, 0.55, d + 0.8); K.box('white', w, hh, d, 0, 0.55); K.box('stone', w + 0.06, 0.7, d + 0.06, 0, 0.55);
       const m = Math.max(2, Math.round(w / 2.6)); for (let i = 0; i <= m; i++) for (const s of [-1, 1]) K.box('wood', 0.22, hh, 0.22, -w / 2 + (w * i) / m, 0.55, (s * d) / 2);
-      for (let i = 0; i < m; i++) if (r() < 0.7) for (const s of [-1, 1]) K.box('win', w / m - 0.7, 1.6, 0.08, -w / 2 + (w * (i + 0.5)) / m, 1.05, s * (d / 2 + 0.05), 0, 1.6);
-      K.box('wood', w + 0.4, 0.3, d + 0.4, 0, 0.55 + hh); roof(K, w + 2.4, d + 2.4, Math.min(2.6, 1.2 + d * 0.16), 3.45, { n: 6, lift: 0.6 });
+      for (let i = 0; i < m; i++) if (h.src.shops && r() < 0.85) for (const s of [-1, 1]) { const x = -w / 2 + (w * (i + 0.5)) / m, q = w / m - 0.35, z = s * (d / 2 + 0.05); K.box('dark', q, 2.1, 0.06, x, 0.62, z); K.box('wood', q, 0.1, 0.12, x, 2.66, z); K.box('wood', q, 0.45, 0.12, x, 0.58, z); K.box('wood', 0.08, 2.1, 0.12, x, 0.62, z); } // 가게로 쓰는 한옥: 나무 틀 유리문
+      else if (r() < 0.7) for (const s of [-1, 1]) K.box('win', w / m - 0.7, 1.6, 0.08, -w / 2 + (w * (i + 0.5)) / m, 1.05, s * (d / 2 + 0.05), 0, 1.6);
+      K.box('wood', w + 0.4, 0.3, d + 0.4, 0, 0.55 + hh); roof(K, w + 2.4, d + 2.4, Math.min(2.6, 1.2 + d * 0.16), 3.45, { n: 6, lift: 0.6, eave: 'wood' }); // 단청은 전각에만
     }
     if (++n % 60 === 0) done();
   }

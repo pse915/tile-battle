@@ -12,7 +12,7 @@ vec3 groundCol(vec3 w, vec4 m, float up, out float h){
   vec4 a = texture2D(uNoise, p * .011), b = texture2D(uNoise, p * .09), c = texture2D(uNoise, p * .53);
   float n = a.g * .5 + b.g * .3 + c.r * .28;
   h = c.r * .6 + c.b * .25 + b.r * .5;
-  vec3 X = dFdx(w), Y = dFdy(w); float r = smoothstep(.66, .46, up + uRock + (b.r - .5) * .2 + (a.g - .5) * .25), k = (1. - r) * gSee; r *= gSee;
+  vec3 X = dFdx(w), Y = dFdy(w); float r = smoothstep(.52, .34, up + uRock + (b.r - .5) * .2 + (a.g - .5) * .25), k = (1. - r) * gSee; r *= gSee;
   vec3 pg = vec3(1.), pf = pg, ps = pg, pp = pg, pr = pg; // 보이는 재질만 읽음
   if (k * (1. - m.x) * (1. - m.y) > .01) pg = phg(p, X.xz, Y.xz, 3.4, 1);
   if (k * m.y > .01) pf = phg(p, X.xz, Y.xz, 4.2, 3);
@@ -29,8 +29,8 @@ vec3 groundCol(vec3 w, vec4 m, float up, out float h){
   h = mix(mix(h, dot(mix(pg, pf, m.y), vec3(.3)), .6), dot(pp, vec3(.12)), m.x);
   // 숲은 멀리서 보면 나무 꼭대기들이 뭉친 결로 보임
   vec4 q = texture2D(uNoise, p * .031);
-  vec3 cp = mix(uFloor, uGrassA, .35 + .4 * a.g) * (.28 + 1.05 * q.b * (.5 + b.g)) * .9;
-  col = mix(col, cp, m.y * smoothstep(40., 200., distance(w, cameraPosition)));
+  vec3 cp = mix(uFloor, uGrassA, .35 + .4 * a.g) * (.3 + 1.15 * q.b * (.35 + .8 * b.b + .35 * b.g)) * .95;
+  col = mix(col, cp, max(m.y, smoothstep(.9, .78, up)) * smoothstep(12., 90., distance(w, cameraPosition)));
   h = mix(h, dot(pr, vec3(.7)), r);
   return mix(col, rk, r);
 }`;
@@ -67,11 +67,13 @@ export async function buildLand(scene, world, onStep) {
   if (aer) { U.uAer = AERU.uAer; U.uAB = { value: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) }; }
   const photo = aer ? `{ vec2 t = (vW.xz - uAB.xy) / uAB.zw; vec3 a = texture2D(uAer, t).rgb * 1.08;
       float e = smoothstep(0., .012, min(min(t.x, t.y), min(1. - t.x, 1. - t.y))) * step(.03, a.r + a.g + a.b), near = smoothstep(60., 6., distance(vW, cameraPosition));
+      float cool = smoothstep(.0, .035, a.b - a.r) * smoothstep(900., 250., distance(vW, cameraPosition)) * smoothstep(.9, .97, vUp) * smoothstep(.04, .1, dot(a, vec3(.33))) * (1. - vMix.y); // 지붕·바다가 찍힌 푸른 자국은 가까이서 시멘트 바닥으로
+      a = mix(a, vec3(.2, .195, .18) * (.75 + .5 * texture2D(uNoise, vW.xz * .09).g), cool * .9); a = mix(vec3(dot(a, vec3(.3, .55, .15))), a, .8);
       float L = dot(diffuseColor.rgb, vec3(.33)), det = clamp(L / max(dot(a, vec3(.33)), .02), .7, 1.35);
       diffuseColor.rgb = mix(diffuseColor.rgb, a * mix(1., det, near * .5), e * (.92 - .25 * near)); }` : '';
   if (NP) { U.uPa = { value: portals.map((p) => new THREE.Vector4(p.x, p.y, p.z, p.slope)) }; U.uPb = { value: portals.map((p) => new THREE.Vector2(p.tx, p.tz)) }; }
   const extra = (street ? `{ float q = (.50196 - texture2D(uStreet, (vW.xz - uBox.xy) / uBox.zw).r) * 12.75, e = fwidth(vW.x) + fwidth(vW.z) + .02, r = 1. - smoothstep(-e, e, q);
-      vec4 n = texture2D(uNoise, vW.xz * .7); vec3 c = vec3(.085, .087, .09) * (.75 + .6 * n.r); float far = smoothstep(.25, .05, e);
+      vec4 n = texture2D(uNoise, vW.xz * .7); vec3 c = vec3(.165, .163, .16) * (.75 + .5 * n.r); float far = smoothstep(.25, .05, e);
       c = mix(c, vec3(.6), far * smoothstep(.09, .03, abs(q + .55))); c = mix(c, vec3(.36, .35, .33), far * smoothstep(.3, .22, abs(q)) );
       diffuseColor.rgb = mix(diffuseColor.rgb, c, max(r, far * smoothstep(.3, .22, abs(q)))); gH = mix(gH, n.r * .4, r); }` : '')
     + (NP ? `for (int i = 0; i < ${NP}; i++) { vec3 d = vW - uPa[i].xyz; float a = dot(d.xz, uPb[i]), l = dot(d.xz, vec2(-uPb[i].y, uPb[i].x)), y = d.y - a * uPa[i].w; if (a > -14. && a < 26. && abs(l) < 9.4 && y > -.22 && y < 7.6) discard; }` : '');
@@ -195,7 +197,7 @@ function buildRoads(group, world) {
       float lat = vRoad.x, sD = vRoad.y, al = abs(lat);
       vec4 n1 = texture2D(uNoise, vW.xz * .9), n2 = texture2D(uNoise, vW.xz * .06), n3 = texture2D(uNoise, vW.xz * 3.7);
       float far = smoothstep(30., 160., length(vViewPosition));
-      vec3 pa = ph2(vW.xz / 3.6, 0); vec3 asp = vec3(.082, .082, .084) * pa * (.78 + .44 * n2.g);
+      vec3 pa = ph2(vW.xz / 3.6, 0); vec3 asp = vec3(.168, .166, .163) * mix(vec3(dot(pa, vec3(.33))), pa, .5) * (.8 + .4 * n2.g);
       float track = exp(-pow((abs(al - 3.25) - .85) * 2.2, 2.)); asp *= 1. - .2 * track * (.6 + n2.r);
       float crack = smoothstep(.02, .0, abs(texture2D(uNoise, vW.xz * .021).r - .5)) * smoothstep(.45, .7, n2.r); asp *= 1. - .35 * crack * (1. - far);
       float wear = .55 + .45 * smoothstep(.25, .6, n1.r * .6 + n3.r * .4);

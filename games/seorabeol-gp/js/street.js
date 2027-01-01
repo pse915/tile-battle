@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mat } from './gfx.js';
 import { rng } from './course.js';
+import { buildPaint } from './paint.js';
 import { MODEL_IMS } from './city.js';
 
 const J = 'Jua, "Malgun Gothic", sans-serif', F = '"IBM Plex Sans KR", "Malgun Gothic", sans-serif';
@@ -74,8 +75,8 @@ export async function buildStreet(scene, world, poles = []) {
         if (s > bus && wall(...at(9.2))[0] > 1.6 && street(...at(9, 4)) > 3 && street(...at(9, -4)) > 3 && clear(x, z, 3.2)) { add('stop', ...at(9), a); put(x, z, 3.4); bus = s + 380 + r() * 260; continue; }
         // 세워 둔 차: 건물 앞 빈터에 세로로, 자리가 좁으면 보도에 나란히
         if (r() < (shop ? 0.6 : 0.42)) {
-          const lot = [0, 1, 2].every((k) => { const q = at(12.6 + k * 1.9); return wall(...q)[0] > 1.35 && street(...q) > 1.2 && world.roadDist(...q) > 11.2 + k * 1.5 && !wet(...q) && Math.abs(gy(...q) - gy(x, z)) < 0.9; }), [cx, cz] = at(lot ? 14.4 : 9.5, 0), q = lot ? 1.25 : 2.5;
-          if (clear(cx, cz, q) && (lot || (r() < 0.6 && [-2.4, 0, 2.4].every((f) => wall(...at(9.5, f))[0] > 1.05 && street(...at(9.5, f)) > 2)))) { const t = Math.floor(r() * 6), yw = lot ? a + (r() < 0.6 ? Math.PI : 0) + (r() - 0.5) * 0.07 : Math.atan2(p.tx[i], p.tz[i]) + (sg > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.03; cars.push({ x: cx, z: cz, a: yw, t, c: PAINT[Math.floor(r() * PAINT.length)] }); put(cx, cz, q); }
+          const lot = [0, 1, 2].every((k) => { const q = at(12.6 + k * 1.9); return wall(...q)[0] > 1.35 && street(...q) > 1.2 && world.roadDist(...q) > 11.2 + k * 1.5 && !wet(...q) && Math.abs(gy(...q) - gy(x, z)) < 0.35 && Math.abs(world.heightAt(...q) - gy(...q)) < 0.3; }), [cx, cz] = at(lot ? 14.4 : 9.5, 0), q = lot ? 1.25 : 2.5;
+          if (clear(cx, cz, q) && (lot || (r() < 0.6 && [-2.4, 0, 2.4].every((f) => wall(...at(9.5, f))[0] > 1.05 && street(...at(9.5, f)) > 2 && Math.abs(gy(...at(8.6, f)) - gy(...at(10.4, f))) < 0.25)))) { const t = Math.floor(r() * 6), yw = lot ? a + (r() < 0.6 ? Math.PI : 0) + (r() - 0.5) * 0.07 : Math.atan2(p.tx[i], p.tz[i]) + (sg > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.03; cars.push({ x: cx, z: cz, a: yw, t, c: PAINT[Math.floor(r() * PAINT.length)] }); put(cx, cz, q); }
         }
         if (r() < (shop ? 0.9 : 0.5)) { const L = shop ? SHOPF : PLAIN, n = L[Math.floor(r() * L.length)], l = n === 'cabinet' || n === 'hydrant' || n === 'cone' || n === 'bin' ? 8 : Math.max(8.1, Math.min(12, 10.4 + d - 0.6)), [X, Z] = at(l); if (wall(X, Z)[0] > 0.25 && street(X, Z) > 1.5 && world.roadDist(X, Z) > 7.7 && clear(X, Z, 0.7)) { add(n, X, Z, a + (n === 'scooter' ? 1.2 + r() * 0.5 : (r() - 0.5) * 0.25)); put(X, Z, 0.7); } }
       }
@@ -85,6 +86,7 @@ export async function buildStreet(scene, world, poles = []) {
   const M = mat({ map: sheet(), vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }, { color: 'diffuseColor.rgb *= .84 + .26 * texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .4).g;' });
   for (const [k, b] of cells) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.N, 3)); g.setAttribute('color', new THREE.Uint8BufferAttribute(b.C.map((v) => Math.round(Math.min(1, v) * 255)), 3, true)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.U, 2)); g.computeBoundingSphere(); const m = new THREE.Mesh(g, M); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); SMALL.push(m); }
   try { await parked(scene, world, cars, gy); } catch (e) { console.warn('세워 둔 차', e); }
+  buildPaint(scene, world);
   world.streetStat = { items: used.length, cars: cars.length };
 }
 const SMALL = [];

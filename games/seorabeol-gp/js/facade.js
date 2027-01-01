@@ -114,7 +114,7 @@ export function facade() {
       else if (k < 3.5) wall = pick(s, vec3(.66, .6, .52), vec3(.55, .3, .22), vec3(.7, .7, .68), vec3(.6, .62, .62));
       else wall = pick(s, vec3(.48, .58, .66), vec3(.62, .64, .64), vec3(.3, .42, .52), vec3(.6, .57, .5));
       bool own = vL.w > -.5; float mt = vL.w; // 로드뷰로 적은 모습: 1 칠, 2 타일, 3 벽돌, 4 나무, 5 유리, 6 돌, 7 패널
-      if (own) wall = vL.rgb; else wall *= .9 + .2 * hh(s * 23.1);
+      if (own) wall = mix(vec3(dot(vL.rgb, vec3(.33))), vL.rgb, .72); else wall *= .9 + .2 * hh(s * 23.1);
       if (!own) mt = tall ? (s2 < .6 ? 6. : 7.) : k > 1.5 && k < 2.5 && s >= .55 ? (s2 < .5 ? 2. : 6.) : 1.;
       bool bk = own ? abs(mt - 3.) < .5 : wall.r > wall.b * 2.2; vec3 pw = bk ? phb(vF, fx, fy, 1.5, 5) : phg(vF, fx, fy, 3.6, 6); if (bk && !own) wall = mix(wall, vec3(.4, .2, .125), .5);
       if (own || mt > 1.5 && !bk) { pw = mix(pw, vec3(dot(pw, vec3(.333))), .85); pw = mix(vec3(1.), pw / max(.35, dot(pw, vec3(.333))) * .92, .8); }
@@ -124,7 +124,7 @@ export function facade() {
         if (tz.x > 0. && (mt < 2.5 || mt > 5.5)) { vec2 tg = vF / tz, tf = abs(fract(tg) - .5), tw = max(vec2(.012) / tz, abs(fwidth(vF)) / tz * .75); float jt = max(smoothstep(.5 - tw.x * 2., .5 - tw.x * .5, tf.x), smoothstep(.5 - tw.y * 2., .5 - tw.y * .5, tf.y)), fd = 1. - smoothstep(.2, .6, max(tw.x, tw.y)); pw *= 1. - .22 * jt * fd; pw *= 1. + (hh(floor(tg.x) * 1.7 + floor(tg.y) * 7.3 + s) - .5) * .13 * fd; }
       }
       float str = texture2D(uNoise, vec2(vW.x + vW.z, vW.y * .05) * .5).r, gri = 1. - .2 * smoothstep(.45, .75, str) * step(vTop, .15); // 빗물 자국
-      vec3 col = wall * pw * gri * (.84 + .28 * n);
+      vec3 col = wall * pw * gri * (.94 + .2 * n);
       if (vTop > .5) { // 옥상: 초록 방수 칠이 흔함
         col = s2 < .5 ? vec3(.12, .3, .17) : s2 < .7 ? vec3(.36, .36, .35) : s2 < .85 ? vec3(.42, .17, .1) : vec3(.15, .26, .38);
         if (k > .5 && k < 1.5) col = vec3(.34, .34, .33); if (k > 3.5) col = s2 < .5 ? vec3(.2, .34, .5) : vec3(.5, .52, .53);
@@ -135,7 +135,7 @@ export function facade() {
       } else if (k < 3.5 && len > 2.4 && vF.y > 0.) {
         bool apt = k > .5 && k < 1.5, shop = k > 1.5 && k < 2.5; float fh = apt || k < .5 ? 2.9 : 3.4;
         // 창 모양: 0 창 하나씩, 1 넓은 창, 2 벽 전체 유리
-        float st = apt || k < .5 ? 0. : tall ? (s3 < .35 ? 2. : s3 < .8 ? 1. : 0.) : s3 < .3 ? 1. : s3 < .42 ? 2. : 0.; if (back > .5 && st > 1.5) st = 1.; if (own && abs(mt - 5.) < .5) st = 2.;
+        float st = apt || k < .5 ? 0. : tall ? (s3 < .35 ? 2. : s3 < .8 ? 1. : 0.) : s3 < .3 ? 1. : s3 < .42 ? 2. : 0.; if (back > .5 && st > 1.5) st = 1.; if (own) st = abs(mt - 5.) < .5 ? 2. : tall ? step(s3, .6) : step(s3, .55);
         float ww = apt ? 3.6 : k < .5 ? 3.1 : st > 1.5 ? 1.7 : st > .5 ? 3.9 : 2.6;
         float nc = max(1., floor(len / ww)), cw = len / nc, cu = vF.x / cw, fl = floor(vF.y / fh), id = hh(s * 17. + floor(cu) * 3.7 + fl * 11.3 + floor(len * 10.)), fv = fract(vF.y / fh);
         float ok = step(fl, floor(H / fh + .05) - .5); bool side = apt && len < 15.;
@@ -175,7 +175,7 @@ export function facade() {
       } else if (k > 3.5) { col *= mix(.8 + .2 * smoothstep(.2, .5, abs(fract(vF.x / .9) - .5)), .93, far); col *= 1. - .25 * step(H - .35, vF.y); }
       if (vTop > .15 && uAerOn > .5) { vec3 ac = texture2D(uAer, (vW.xz - uAB.xy) / uAB.zw).rgb * 1.12; col = mix(col, ac * (.88 + .24 * n), .85); } // 항공사진 지붕 색
       if (vTop < .15) col = mix(col, col * vec3(.62, .58, .52), smoothstep(.9, .0, vF.y + n * .5) * .7); // 땅에서 튄 흙때
-      col *= .76 + .24 * smoothstep(-.5, 2.5, vF.y); diffuseColor.rgb = col;`,
+      col *= .7 + .3 * smoothstep(-.3, 1.6, vF.y); diffuseColor.rgb = col;`,
     rough: 'roughnessFactor = mix(roughnessFactor, .16, gGl);',
     emis: `{ float nt = smoothstep(.12, 1., uNight); totalEmissiveRadiance += gRf + gIn * (.1 + .0 * nt) + (gIn * 2.2 + gGl * .12) * mix(vec3(1., .72, .4), vec3(.85, .93, 1.), step(.5, hh(fract(vB.y) * 3.))) * gWin * nt; if (vNw.y < .15) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .66, .36) * nt * .35 * exp(-max(vF.y, 0.) / 5.); }`,
   });
