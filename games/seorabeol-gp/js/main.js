@@ -8,7 +8,7 @@ import { cullModels, modelDetail } from './city.js';
 import { buildSky, buildWater } from './skywater.js';
 import { buildFoliage } from './foliage.js';
 import { buildCoastal } from './coastal.js';
-import { makeCar, loadCars, loadCar, carLoaded, CARS, MAKERS, PAINTS, N_PAINTS, N_NAMES } from './car.js';
+import { makeCar, loadCars, loadRivals, loadCar, carLoaded, CARS, MAKERS, PAINTS, N_PAINTS, N_NAMES } from './car.js';
 const paintsOf = (C) => (C.n ? N_PAINTS : PAINTS); // N 차는 N 전용 도색만
 import { loadPhotos, photoSky } from './photo.js';
 import { newBody, place, stepCar, iceOf } from './physics.js';
@@ -93,11 +93,13 @@ async function load() {
   S.course = courseOf(S.course).id; makeNoise(); await document.fonts?.load('40px "Jua"', '그랑프리').catch(() => {});
   const carsReady = loadCars(undefined, spec(S.car).file), photos = loadPhotos(renderer, matchMedia('(pointer: coarse)').matches);
   sky = buildSky(scene, renderer); fx = buildFx(scene);
-  await openMap(courseOf(S.course));
+  await openMap(courseOf(S.course)); const rivals = loadRivals(spec(S.car).file);
   step(0.94, 0.94, '자동차를 충전하는 중…')(0); await carsReady; await photos; setSky(); await tick(); setupRace(true);
   await renderer.compileAsync(scene, camera); await warmUp(); step(1, 1)(0);
-  view('menu'); last = performance.now(); renderer.setAnimationLoop(frame);
+  view('menu'); last = performance.now(); renderer.setAnimationLoop(frame); rivals.then(sharpen);
 }
+/** 선명한 항공사진을 뒤에서 받아 바꿈. 달리는 중에는 멈칫하지 않게 미룸. 데이터 아끼기를 켠 기기는 받지 않음 */
+const sharpen = () => { if (!navigator.connection?.saveData) land?.sharpen(async () => { while (document.body.dataset.view === 'race' && race.state === 'go') await new Promise((r) => setTimeout(r, 500)); }, (t) => renderer.initTexture(t)).catch(() => {}); };
 /** 지도 한 장을 통째로 만들어 올림. 먼저 있던 지도는 지움 */
 async function openMap(c) {
   const map = await loadMap(c.map);
@@ -142,7 +144,7 @@ const ensureMap = () => (mapJob = mapJob.then(async () => {
   const old = world?.map.id; opening = true; renderer.setAnimationLoop(null); audio.engine(false); step(0, 0, `${c.region} 지도를 펼치는 중…`)(0); view('loading'); await tick();
   try { await openMap(c); } catch (e) { console.error(e); opening = false; if (!root || !world) { $('#load-text').textContent = '지도를 불러오지 못했어요. 새로고침해 주세요.'; throw e; } S.course = idsOf(old)[0]; say('지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); }
   setupRace(true); await renderer.compileAsync(scene, camera); await warmUp(); step(1, 1)(0); opening = false;
-  view('menu'); last = performance.now(); renderer.setAnimationLoop(frame); refreshMenu(); return true;
+  view('menu'); last = performance.now(); renderer.setAnimationLoop(frame); sharpen(); refreshMenu(); return true;
 }));
 /** 코스를 바꿨을 때 */
 async function pick() { if (!opening && world.map.id === courseOf(S.course).map) setupRace(true); else await ensureMap(); }

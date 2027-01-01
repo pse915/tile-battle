@@ -48,7 +48,9 @@ const fitTex = (T, max = 4096) => { let { data, w, h } = T; while (w > max || h 
 export async function buildLand(scene, world, onStep) {
   const { map, portals = [] } = world, { x0, z0, x1, z1, cell } = world.bounds, { H, RD, W, D } = world, T = map.tex;
   // 항공사진(국토지리정보원 정사영상, 브이월드): 땅 색을 실제처럼
-  let aer = null; try { aer = await new THREE.TextureLoader().loadAsync(new URL(`../maps/${map.id}.aer.jpg`, import.meta.url).href); aer.colorSpace = THREE.SRGBColorSpace; aer.anisotropy = 8; aer.wrapS = aer.wrapT = THREE.ClampToEdgeWrapping; } catch { aer = null; }
+  // 처음에는 반 크기(.aer.s)로 시작하고, 선명한 것은 메뉴가 뜬 뒤 sharpen()이 받아 바꿔 끼움
+  const aerial = async (n) => { const t = await new THREE.TextureLoader().loadAsync(new URL(`../maps/${map.id}.${n}.webp`, import.meta.url).href); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; };
+  let aer = null; try { aer = await aerial('aer.s'); } catch { aer = null; }
   AERU.uAer.value = aer; AERU.uAerOn.value = aer ? 1 : 0; AERU.uAB.value.set(x0, z0, x1 - x0, z1 - z0);
   const group = new THREE.Group();
   scene.add(group);
@@ -62,7 +64,7 @@ export async function buildLand(scene, world, onStep) {
   // 골목 무늬: 길 가장자리까지 거리를 담은 그림으로 또렷하게 그림. 굴 입구에서는 땅을 뚫음
   let street = null; if (T) { const T2 = fitTex(T); street = new THREE.DataTexture(T2.data, T2.w, T2.h, THREE.RedFormat); street.magFilter = THREE.LinearFilter; street.minFilter = THREE.LinearFilter; street.unpackAlignment = 1; street.needsUpdate = true; }
   const NP = portals.length, U = street ? { uStreet: { value: street }, uBox: { value: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) } } : {};
-  if (aer) { U.uAer = { value: aer }; U.uAB = { value: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) }; }
+  if (aer) { U.uAer = AERU.uAer; U.uAB = { value: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) }; }
   const photo = aer ? `{ vec2 t = (vW.xz - uAB.xy) / uAB.zw; vec3 a = texture2D(uAer, t).rgb * 1.08;
       float e = smoothstep(0., .012, min(min(t.x, t.y), min(1. - t.x, 1. - t.y))) * step(.03, a.r + a.g + a.b), near = smoothstep(60., 6., distance(vW, cameraPosition));
       float L = dot(diffuseColor.rgb, vec3(.33)), det = clamp(L / max(dot(a, vec3(.33)), .02), .7, 1.35);
@@ -138,10 +140,12 @@ export async function buildLand(scene, world, onStep) {
   buildRoads(group, world);
   onStep(0.85);
   buildRails(group, world);
-  let last = null;
+  let last = null, gone = false;
   return {
+    /** 선명한 항공사진으로 바꿈. ready(): 지금 바꿔도 되는 때(달리는 중이 아닐 때)까지 기다림, up(t): 그래픽 칩에 올림 */
+    async sharpen(ready, up) { if (!aer) return; const t = await aerial('aer'); await t.image.decode?.().catch(() => {}); await ready(); if (gone) return t.dispose(); up(t); AERU.uAer.value = t; aer.dispose(); aer = t; },
     group,
-    blocks, dispose() { for (const c of chunks) for (const g of c.g) g?.dispose(); }, // 지금 안 쓰는 거리별 모양까지
+    blocks, dispose() { gone = true; for (const c of chunks) for (const g of c.g) g?.dispose(); }, // 지금 안 쓰는 거리별 모양까지
     update(cam, k = 1) {
       if (last && last.distanceToSquared(cam) < 400) return;
       last = cam.clone(); lodUpdate(cam);

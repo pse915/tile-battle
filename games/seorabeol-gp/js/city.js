@@ -7,7 +7,7 @@ import { AERU, CELL_LOD } from './land.js';
 const lodCell = (k, x, z) => { let c = CELL_LOD.find((q) => q.k === k); if (!c) CELL_LOD.push((c = { k, x, z, near: [], far: [], on: null })); return c; };
 
 // 고층 외벽 사진 4장(ambientCG, CC0)
-const FAC = new THREE.TextureLoader().load(new URL('../photo/facades.jpg', import.meta.url).href, (t) => { t.needsUpdate = true; });
+const FAC = new THREE.TextureLoader().load(new URL('../photo/facades.webp', import.meta.url).href, (t) => { t.needsUpdate = true; });
 FAC.colorSpace = THREE.SRGBColorSpace; FAC.anisotropy = 8;
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -272,13 +272,13 @@ export function cullModels(camera, R, near = 70) {
 /** 바꾼 자리에 모델을 놓음(종류별 인스턴싱). 모델을 못 읽으면 그 자리는 상자로 채움 */
 export async function placeModels(scene, world) {
   const S = world.modelSlots || []; if (!S.length) return [];
-  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-  const L = new GLTFLoader(), by = {}; for (const s of S) (by[s.name + '|' + s.ck] ||= []).push(s);
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'), { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
+  const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), by = {}; for (const s of S) (by[s.name + '|' + s.ck] ||= []).push(s);
+  await Promise.all([...new Set(S.map((s) => s.name))].filter((n) => !MODEL_CACHE[n]).map(async (n) => { try { MODEL_CACHE[n] = (await L.loadAsync(new URL(`../models/${n}.glb`, import.meta.url).href)).scene; } catch {} })); // 한꺼번에 받음
   const o = new THREE.Object3D(), M = new THREE.Matrix4(), N = new THREE.Matrix4();
   for (const [key, list] of Object.entries(by)) {
     const [name, ck] = key.split('|'), cell = lodCell(ck, 0, 0);
-    let gs = MODEL_CACHE[name];
-    if (!gs) { try { gs = MODEL_CACHE[name] = (await L.loadAsync(new URL(`../models/${name}.glb`, import.meta.url).href)).scene; } catch { continue; } }
+    const gs = MODEL_CACHE[name]; if (!gs) continue;
     gs.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(gs), sz = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
     const norm = new THREE.Matrix4().makeTranslation(-c.x, -b.min.y, -c.z);
     gs.traverse((m) => {

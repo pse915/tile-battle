@@ -32,11 +32,12 @@ export function loadCar(f) {
   }).catch((e) => { delete loading[f]; throw e; })); // 못 받으면 다음에 다시 받게
 }
 export const carLoaded = (f) => !!parts[f];
-/** 고른 차와 기본 차만 먼저 불러오고, 상대로 나올 차 여덟 대쯤만 뒤에서 하나씩 받음(차가 많아 전부 받으면 너무 큼). 나머지는 고를 때 받음 */
-export async function loadCars(step = () => {}, first = 'model3') {
-  await Promise.all([...new Set([first, 'model3'])].map(loadCar)); step(1);
+/** 고른 차와 기본 차만 먼저 불러옴. 나머지는 고를 때 받음 */
+export async function loadCars(step = () => {}, first = 'model3') { await Promise.all([...new Set([first, 'model3'])].map(loadCar)); step(1); }
+/** 상대로 나올 차 일곱 대를 뒤에서 하나씩 받음(차가 많아 전부 받으면 너무 큼). 지도에 꼭 필요한 파일을 다 받은 뒤에 부름 */
+export async function loadRivals(first = 'model3') {
   const near = CARS.find((c) => c.file === first), L = [...new Set(CARS.filter((c) => !c.bike === !near?.bike).map((c) => c.file))].filter((f) => !carLoaded(f)); for (let i = L.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [L[i], L[j]] = [L[j], L[i]]; }
-  (async () => { for (const f of L.slice(0, 7)) await loadCar(f).catch(() => {}); })();
+  for (const f of L.slice(0, 7)) await loadCar(f).catch(() => {});
 }
 
 /** 뒤 번호판 자리: 차 뒷면의 깊이와 기울기를 재서 붙임 */
