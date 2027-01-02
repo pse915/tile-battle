@@ -69,12 +69,15 @@ export function buildWater(scene, world) {
       const q = j * (nx + 1) + i, r = q + nx + 1;
       if (Math.max(dep[q], dep[q + 1], dep[r], dep[r + 1]) > 0) idx.push(q, r, q + 1, q + 1, r, r + 1);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
-    g.setIndex(idx); g.computeBoundingSphere();
-    const w = new THREE.Mesh(g, m);
-    w.renderOrder = 3; scene.add(w); meshes.push({ w, y, box: [xa, za, xb, zb], sea });
+    // 130칸씩 묶은 구역마다 따로 그려, 화면 밖 물은 건너뜀(정점은 함께 씀)
+    const w = new THREE.Object3D(), B = 130, tiles = new Map(), pa = new THREE.Float32BufferAttribute(pos, 3), da = new THREE.Float32BufferAttribute(dep, 1);
+    for (let i = 0; i < idx.length; i += 6) { const q = idx[i], k = Math.floor((q % (nx + 1)) / B) + Math.floor(q / (nx + 1) / B) * 4096, t = tiles.get(k) || tiles.set(k, []).get(k); for (let j = 0; j < 6; j++) t.push(idx[i + j]); }
+    for (const [k, ix] of tiles) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', pa); g.setAttribute('aDepth', da); g.setIndex(ix);
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(xa + ((k % 4096) + 0.5) * B * st, y, za + (Math.floor(k / 4096) + 0.5) * B * st), B * st * 0.71 + 1);
+      const q = new THREE.Mesh(g, m); q.renderOrder = 3; q.matrixAutoUpdate = false; w.add(q);
+    }
+    scene.add(w); meshes.push({ w, y, box: [xa, za, xb, zb], sea });
     if (!sea) return;
     // 지도 바깥 바다
     const R = 12000, o = [], ix = []; for (const [a, b, c, d] of [[xa - R, za - R, xb + R, za], [xa - R, zb, xb + R, zb + R], [xa - R, za, xa, zb], [xb, za, xb + R, zb]]) { const q = o.length / 3; o.push(a, y, b, c, y, b, a, y, d, c, y, d); ix.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }

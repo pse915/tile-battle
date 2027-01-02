@@ -125,7 +125,7 @@ async function parked(scene, world, cars, gy) {
   PARK.forEach((m, t) => {
     const L = cars.filter((c) => c.t === t >> 1), lod = t & 1; if (!L.length) return; const im = new THREE.InstancedMesh(m.geometry, M, L.length), cols = new Float32Array(L.length * 3), y = [];
     L.forEach((c, i) => { const f = [Math.sin(c.a) * 1.4, Math.cos(c.a) * 1.4], h0 = gy(c.x + f[0], c.z + f[1]), h1 = gy(c.x - f[0], c.z - f[1]); y[i] = (h0 + h1) / 2 + (c.up || 0); o.position.set(c.x, y[i] + 0.02, c.z); o.rotation.set(-Math.atan2(h0 - h1, 2.8), c.a, 0, 'YXZ'); o.updateMatrix(); im.setMatrixAt(i, A.multiplyMatrices(o.matrix, m.matrixWorld)); C.set(c.c).toArray(cols, i * 3); });
-    im.instanceColor = new THREE.InstancedBufferAttribute(cols, 3); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
-    im.userData.all = im.instanceMatrix.array.slice(); im.userData.cols = cols.slice(); if (lod) im.userData.min = 30; else im.userData.max = 30; im.userData.ball = Float32Array.from(L.flatMap((c, i) => [c.x, y[i] + 0.8, c.z, 2.8])); MODEL_IMS.push(im);
+    im.instanceColor = new THREE.InstancedBufferAttribute(cols, 3); im.castShadow = !(t & 1); im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+    im.userData.all = im.instanceMatrix.array.slice(); im.userData.cols = cols.slice(); if (lod) { im.userData.min = 30; im.userData.max = 240; } else im.userData.max = 30; im.userData.ball = Float32Array.from(L.flatMap((c, i) => [c.x, y[i] + 0.8, c.z, 2.8])); MODEL_IMS.push(im);
   });
 }

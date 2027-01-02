@@ -76,7 +76,7 @@ export function buildCity(scene, world) {
           const t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; let o = [t[1], -t[0]]; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; if ((mx - cx) * o[0] + (mz - cz) * o[1] < 0) o = [-o[0], -o[1]];
           const rd = world.roadDist(mx, mz), front = rd < 22 && world.roadDist(mx + o[0] * 3, mz + o[1] * 3) < rd;
           if (!(g.length === 4 && k === 0 && lv < 3 && h._hip)) dbox(a[0], a[1], t, o, -0.05, l + 0.05, y1 - 0.5, y1 + (k === 1 ? 1.1 : 0.85), -0.05, 0.16, pc); // 옥상 난간벽
-          if (k === 2 && lv > 1 && rd < 45) { const c = [0.62, 0.64, 0.65]; for (const y of [0.55, 1]) dbox(a[0], a[1], t, o, 0.1, l - 0.1, y1 + 0.85 + y - 0.02, y1 + 0.85 + y + 0.02, -0.06, -0.02, c); for (let u = 0.1; u < l; u += 2.2) dbox(a[0], a[1], t, o, u, u + 0.04, y1 + 0.8, y1 + 1.87, -0.06, -0.02, c); // 옥상 쇠난간
+          if (k === 2 && lv > 1 && rd < 19) { const c = [0.62, 0.64, 0.65]; for (const y of [0.55, 1]) dbox(a[0], a[1], t, o, 0.1, l - 0.1, y1 + 0.85 + y - 0.02, y1 + 0.85 + y + 0.02, -0.06, -0.02, c); for (let u = 0.1; u < l; u += 3.2) dbox(a[0], a[1], t, o, u, u + 0.04, y1 + 0.8, y1 + 1.87, -0.06, -0.02, c); // 옥상 쇠난간
             if (l > 6) for (let q = 0; q < 2 + Math.floor(sd * 3); q++) { const u = 1 + ((sd * 31 + q * 0.37 + i * 0.21) % 1) * (l - 3); dbox(a[0], a[1], t, o, u, u + 0.95, y1 - 0.4, y1 + 0.75 + (q % 2) * 0.5, -1.5, -0.9, [0.8, 0.8, 0.78]); } } // 옥상 실외기
           if (k === 1 && lv >= 4) { // 한국 아파트: 층마다 튀어나온 발코니 슬래브와 유리 난간, 세대 칸막이, 옆면 계단실
             const lmax = Math.max(...g.map((_, j) => e(j)));
@@ -180,12 +180,13 @@ const FR = new THREE.Frustum(), PM = new THREE.Matrix4(), SP = new THREE.Sphere(
 export function cullModels(camera, R, near = 70) {
   PM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); FR.setFromProjectionMatrix(PM);
   const cx = camera.position.x, cz = camera.position.z;
+  const K = rich ? 1 : 0.5; // 낮은 화질은 자세한 차를 더 가까이에서만
   for (const im of MODEL_IMS) {
     if (!im.visible) continue;
     const all = im.userData.all, B = im.userData.ball, dst = im.instanceMatrix.array; let n = 0, sig = 0;
     for (let i = 0; i < B.length / 4; i++) {
       const x = B[i * 4], z = B[i * 4 + 2], r = B[i * 4 + 3], d = Math.hypot(x - cx, z - cz);
-      if (d - r > R || d > im.userData.max || d <= im.userData.min) continue; // min·max: 가까운 모양과 먼 모양을 나눔
+      if (d - r > R || d > im.userData.max * K || d <= im.userData.min * K) continue; // min·max: 가까운 모양과 먼 모양을 나눔
       if (d - r > near) { SP.center.set(x, B[i * 4 + 1], z); SP.radius = r; if (!FR.intersectsSphere(SP)) continue; } // 가까운 건 그림자 때문에 남김
       sig = (sig * 31 + i + 1) | 0; for (let j = 0; j < 16; j++) dst[n * 16 + j] = all[i * 16 + j]; if (im.userData.cols) for (let j = 0; j < 3; j++) im.instanceColor.array[n * 3 + j] = im.userData.cols[i * 3 + j];
       n++;

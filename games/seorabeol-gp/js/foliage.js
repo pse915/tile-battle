@@ -41,7 +41,7 @@ function treeGeo(kind) {
     const m = s.clone().addScaledVector(e, len * 0.55), q = m.clone().addScaledVector(V(e.x, e.y * 0.55, e.z).normalize(), len * 0.55); tube(s, m, 0.1 * (1.2 - t * 0.6), 0.06, 4); tube(m, q, 0.06, 0.02, 3);
     const flat = kind === 1 ? 0.9 : 0;
     card(q, K.s * (0.85 + r() * 0.3), flat); card(m.clone().lerp(q, 0.45).add(V((r() - 0.5) * 0.9, 0.25, (r() - 0.5) * 0.9)), K.s, flat); if (kind !== 1) card(m.clone().add(V((r() - 0.5) * 0.8, 0.35, (r() - 0.5) * 0.8)), K.s * 0.9, flat);
-    if (kind < 2) for (let k = 0; k < 7; k++) { const u = 0.35 + r() * 0.7; card(s.clone().lerp(q, u).add(V((r() - 0.5) * 2, (r() - 0.25) * (kind ? 0.7 : 1.2), (r() - 0.5) * 2)), K.s * (0.7 + r() * 0.4), flat); } // 작은 잎뭉치를 촘촘히
+    if (kind < 2) for (let k = 0; k < 4; k++) { const u = 0.35 + r() * 0.7; card(s.clone().lerp(q, u).add(V((r() - 0.5) * 2, (r() - 0.25) * (kind ? 0.7 : 1.2), (r() - 0.5) * 2)), K.s * (0.85 + r() * 0.4), flat); } // 작은 잎뭉치를 촘촘히
     for (let k = 0; k < (kind === 3 ? 2 : 3); k++) { // 잔가지
       const h = g + (k - 1) * 0.95 + (r() - 0.5) * 0.4, f = V(Math.cos(h), K.up * 0.7 + (r() - 0.3) * 0.5, Math.sin(h)).normalize(), z = s.clone().lerp(q, 0.5 + r() * 0.35).addScaledVector(f, len * (0.45 + r() * 0.3)); tube(m, z, 0.04, 0.012, 3); card(z, K.s * (0.8 + r() * 0.35), flat); if (k < 2) card(z.clone().add(V((r() - 0.5) * 1.1, (r() - 0.3) * (kind === 1 ? 0.35 : 1), (r() - 0.5) * 1.1)), K.s * 0.85, flat);
     }
@@ -69,6 +69,7 @@ export async function buildFoliage(scene, renderer, world, onStep) {
     emis: 'totalEmissiveRadiance += diffuseColor.rgb * uSunCol * vLeaf.x * .16 * pow(max(dot(normalize(vW - cameraPosition), uSun), 0.), 3.);',
   }, THREE.MeshLambertMaterial);
   const geos = [0, 1, 2, 3].map(treeGeo), NEAR_MAX = 420;
+  geos.forEach((g, k) => { g.computeBoundingBox(); const b = g.boundingBox; SIZE[k] = [2 * Math.max(-b.min.x, b.max.x) + 0.2, b.max.y + 0.2]; }); // 먼 나무 그림의 틀을 실제 나무 크기에 맞춤(윗부분이 잘리지 않게)
   const white = new THREE.Color(1, 1, 1);
   const near = geos.map((g) => {
     const m = new THREE.InstancedMesh(g, leafMat, NEAR_MAX);
@@ -84,7 +85,8 @@ export async function buildFoliage(scene, renderer, world, onStep) {
     uniforms: U, vh: 'uniform float uNearR; uniform vec3 uEye; uniform float uThin;',
     // 멀수록 나무를 솎아 내고 남은 나무를 키움(겹쳐 그리는 양을 줄임)
     v: 'float dd = distance(instanceMatrix[3].xyz, uEye), keep = clamp(uThin * 700. / max(dd, 1.), .2, 1.), hh = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453); if (dd < uNearR || hh > keep) transformed *= 0.; else transformed *= 1. + (1. - keep) * .55;',
-    color: 'diffuseColor.rgb /= max(diffuseColor.a, .05); diffuseColor.a *= 1. + min(length(vViewPosition) * .0022, 1.4);',
+    // 가장자리를 잎처럼 들쭉날쭉하게, 속은 잎뭉치처럼 얼룩지게(줄어든 그림이 매끈한 덩어리로 보이지 않게)
+    color: 'diffuseColor.rgb /= max(diffuseColor.a, .05); { float z = length(vViewPosition); if (diffuseColor.a < .12) discard; vec4 b = texture2D(uNoise, vMapUv * vec2(12., 3.)); float n = b.g * .5 + b.r * .5 - .5; diffuseColor.a = diffuseColor.a * (1. + min(z * .0016, 1.4)) + n * 1.5; diffuseColor.rgb *= clamp(1. + n * 2.4, .45, 1.5); }',
     normal: 'normal = normalize(vNormal);',
     emis: 'totalEmissiveRadiance += diffuseColor.rgb * uSunCol * .12 * pow(max(dot(normalize(vW - cameraPosition), uSun), 0.), 3.);',
   }, THREE.MeshLambertMaterial);
@@ -142,7 +144,7 @@ export async function buildFoliage(scene, renderer, world, onStep) {
     dispose() { rt.dispose(); },
     trees: T, far, near, hash, HC, lamps, grass, petals,
     setSeason(S) { bloom(!!S.fall && !/가을/.test(S.name)); leafAll = /가을/.test(S.name); S.leaves.forEach((c, i) => tint[i].set(c)); bake(); petals.set(S.fall); last = null; },
-    setQuality(q) { R = [46, 80, 130, 180][q]; U.uThin.value = [0.6, 0.9, 1.4, 2.2][q]; U.uNearR.value = R; grass.set([0, 5000, 11000, 16000][q]); last = null; },
+    setQuality(q) { R = [46, 68, 88, 125][q]; U.uThin.value = [0.6, 0.9, 1.4, 2.2][q]; U.uNearR.value = R; grass.set([0, 5000, 11000, 16000][q]); last = null; },
     /** fx, fz: 보는 방향. 등 뒤의 나무는 그림자에 필요한 것만 남김 */
     update(cam, fx = 0, fz = 0) {
       petals.m.material.uniforms.uEye.value.copy(cam); grass.u.uEye.value.copy(cam);

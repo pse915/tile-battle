@@ -134,9 +134,9 @@ export function coastMap(J) {
         if (w.roadDist(x, z) > 9.8 && shore(x, z) > 2.5 && street(x, z) > 0.6 && !houses.some((h) => Math.hypot(h.x - x, h.z - z) < h.r * 0.75 + 1.2)) put(Math.floor(i / 220) % 3 === 2 ? alt : main, x, z, 0.82);
       }
       // 길에서 바로 보이는 산비탈은 숲답게 빽빽하게
-      for (let i = 4, left = 7000; i < path.n - 4 && left > 0; i += 2) for (const g of [-1, 1]) {
+      for (let i = 4, left = 5000; i < path.n - 4 && left > 0; i += 2) for (const g of [-1, 1]) {
         if (kind[i] > 1) continue;
-        const l = g * (15 + 130 * r() ** 1.5), x = path.x[i] + path.nx[i] * l, z = path.z[i] + path.nz[i] * l; if (x < x0 + 30 || x > x1 - 30 || z < z0 + 30 || z > z1 - 30 || shore(x, z) < 4) continue;
+        const l = g * (19 + 125 * r()), x = path.x[i] + path.nx[i] * l, z = path.z[i] + path.nz[i] * l; if (x < x0 + 30 || x > x1 - 30 || z < z0 + 30 || z > z1 - 30 || shore(x, z) < 4) continue;
         const h = w.heightAt(x, z) - SEA - (inland ? J.wood : 0), sl = Math.abs(w.heightAt(x + 8, z) - w.heightAt(x - 8, z)) + Math.abs(w.heightAt(x, z + 8) - w.heightAt(x, z - 8));
         if (r() > Math.max(ss(9, 22, h), ss(2.5, 5, sl)) || w.roadDist(x, z) < 14 || !free(x, z, 5)) continue;
         put(r() < 0.5 ? 1 : r() < 0.7 ? 2 : 3, x, z, 0.85 + r() * 0.4); left--;

@@ -71,7 +71,7 @@ export async function buildLand(scene, world, onStep) {
       cool = max(cool, vMix.x * smoothstep(.05, .13, chr / max(al + .1, .1) * .35) * step(a.g, max(a.r, a.b) * 1.02)); // 붉은·파란 지붕이 땅에 번진 색
       a = mix(a, al * mix(vec3(1.02, 1.1, .6), vec3(1.25, 1.12, .8), smoothstep(.05, .2, al)), cool * .85 * (1. - vMix.x)); // 항공사진의 푸르스름한 그늘진 숲·풀을 눈으로 본 색으로
       a = mix(a, vec3(.2, .195, .18) * (.75 + .5 * texture2D(uNoise, vW.xz * .09).g), cool * vMix.x * smoothstep(900., 250., vd) * smoothstep(.9, .97, vUp) * .9); // 시내: 지붕·바다가 찍힌 자국은 시멘트 바닥으로
-      { float sl = smoothstep(.96, .84, vUp) * (1. - vMix.x) * smoothstep(40., 160., vd); vec4 f1 = texture2D(uNoise, vW.xz * .035 + vW.y * .02), f2 = texture2D(uNoise, vW.xz * .012); a = mix(a, mix(uGrassA, uFloor, .35) * (.35 + 1.1 * f1.b * (.5 + f1.g)) * (.8 + .5 * f2.g), sl * .78); } // 산비탈은 나무 꼭대기가 뭉친 숲으로
+      { float sl = smoothstep(.96, .84, vUp) * (1. - vMix.x) * smoothstep(40., 160., vd); vec2 gx = dFdx(vW.xz), gy = dFdy(vW.xz); if (sl > .01) { vec4 f1 = textureGrad(uNoise, vW.xz * .035 + vW.y * .02, gx * .035, gy * .035), f2 = textureGrad(uNoise, vW.xz * .012, gx * .012, gy * .012); a = mix(a, mix(uGrassA, uFloor, .35) * (.35 + 1.1 * f1.b * (.5 + f1.g)) * (.8 + .5 * f2.g), sl * .78); } } // 산비탈은 나무 꼭대기가 뭉친 숲으로
       a *= mix(min(1., .2 / max(al, .01)), 1., max(vMix.x, smoothstep(100., 500., vd))); near = smoothstep(110., 14., vd) * (1. - .75 * vMix.x);
       float L = dot(diffuseColor.rgb, vec3(.33)), det = clamp(L / max(dot(a, vec3(.33)), .02), .7, 1.35);
       diffuseColor.rgb = mix(diffuseColor.rgb, a * mix(1., det, near * .5), e * mix(.92 - .62 * near, .12, vMix.a * smoothstep(130., 50., vd))); }` : '';
@@ -206,13 +206,13 @@ function buildRoads(group, world) {
       float li = floor((lat + 6.5) / 6.5) * 2. + step(.62, fract(sin(floor(sD / 410.) * 7.3) * 437.5)) * step(3.25, al), bs = (sD + li * 41.7 + n3.r * .12) / 97., bi = floor(bs), ha = fract(sin(bi * 12.99 + li * 78.2) * 43758.5), hp = fract(sin((bi - 1.) * 12.99 + li * 78.2) * 43758.5);
       float be = smoothstep(0., max(fwidth(sD) / 97., .0006), fract(bs)); ha = mix(hp, ha, be); float old = smoothstep(.3, .62, ha); asp *= mix(.56, mix(.92, 1.3, smoothstep(.5, 1., ha)), old);
       asp *= 1. - .45 * smoothstep(.0022, .0008, min(fract(bs), 1. - fract(bs))) * (1. - far); // 이어 붙인 금
-      { vec4 k1 = texture2D(uNoise, vW.xz * .047), k2 = texture2D(uNoise, vW.xz * .19 + .3); float r1 = smoothstep(.0042, .0012, abs(k1.g - .5)) * smoothstep(.4, .55, k2.b), r2 = smoothstep(.016, .004, abs(k2.r - .5)) * smoothstep(.5, .6, k1.b); // 잔금과 거북 등 모양 금
+      vec2 kx = dFdx(vW.xz), ky = dFdy(vW.xz);
+      if (length(vViewPosition) < 38. && old > .03) { vec4 k1 = textureGrad(uNoise, vW.xz * .047, kx * .047, ky * .047), k2 = textureGrad(uNoise, vW.xz * .19 + .3, kx * .19, ky * .19); float r1 = smoothstep(.0042, .0012, abs(k1.g - .5)) * smoothstep(.4, .55, k2.b), r2 = smoothstep(.016, .004, abs(k2.r - .5)) * smoothstep(.5, .6, k1.b); // 잔금과 거북 등 모양 금
         float tr = smoothstep(.035, .012, abs(fract((sD + (k2.g - .5) * 3.) / 13.7) - .5) * 13.7 - .0) * step(.45, fract(sin(floor((sD) / 13.7) * 5.1 + step(0., lat)) * 917.3));
         asp *= 1. - old * smoothstep(38., 9., length(vViewPosition)) * min(.5, .42 * r1 + .36 * r2 + .36 * tr); }
       asp *= 1. - .4 * (1. - one) * smoothstep(.035 + fwidth(al), .012, abs(al - 3.4 - .05 * n1.r)) * old * (1. - far); // 차로 사이 이음매
       asp = mix(asp, vec3(.2, .19, .17), .4 * smoothstep(5.7, 6.5, al + (n1.r - .5) * .6)); // 길섶에 쌓인 먼지
-      float lc = one > .5 ? 1.8 : al < 3.25 ? 1.7 : 4.75, track = exp(-pow((abs(al - lc) - .78) * 3., 2.)); asp *= 1. - .22 * track * (.5 + n2.r); asp *= 1. - .17 * exp(-pow((al - lc) * 2.6, 2.)) * smoothstep(.3, .7, n2.g); // 바퀴 자국과 가운데 기름때
-      float crack = smoothstep(.02, .0, abs(texture2D(uNoise, vW.xz * .021).r - .5)) * smoothstep(.45, .7, n2.r); asp *= 1. - .12 * crack * (1. - far);
+      float lc = one > .5 ? 1.8 : al < 3.25 ? 1.7 : 4.75, tk = (abs(al - lc) - .78) * 3., om = (al - lc) * 2.6; asp *= (1. - .22 * exp(-tk * tk) * (.5 + n2.r)) * (1. - .17 * exp(-om * om) * smoothstep(.3, .7, n2.g)); // 바퀴 자국과 가운데 기름때
       float wear = .55 + .45 * smoothstep(.25, .6, n1.r * .6 + n3.r * .4);
       float dash = step(fract(sD / 16.), .5);
       // 왕복 2차로: 차선은 3.5m에서 끝나고 바깥은 낡은 갓길

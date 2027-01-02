@@ -121,7 +121,7 @@ export function facade() {
       if (k > .5 && k < 1.5) pw = mix(vec3(1.), pw, .4); // 아파트: 고르게 칠한 벽
       if (bk && vTop < .15) { // 벽돌 한 장 한 장: 장마다 구운 색이 다르고 줄눈은 옅은 회색
         vec2 tz = vec2(.23, .078), tg = vF / tz; tg.x += .5 * mod(floor(tg.y), 2.); vec2 tf = abs(fract(tg) - .5), tw = abs(fwidth(vF)) / tz; float fd = 1. - smoothstep(.25, .9, max(tw.x, tw.y)), jt = max(smoothstep(.45 - tw.x, .47 + tw.x, tf.x), smoothstep(.39 - tw.y, .43 + tw.y, tf.y)), hb = hh(floor(tg.x) * 1.37 + floor(tg.y) * 7.91 + s);
-        pw = mix(vec3(1.), pw, .5) * mix(1., .72 + .56 * hb, fd); wall = mix(wall, vec3(dot(wall, vec3(.33))) * 1.35 + .05, jt * fd * .7); pw *= .86 + .28 * texture2D(uNoise, vF * .07 + s).g; }
+        pw = mix(vec3(1.), pw, .5) * mix(1., .72 + .56 * hb, fd); wall = mix(wall, vec3(dot(wall, vec3(.33))) * 1.35 + .05, jt * fd * .7); }
       if (!bk) { // 타일·돌판·패널의 줄눈: 판마다 밝기가 조금씩 다름
         vec2 tz = mt < 1.5 ? vec2(0.) : mt < 2.5 ? vec2(.3, .1) : mt < 6.5 ? vec2(.9, .6) : vec2(1.2, 3.4);
         if (tz.x > 0. && (mt < 2.5 || mt > 5.5)) { vec2 tg = vF / tz, tf = abs(fract(tg) - .5), tw = max(vec2(.012) / tz, abs(fwidth(vF)) / tz * .75); float jt = max(smoothstep(.5 - tw.x * 2., .5 - tw.x * .5, tf.x), smoothstep(.5 - tw.y * 2., .5 - tw.y * .5, tf.y)), fd = 1. - smoothstep(.2, .6, max(tw.x, tw.y)); pw *= 1. - .22 * jt * fd; pw *= 1. + (hh(floor(tg.x) * 1.7 + floor(tg.y) * 7.3 + s) - .5) * .13 * fd; }
