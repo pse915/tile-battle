@@ -126,14 +126,15 @@ export function facade() {
         vec2 tz = mt < 1.5 ? vec2(0.) : mt < 2.5 ? vec2(.3, .1) : mt < 6.5 ? vec2(.9, .6) : vec2(1.2, 3.4);
         if (tz.x > 0. && (mt < 2.5 || mt > 5.5)) { vec2 tg = vF / tz, tf = abs(fract(tg) - .5), tw = max(vec2(.012) / tz, abs(fwidth(vF)) / tz * .75); float jt = max(smoothstep(.5 - tw.x * 2., .5 - tw.x * .5, tf.x), smoothstep(.5 - tw.y * 2., .5 - tw.y * .5, tf.y)), fd = 1. - smoothstep(.2, .6, max(tw.x, tw.y)); pw *= 1. - .22 * jt * fd; pw *= 1. + (hh(floor(tg.x) * 1.7 + floor(tg.y) * 7.3 + s) - .5) * .13 * fd; }
       }
-      float str = texture2D(uNoise, vec2(vW.x + vW.z, vW.y * .05) * .5).r, gri = 1. - .16 * smoothstep(.5, .8, str) * step(vTop, .15) * (.25 + .75 * smoothstep(H - 2.6, H - .2, vF.y)); // 빗물 자국
+      float str = texture2D(uNoise, vec2(vW.x + vW.z, vW.y * .05) * .5).r, gri = 1. - .3 * smoothstep(.46, .8, str) * step(vTop, .15) * (.3 + .7 * smoothstep(H - 3.4, H - .2, vF.y)); // 빗물 자국
+      { vec4 wb = texture2D(uNoise, vec2(vW.x + vW.z, vW.y * 1.3) * .045); gri *= 1. - .22 * smoothstep(.45, .75, wb.r) * (1. - .5 * smoothstep(.5, 1., hh(s * 5.9))); } // 오래된 벽의 큰 얼룩
       vec3 col = wall * pw * gri * (.94 + .2 * n);
-      if (vTop > .5) { // 옥상: 초록 방수 칠이 흔함
+      if (vTop > .975) { // 옥상: 초록 방수 칠이 흔함
         col = s2 < .5 ? vec3(.12, .3, .17) : s2 < .7 ? vec3(.36, .36, .35) : s2 < .85 ? vec3(.42, .17, .1) : vec3(.15, .26, .38);
         if (k > .5 && k < 1.5) col = vec3(.34, .34, .33); if (k > 3.5) col = s2 < .5 ? vec3(.2, .34, .5) : vec3(.5, .52, .53);
         col *= (.7 + .5 * n) * dot(ph2(vW.xz / 4., 6), vec3(.33));
       } else if (vTop > .15) { // 기운 지붕
-        col = s2 < .35 ? vec3(.5, .14, .06) : s2 < .62 ? vec3(.06, .16, .34) : s2 < .8 ? vec3(.13, .14, .16) : vec3(.12, .28, .18);
+        col = s2 < .35 ? vec3(.44, .1, .045) : s2 < .5 ? vec3(.5, .19, .07) : s2 < .66 ? vec3(.06, .16, .34) : s2 < .8 ? vec3(.13, .14, .16) : vec3(.12, .28, .18);
         col *= .75 + .4 * n; col *= mix(.8 + .2 * step(.2, fract(vF.y / .42)), .96, far);
       } else if (k < 3.5 && len > 2.4 && vF.y > 0.) {
         bool apt = k > .5 && k < 1.5, shop = k > 1.5 && k < 2.5; float fh = apt || k < .5 ? 2.9 : 3.4;
@@ -157,7 +158,8 @@ export function facade() {
         if (in_ > .003) {
           vec3 Nw = normalize(vNw), Tw = vec3(Nw.z, 0., -Nw.x), V = normalize(vW - cameraPosition), vt = vec3(dot(V, Tw), V.y, max(-dot(V, Nw), .06));
           vec2 pr = vt.xy / vt.z, g = q + pr * dp * (1. - far); vec2 lo = step(vec2(0.), g) * step(g, z); float hit = lo.x * lo.y;
-          float ty = g0 ? floor(hh(id * 9.7) * 16.) : apt ? 12. + floor(id * 4.) : k < .5 ? 8. + floor(id * 4.) : floor(id * 8.);
+          float ty = g0 ? floor(hh(id * 9.7) * 16.) : apt ? 12. + floor(id * 4.) : k < .5 ? 8. + floor(id * 4.) : floor(id * 8.); if (!g0 && (ty == 2. || ty == 5.) && hh(id * 23.) > .35) ty = ty == 2. ? 0. : 3.; // 글자 붙은 창은 드물게
+         
           vec2 co = g0 ? vec2(mod(ty, 4.) * .25, floor(ty / 4.) * .15625) : vec2(mod(ty, 8.) * .125, .625 + floor(ty / 8.) * .125), cz = g0 ? vec2(.25, .15625) : vec2(.125);
           vec2 uq = g / z; if (st > 1.5 && !g0) { uq = fract(uq * vec2(1., 1.)); co = vec2(.0, .625); ty = 0.; }
           vec4 T = cellT(co, cz, uq, fx / z, fy / z); float gm = T.a * hit; vec3 fc = T.rgb;
@@ -168,7 +170,7 @@ export function facade() {
           float ri = floor(hh(id * 5.3) * 8.);
           if (g0 && far < .95) { vec2 bu = t >= D ? vec2(h3.x / W, h3.y / R) : vec2(h3.z / D, h3.y / R); room = cellT(vec2(ri * .125, .875), vec2(.125), bu, fx / 2.5, fy / 2.5).rgb; if (tt <= t) room = pr.y > 0. ? vec3(.62, .6, .56) + 2.2 * step(abs(fract(h3.x / 1.5) - .5), .16) * step(abs(fract(h3.z / 1.3) - .5), .36) : vec3(.36, .31, .26) * (.8 + .2 * step(.04, min(fract(h3.x / .6), fract(h3.z / .6)))); else if (t < D) room *= .7; room *= mix(1., .45, t / D); }
           else room = (g0 ? vec3(.34, .3, .25) : vec3(.07, .075, .08) + step(tt, min(tx, D)) * step(0., pr.y) * .35 * step(abs(fract(h3.z / 1.2) - .5), .2));
-          vec3 R3 = reflect(V, Nw); float fre = .12 + .88 * pow(1. - min(vt.z, 1.), 4.); fre = mix(fre, .5, g0 ? .12 : .55);
+          vec3 Nt = normalize(Nw + Tw * (hh(id * 3.1 + floor(uq.x * 2.)) - .5) * .09 + vec3(0., (hh(id * 7.7 + floor(uq.x * 2.)) - .5) * .07, 0.) + Tw * sin(g.y * 2.1 + id * 20.) * .012), R3 = reflect(V, Nt); /* 창짝마다 조금씩 다른 각도와 유리 물결 */ float fre = .12 + .88 * pow(1. - min(vt.z, 1.), 4.); fre = mix(fre, .42, g0 ? .1 : .5);
           float sk = texture2D(uNoise, vec2(R3.x + R3.z * 1.7 + vW.x * .006 + vW.z * .006, .3) * .22).r; vec3 env = mix(mix(uHor * vec3(.34, .31, .28), uHor * .2, hh(floor((R3.x + R3.z) * 9.))), mix(uHor, mix(uHor, uZen, .62), sqrt(clamp(R3.y * 1.3, 0., 1.))) * (.86 + .3 * texture2D(uNoise, R3.xz / (abs(R3.y) + .25) * .1).g), smoothstep(-.02, .03, R3.y - sk * (g0 ? .34 : .2) + .03));
           gGl = gm * in_; gWin = gGl * (g0 ? 1. : step(apt ? .55 : .72, id)); gRf = env * tint * fre * gGl; gIn = room * tint * gGl * (1. - fre * .6);
           float ao = mix(1., .5, smoothstep(.34, 0., z.y - g.y)) * mix(1., .8, smoothstep(.14, 0., min(g.x, z.x - g.x)));
@@ -176,7 +178,7 @@ export function facade() {
         } else if (g0 && vF.y < 3.4) { col = mix(wall * pw * .8, vec3(.16, .165, .17), step(2.42, vF.y)) * (.75 + .3 * n); } // 가게 사이 기둥, 간판 틀
         col *= mix(.86 + .14 * smoothstep(0., .5, fv * fh), .97, far);
       } else if (k > 3.5) { col *= mix(.8 + .2 * smoothstep(.2, .5, abs(fract(vF.x / .9) - .5)), .93, far); col *= 1. - .25 * step(H - .35, vF.y); }
-      if (vTop > .15 && uAerOn > .5) { vec3 ac = texture2D(uAer, (vW.xz - uAB.xy) / uAB.zw).rgb * 1.12; col = mix(col, ac * (.88 + .24 * n), .85); } // 항공사진 지붕 색
+      if (vTop > .15 && uAerOn > .5) { vec3 ac = texture2D(uAer, (vW.xz - uAB.xy) / uAB.zw).rgb * 1.12; col = mix(col, ac * (.88 + .24 * n), vTop > .975 ? .85 : .25); } // 항공사진 지붕 색
       if (vTop < .15) col = mix(col, col * vec3(.62, .58, .52), smoothstep(.9, .0, vF.y + n * .5) * .7); // 땅에서 튄 흙때
       col *= .7 + .3 * smoothstep(-.3, 1.6, vF.y); diffuseColor.rgb = col;`,
     rough: 'roughnessFactor = mix(roughnessFactor, .16, gGl);',
