@@ -226,7 +226,7 @@ export async function buildCoastal(scene, world, onStep) {
     const rx = (p.x - path.x[j]) * path.nx[j] + (p.z - path.z[j]) * path.nz[j], ar = d < 30 ? '↑' : rx > 0 ? '→' : '←';
     const t = canvasTex(1024, 320, (c) => { c.fillStyle = '#0b5a3c'; c.fillRect(0, 0, 1024, 320); c.strokeStyle = '#fff'; c.lineWidth = 9; c.strokeRect(14, 14, 996, 292); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '118px Jua, sans-serif'; c.fillText(p.name, 440, 168, 720); c.font = '170px sans-serif'; c.fillText(ar, 900, 158); });
     const a = steer(path, i), br = path.kind[i] === 1, y = path.y[i], l = br ? 9.4 : 10, c = Math.cos(a), s = Math.sin(a);
-    K.at(path.x[i], y - 0.3, path.z[i], a); K.cyl('metal', 0.2, 0.16, 7.8, -l, 0, 0, 8); K.box('metal', 9, 0.2, 0.2, -l + 4.5, 7.2, 0); K.box('metal', 7.6, 2.5, 0.12, -5, 5.6, 0); if (!br) K.solid(-l, 0, 0.5);
+    K.at(path.x[i], y - 0.3, path.z[i], a); K.cyl('metal', 0.2, 0.16, 7.8, -l, 0, 0, 8); K.box('metal', 9, 0.2, 0.2, -l + 4.5, 7.2, 0.17); K.box('metal', 7.6, 2.5, 0.12, -5, 5.6, 0); if (!br) K.solid(-l, 0, 0.5);
     board(t, 7.4, 2.31, path.x[i] - c * 5 - s * 0.1, y + 6.55, path.z[i] + s * 5 - c * 0.1, a + Math.PI, 0.25);
   }
   done();
