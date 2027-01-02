@@ -31,7 +31,7 @@ def put(cv, leaf, x, y, ang, ln, shade, sq=1.0):  # 잎자루가 (x, y), ang 방
 def cluster(leaves, n_tw, per, ln, R=.47):
     cv = Image.new('RGBA', (C * S, C * S)); d = ImageDraw.Draw(cv); M = C * S / 2; tw = []
     for i in range(n_tw):
-        a = i / n_tw * 6.283 + random.uniform(-.25, .25); r0 = random.uniform(0, .12); l = random.uniform(.6, 1.) * R * C * S; x, y = M + math.cos(a) * r0 * C * S, M + math.sin(a) * r0 * C * S; P = [(x, y)]; b = a
+        a = i / n_tw * 6.283 * 2.4 + random.uniform(-.5, .5); r0 = .3 * (i / n_tw) ** .6 * random.uniform(.5, 1); l = random.uniform(.55, 1.) * (R - r0) * C * S; x, y = M + math.cos(a) * r0 * C * S, M + math.sin(a) * r0 * C * S; P = [(x, y)]; b = a
         for _ in range(8): b += random.uniform(-.16, .16); x += math.cos(b) * l / 9; y += math.sin(b) * l / 9; P.append((x, y))
         tw.append((P, a)); d.line(P, fill=(96, 84, 74, 255), width=5)
     jobs = []
@@ -47,25 +47,25 @@ def cluster(leaves, n_tw, per, ln, R=.47):
     return cv.resize((C, C), Image.LANCZOS)
 def pine():
     cv = Image.new('RGBA', (C * S, C * S)); d = ImageDraw.Draw(cv); M = C * S / 2; J = []
-    for i in range(24):
-        a = random.uniform(0, 6.283); r = math.sqrt(random.random()) * .36 * C * S; x, y = M + math.cos(a) * r, M + math.sin(a) * r * .8; d.line([(M, M), (x, y)], fill=(92, 78, 66, 255), width=6)
-        for k in range(5): J.append((x + random.gauss(0, 34), y + random.gauss(0, 24), random.uniform(0, 6.283)))
+    for i in range(30):
+        a = random.uniform(0, 6.283); r = math.sqrt(random.random()) * .41 * C * S; x, y = M + math.cos(a) * r, M + math.sin(a) * r * .8; d.line([(M, M), (x, y)], fill=(92, 78, 66, 255), width=6)
+        for k in range(3): J.append((x + random.gauss(0, 30), y + random.gauss(0, 22), random.uniform(0, 6.283)))
     random.shuffle(J)
     for i, (x, y, a) in enumerate(J):
-        v0 = .42 + .55 * i / len(J)
-        for _ in range(58):
-            b = a + random.gauss(0, 1.0); l = random.uniform(70, 125); v = int(255 * min(1, v0 * random.uniform(.75, 1.2))); e = (x + math.cos(b) * l, y + math.sin(b) * l + l * .08); d.line([(x, y), ((x + e[0]) / 2, (y + e[1]) / 2 - 3), e], fill=(v, v, int(v * .95), 255), width=3)
+        v0 = .26 + .74 * i / len(J)
+        for _ in range(44):
+            b = a + random.gauss(0, 1.0); l = random.uniform(44, 84); v = int(255 * min(1, v0 * random.uniform(.75, 1.2))); e = (x + math.cos(b) * l, y + math.sin(b) * l + l * .08); d.line([(x, y), ((x + e[0]) / 2, (y + e[1]) / 2 - 3), e], fill=(v, v, int(v * .95), 255), width=3)
     return cv.resize((C, C), Image.LANCZOS)
 def blossom():  # 벚꽃: 다섯 잎 꽃이 뭉친 가지
     cv = Image.new('RGBA', (C * S, C * S)); d = ImageDraw.Draw(cv); M = C * S / 2; J = []
-    for i in range(11):
-        a = i / 11 * 6.283 + random.uniform(-.2, .2); x, y, b = M, M, a
-        for k in range(8):
-            b += random.uniform(-.25, .25); X, Y = x + math.cos(b) * 50, y + math.sin(b) * 50; d.line([(x, y), (X, Y)], fill=(88, 70, 64, 255), width=6); x, y = X, Y
-            for _ in range(9): J.append((x + random.gauss(0, 26), y + random.gauss(0, 26)))
+    for i in range(30):
+        a = i * 2.4; q0 = .3 * (i / 30) ** .5 * C * S; x, y, b = M + math.cos(a) * q0, M + math.sin(a) * q0, a + random.uniform(-1, 1)
+        for k in range(5):
+            b += random.uniform(-.4, .4); X, Y = x + math.cos(b) * 38, y + math.sin(b) * 38; d.line([(x, y), (X, Y)], fill=(88, 70, 64, 255), width=6); x, y = X, Y
+            for _ in range(10): J.append((x + random.gauss(0, 26), y + random.gauss(0, 26)))
     random.shuffle(J)
     for i, (x, y) in enumerate(J):
-        v0 = .66 + .36 * i / len(J); r = random.uniform(11, 16); t = random.uniform(0, 6.28); sq = random.uniform(.55, 1)
+        v0 = .66 + .36 * i / len(J); r = random.uniform(8, 12.5); t = random.uniform(0, 6.28); sq = random.uniform(.55, 1)
         if min(x, y) < 34 or max(x, y) > C * S - 34: continue
         for k in range(5):
             q = t + k * 1.2566; v = min(1, v0 * random.uniform(.92, 1.06)); cx, cy = x + math.cos(q) * r * .8, y + math.sin(q) * r * .8 * sq; d.ellipse([cx - r * .62, cy - r * .62 * sq, cx + r * .62, cy + r * .62 * sq], fill=tuple(int(255 * v * c) for c in (1, .97, .97)) + (255,))
@@ -78,7 +78,7 @@ def grass(blades, n, hmin, hmax, gain):
     a = np.asarray(cv).astype(float); a[..., :3] *= np.linspace(1.08, .35, C * S)[:, None, None] ** .8; return Image.fromarray(a.clip(0, 255).astype('uint8')).resize((C, C), Image.LANCZOS)
 b1 = parts(grey(load('LeafSet001'))); b4 = parts(grey(load('LeafSet004'))); gr = [l for l in parts(grey(load('Foliage001'), .8, .7)) if l.height > l.width * 3]; print(len(b1), len(b4), len(gr))
 o = Image.new('RGBA', (C * 4, C * 2))
-o.paste(cluster(b1, 13, 24, 52), (0, 0)); o.paste(pine(), (C, 0)); o.paste(cluster(b4, 12, 20, 50), (C * 2, 0)); o.paste(blossom(), (C * 3, 0))
+o.paste(cluster(b1, 30, 17, 37), (0, 0)); o.paste(pine(), (C, 0)); o.paste(cluster(b4, 28, 15, 36), (C * 2, 0)); o.paste(blossom(), (C * 3, 0))
 bk = Image.open(f'{SRC}/Bark012/Bark012_1K-JPG_Color.jpg').convert('RGBA'); o.paste(grey(bk, .7, .6).resize((C, C), Image.LANCZOS), (0, C))
 o.paste(grass(gr, 95, .35, .95, 1.), (C, C)); o.paste(grass(gr, 46, .25, .8, 1.1), (C * 3, C))
 # 투명한 곳의 색을 잎 색으로 번지게 채움(축소본 테두리가 검어지지 않게)

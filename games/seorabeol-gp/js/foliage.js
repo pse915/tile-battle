@@ -20,7 +20,7 @@ function treeGeo(kind) {
     const ring = (c, R, i) => { const t = (i / seg) * Math.PI * 2, n = a.clone().multiplyScalar(Math.cos(t)).addScaledVector(b, Math.sin(t)); return [c.clone().addScaledVector(n, R), n]; }, v1 = 0.02 + Math.min(0.46, p.distanceTo(q) * 0.12);
     for (let i = 0; i < seg; i++) { const [A, n1] = ring(p, r0, i), [B, n2] = ring(p, r0, i + 1), [C] = ring(q, r1, i), [D] = ring(q, r1, i + 1), u0 = (i / seg) * 0.23 + 0.01, u1 = ((i + 1) / seg) * 0.23 + 0.01, l = [0, 1]; tri(A, n1, [u0, 0.02], l); tri(B, n2, [u1, 0.02], l); tri(C, n1, [u0, v1], l); tri(B, n2, [u1, 0.02], l); tri(D, n2, [u1, v1], l); tri(C, n1, [u0, v1], l); }
   };
-  const K = [{ h: 2.1, top: 7, mid: V(0, 4.9, 0), rx: 4.1, ry: 2.5, n: 8, len: 3.2, up: 0.5, s: 1.9 }, { h: 5.4, top: 9.6, mid: V(0.1, 8, 0), rx: 3.3, ry: 2.3, n: 11, len: 2.5, up: 0.26, s: 2.2 }, { h: 2.9, top: 8.6, mid: V(0, 6, 0), rx: 3.3, ry: 3.2, n: 8, len: 2.7, up: 0.75, s: 1.8 }, { h: 2.2, top: 11, mid: V(0, 6.2, 0), rx: 2.4, ry: 5, n: 15, len: 2, up: 0.5, s: 1.7 }][kind];
+  const K = [{ h: 2.1, top: 7, mid: V(0, 4.9, 0), rx: 4.1, ry: 2.5, n: 9, len: 3.2, up: 0.5, s: 1.55 }, { h: 5.4, top: 9.6, mid: V(0.1, 8, 0), rx: 3.3, ry: 2.3, n: 12, len: 2.5, up: 0.26, s: 1.65 }, { h: 2.9, top: 8.6, mid: V(0, 6, 0), rx: 3.3, ry: 3.2, n: 8, len: 2.7, up: 0.75, s: 1.8 }, { h: 2.2, top: 11, mid: V(0, 6.2, 0), rx: 2.4, ry: 5, n: 15, len: 2, up: 0.5, s: 1.7 }][kind];
   const uv = CELL[['flower', 'pine', 'leaf', 'heart'][kind]];
   const card = (c, s, flat) => { // 잎가지 그림 한 장: 나무 바깥을 보게 하되 많이 흩뜨림
     const o = V((c.x - K.mid.x) / K.rx, (c.y - K.mid.y) / K.ry, (c.z - K.mid.z) / K.rx), q = V(o.x + (r() - 0.5) * 1.5, o.y + (r() - 0.5) * 1.3 + flat, o.z + (r() - 0.5) * 1.5).normalize(), x = V(0, 1, 0).cross(q); if (x.length() < 0.1) x.set(1, 0, 0); x.normalize();
@@ -41,6 +41,7 @@ function treeGeo(kind) {
     const m = s.clone().addScaledVector(e, len * 0.55), q = m.clone().addScaledVector(V(e.x, e.y * 0.55, e.z).normalize(), len * 0.55); tube(s, m, 0.1 * (1.2 - t * 0.6), 0.06, 4); tube(m, q, 0.06, 0.02, 3);
     const flat = kind === 1 ? 0.9 : 0;
     card(q, K.s * (0.85 + r() * 0.3), flat); card(m.clone().lerp(q, 0.45).add(V((r() - 0.5) * 0.9, 0.25, (r() - 0.5) * 0.9)), K.s, flat); if (kind !== 1) card(m.clone().add(V((r() - 0.5) * 0.8, 0.35, (r() - 0.5) * 0.8)), K.s * 0.9, flat);
+    if (kind < 2) for (let k = 0; k < 7; k++) { const u = 0.35 + r() * 0.7; card(s.clone().lerp(q, u).add(V((r() - 0.5) * 2, (r() - 0.25) * (kind ? 0.7 : 1.2), (r() - 0.5) * 2)), K.s * (0.7 + r() * 0.4), flat); } // 작은 잎뭉치를 촘촘히
     for (let k = 0; k < (kind === 3 ? 2 : 3); k++) { // 잔가지
       const h = g + (k - 1) * 0.95 + (r() - 0.5) * 0.4, f = V(Math.cos(h), K.up * 0.7 + (r() - 0.3) * 0.5, Math.sin(h)).normalize(), z = s.clone().lerp(q, 0.5 + r() * 0.35).addScaledVector(f, len * (0.45 + r() * 0.3)); tube(m, z, 0.04, 0.012, 3); card(z, K.s * (0.8 + r() * 0.35), flat); if (k < 2) card(z.clone().add(V((r() - 0.5) * 1.1, (r() - 0.3) * (kind === 1 ? 0.35 : 1), (r() - 0.5) * 1.1)), K.s * 0.85, flat);
     }

@@ -123,7 +123,7 @@ export function facade() {
         vec2 tz = mt < 1.5 ? vec2(0.) : mt < 2.5 ? vec2(.3, .1) : mt < 6.5 ? vec2(.9, .6) : vec2(1.2, 3.4);
         if (tz.x > 0. && (mt < 2.5 || mt > 5.5)) { vec2 tg = vF / tz, tf = abs(fract(tg) - .5), tw = max(vec2(.012) / tz, abs(fwidth(vF)) / tz * .75); float jt = max(smoothstep(.5 - tw.x * 2., .5 - tw.x * .5, tf.x), smoothstep(.5 - tw.y * 2., .5 - tw.y * .5, tf.y)), fd = 1. - smoothstep(.2, .6, max(tw.x, tw.y)); pw *= 1. - .22 * jt * fd; pw *= 1. + (hh(floor(tg.x) * 1.7 + floor(tg.y) * 7.3 + s) - .5) * .13 * fd; }
       }
-      float str = texture2D(uNoise, vec2(vW.x + vW.z, vW.y * .05) * .5).r, gri = 1. - .2 * smoothstep(.45, .75, str) * step(vTop, .15); // 빗물 자국
+      float str = texture2D(uNoise, vec2(vW.x + vW.z, vW.y * .05) * .5).r, gri = 1. - .16 * smoothstep(.5, .8, str) * step(vTop, .15) * (.25 + .75 * smoothstep(H - 2.6, H - .2, vF.y)); // 빗물 자국
       vec3 col = wall * pw * gri * (.94 + .2 * n);
       if (vTop > .5) { // 옥상: 초록 방수 칠이 흔함
         col = s2 < .5 ? vec3(.12, .3, .17) : s2 < .7 ? vec3(.36, .36, .35) : s2 < .85 ? vec3(.42, .17, .1) : vec3(.15, .26, .38);

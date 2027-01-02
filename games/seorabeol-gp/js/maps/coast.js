@@ -127,7 +127,7 @@ export function coastMap(J) {
       const r = rng(77), T = [[], [], [], []], put = (k, x, z, sc = 1) => T[k].push({ x, z, y: w.heightAt(x, z) - 0.15, s: sc * (0.82 + r() * 0.4), a: r() * 6.28, c: 0.78 + r() * 0.42 });
       const free = (x, z, pad) => w.roadDist(x, z) > 9.8 && shore(x, z) > 2.5 && !(inland && tombH(x, z) > 0) && street(x, z) > 1 && !busy(x, z) && river(x, z) > 2 && !J.places.some((q) => q.r && Math.hypot(q.x - x, q.z - z) < q.r * scale + pad);
       // 로드뷰에서 본 가로수: 시내는 은행나무·느티나무가 드문드문, 섬과 바닷길은 소나무, 벚나무는 가끔
-      const main = { tongyeong: 3, jungnim: 2, hansando: 1, gohyeon: 3, geoga: 1, sadeung: 1, old: 0, lake: 0, grand: 0 }[J.id] ?? 2, alt = { tongyeong: 2, jungnim: 3, hansando: 2, gohyeon: 2, geoga: 2, sadeung: 0, old: 1, lake: 0, grand: 1 }[J.id] ?? 1;
+      const main = { tongyeong: 3, jungnim: 2, hansando: 1, gohyeon: 3, geoga: 2, sadeung: 0, old: 3, lake: 0, grand: 0 }[J.id] ?? 2, alt = { tongyeong: 2, jungnim: 3, hansando: 2, gohyeon: 2, geoga: 1, sadeung: 2, old: 0, lake: 2, grand: 2 }[J.id] ?? 1;
       for (let i = 3; i < path.n - 3; i++) for (const g of [-1, 1]) {
         if (kind[i] || (i + (g > 0 ? 2 : 0)) % (urban(path.x[i], path.z[i]) > 0.3 ? 14 : 6)) continue;
         const l = g * (10.5 + r() * 0.7), x = path.x[i] + path.nx[i] * l, z = path.z[i] + path.nz[i] * l;
