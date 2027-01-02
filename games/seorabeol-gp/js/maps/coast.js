@@ -134,12 +134,21 @@ export function coastMap(J) {
         if (w.roadDist(x, z) > 9.8 && shore(x, z) > 2.5 && street(x, z) > 0.6 && !houses.some((h) => Math.hypot(h.x - x, h.z - z) < h.r * 0.75 + 1.2)) put(Math.floor(i / 220) % 3 === 2 ? alt : main, x, z, 0.82);
       }
       // 길에서 바로 보이는 산비탈은 숲답게 빽빽하게
-      for (let i = 4, left = 5000; i < path.n - 4 && left > 0; i += 2) for (const g of [-1, 1]) {
+      for (let i = 4, left = 9000; i < path.n - 4 && left > 0; i++) for (const g of [-1, 1]) {
         if (kind[i] > 1) continue;
-        const l = g * (19 + 125 * r()), x = path.x[i] + path.nx[i] * l, z = path.z[i] + path.nz[i] * l; if (x < x0 + 30 || x > x1 - 30 || z < z0 + 30 || z > z1 - 30 || shore(x, z) < 4) continue;
+        const l = g * (i % 2 ? 15.5 + 45 * r() : 19 + 125 * r()), x = path.x[i] + path.nx[i] * l, z = path.z[i] + path.nz[i] * l; if (x < x0 + 30 || x > x1 - 30 || z < z0 + 30 || z > z1 - 30 || shore(x, z) < 4) continue;
         const h = w.heightAt(x, z) - SEA - (inland ? J.wood : 0), sl = Math.abs(w.heightAt(x + 8, z) - w.heightAt(x - 8, z)) + Math.abs(w.heightAt(x, z + 8) - w.heightAt(x, z - 8));
         if (r() > Math.max(ss(9, 22, h), ss(2.5, 5, sl)) || w.roadDist(x, z) < 14 || !free(x, z, 5)) continue;
         put(r() < 0.5 ? 1 : r() < 0.7 ? 2 : 3, x, z, 0.85 + r() * 0.4); left--;
+      }
+      // 숲 가장자리 덤불: 길가 비탈의 맨땅을 덮음
+      T.bush = [];
+      for (let i = 2; i < path.n - 2 && T.bush.length < 16000; i++) for (const g of [-1, 1]) for (let k = 0; k < 5; k++) {
+        if (kind[i] > 1) continue;
+        const l = g * (12.6 + 26 * r() ** 1.5), x = path.x[i] + path.nx[i] * l + (r() - 0.5) * 2, z = path.z[i] + path.nz[i] * l + (r() - 0.5) * 2; if (x < x0 + 30 || x > x1 - 30 || z < z0 + 30 || z > z1 - 30 || shore(x, z) < 3) continue;
+        const y = w.heightAt(x, z), h = y - SEA - (inland ? J.wood : 0), sl = Math.abs(w.heightAt(x + 5, z) - w.heightAt(x - 5, z)) + Math.abs(w.heightAt(x, z + 5) - w.heightAt(x, z - 5));
+        if (r() > Math.max(ss(10, 24, h) * 0.8, ss(1.6, 3.6, sl)) * (0.55 + noise(x / 30, z / 30)) || urban(x, z) > 0.4 || w.roadDist(x, z) < 12.2 || !free(x, z, 3)) continue;
+        T.bush.push({ x, z, y: y - 0.25, s: 0.7 + r() * 0.9, a: r() * 6.28, c: 0.6 + r() * 0.5 });
       }
       const A = (x1 - x0) * (z1 - z0), N = Math.min(150000, A / 130), cap = 36000; let made = 0;
       for (let n = 0; n < N && made < cap; n++) {

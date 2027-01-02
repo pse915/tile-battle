@@ -114,6 +114,15 @@ export async function buildFoliage(scene, renderer, world, onStep) {
       m.computeBoundingSphere(); m.matrixAutoUpdate = false; scene.add(m); far.push(m);
     }
   });
+  // 덤불: 잎가지 그림 다섯 장. 160m 칸으로 나눠 가까운 칸만 그림
+  const bushMat = mat({ map, alphaTest: 0.42, side: THREE.DoubleSide }, { vh: 'attribute vec2 aLeaf;', vc: 'vColor.rgb = vColor.rgb * aLeaf.y * 1.25;', normal: 'normal = normalize(vNormal);' }, THREE.MeshLambertMaterial), bushes = [];
+  if (T.bush?.length) {
+    const r = rng(55), P = [], N = [], UV = [], L = [], uv = [0.125, 0.75];
+    for (let q = 0; q < 5; q++) { const a = q * 1.26 + r() * 0.4, c = Math.cos(a), s = Math.sin(a), ox = Math.cos(a + 1.2) * 0.35, oz = Math.sin(a + 1.2) * 0.35, lean = 0.25 + r() * 0.3, H = 1.35 + r() * 0.5; for (const [i, j] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]) { P.push(ox + c * i * 0.95 - s * j * lean, j * H, oz + s * i * 0.95 + c * j * lean); N.push(c * i * 0.4 - s * 0.2, 0.85, s * i * 0.4 + c * 0.2); UV.push(uv[0] + i * 0.1225, uv[1] + (j * 2 - 1) * 0.245); L.push(1, 0.42 + j * 0.55); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('aLeaf', new THREE.Float32BufferAttribute(L, 2));
+    const cells = new Map(); for (const t of T.bush) { const k = Math.floor(t.x / 160) + ',' + Math.floor(t.z / 160); (cells.get(k) || cells.set(k, []).get(k)).push(t); }
+    for (const C of cells.values()) { const m = new THREE.InstancedMesh(g, bushMat, C.length); C.forEach((t, i) => { o.position.set(t.x, t.y, t.z); o.rotation.y = t.a; o.scale.setScalar(t.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, col.setScalar(t.c)); }); m.computeBoundingSphere(); m.matrixAutoUpdate = false; m.receiveShadow = true; scene.add(m); bushes.push(m); }
+  }
   onStep(0.8);
   // 벚꽃 그림은 봄에만: 다른 계절에는 벚나무도 잎 그림을 씀
   let inBloom = true; const bloom = (on) => { if (on === inBloom) return; inBloom = on; const g = geos[0], u = g.attributes.uv, l = g.attributes.aLeaf; for (let i = 0; i < u.count; i++) if (l.getX(i) > 0.5) u.setX(i, u.getX(i) + (on ? 0.75 : -0.75)); u.needsUpdate = true; };
@@ -143,14 +152,15 @@ export async function buildFoliage(scene, renderer, world, onStep) {
   const api = {
     dispose() { rt.dispose(); },
     trees: T, far, near, hash, HC, lamps, grass, petals,
-    setSeason(S) { bloom(!!S.fall && !/가을/.test(S.name)); leafAll = /가을/.test(S.name); S.leaves.forEach((c, i) => tint[i].set(c)); bake(); petals.set(S.fall); last = null; },
-    setQuality(q) { R = [46, 68, 88, 125][q]; U.uThin.value = [0.6, 0.9, 1.4, 2.2][q]; U.uNearR.value = R; grass.set([0, 5000, 11000, 16000][q]); last = null; },
+    setSeason(S) { bloom(!!S.fall && !/가을/.test(S.name)); leafAll = /가을/.test(S.name); S.leaves.forEach((c, i) => tint[i].set(c)); bushMat.color.copy(tint[2]).lerp(tint[1], 0.55); bake(); petals.set(S.fall); last = null; },
+    setQuality(q) { R = [44, 62, 78, 115][q]; U.uThin.value = [0.6, 0.9, 1.4, 2.2][q]; U.uNearR.value = R; grass.set([0, 5000, 11000, 16000][q]); last = null; },
     /** fx, fz: 보는 방향. 등 뒤의 나무는 그림자에 필요한 것만 남김 */
     update(cam, fx = 0, fz = 0) {
       petals.m.material.uniforms.uEye.value.copy(cam); grass.u.uEye.value.copy(cam);
       if (last && last.distanceToSquared(cam) < 64 && dir.x * fx + dir.y * fz > 0.97) return;
       dir.set(fx, fz);
       last = (last || new THREE.Vector3()).copy(cam); U.uEye.value.copy(cam);
+      for (const m of bushes) { const s = m.boundingSphere; m.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) < R * 0.55 + 55 + s.radius; }
       const cnt = [0, 0, 0, 0]; let pink = 0;
       const a = Math.floor((cam.x - R) / HC), b = Math.floor((cam.x + R) / HC), c = Math.floor((cam.z - R) / HC), d = Math.floor((cam.z + R) / HC);
       for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) {
