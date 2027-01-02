@@ -101,6 +101,8 @@ export async function buildFoliage(scene, renderer, world, onStep) {
     return g;
   });
   const o = new THREE.Object3D(), col = new THREE.Color(), CELL = 512, far = [], hash = new Map(), HC = 32;
+  // 빈터(주차장·텃밭 등) 안의 저절로 난 나무는 비우고, 빈터에 맞춰 심은 나무·덤불을 더함
+  if (world.lots) { T.forEach((list, k) => { const keep = list.filter((t) => !world.lotAt(t.x, t.z)); list.length = 0; list.push(...keep, ...world.lotTrees.filter((t) => t.k === k)); }); if (T.bush) { const keep = T.bush.filter((t) => !world.lotAt(t.x, t.z)); keep.push(...world.lotBush); T.bush = keep; } }
   T.forEach((list, k) => {
     const cells = new Map();
     for (const t of list) {
@@ -123,6 +125,13 @@ export async function buildFoliage(scene, renderer, world, onStep) {
     const cells = new Map(); for (const t of T.bush) { const k = Math.floor(t.x / 160) + ',' + Math.floor(t.z / 160); (cells.get(k) || cells.set(k, []).get(k)).push(t); }
     for (const C of cells.values()) { const m = new THREE.InstancedMesh(g, bushMat, C.length); C.forEach((t, i) => { o.position.set(t.x, t.y, t.z); o.rotation.y = t.a; o.scale.setScalar(t.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, col.setScalar(t.c)); }); m.computeBoundingSphere(); m.matrixAutoUpdate = false; m.receiveShadow = true; scene.add(m); bushes.push(m); }
   }
+  // 빈터의 풀과 텃밭 작물: 90m 칸마다 한 번에 그림. d: 0 풀 1 마른 풀 2~4 작물
+  const weeds = []; if (world.weeds?.length) {
+    const P = [], N = [], UV = [], L = [], g = new THREE.BufferGeometry(); for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI, x = Math.cos(a) * 0.55, z = Math.sin(a) * 0.55; for (const [i, j] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]) { P.push(x * i, j * 0.95, z * i); N.push(0, 1, 0); UV.push(0.375 + i * 0.1225, 0.005 + j * 0.485); L.push(j); } }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('aTop', new THREE.Float32BufferAttribute(L, 1));
+    const M = mat({ map, alphaTest: 0.38, side: THREE.DoubleSide }, { vh: 'attribute float aTop; varying float vTop;', v: 'vTop = aTop; transformed.xz += aTop * .07 * sin(uTime * 1.9 + instanceMatrix[3].xz * .4);', fh: 'varying float vTop;', color: 'diffuseColor.rgb = vColor.rgb * mix(.42, 1.1, vTop) * (.55 + .9 * sqrt(dot(texture2D(map, vMapUv).rgb, vec3(.33))));', normal: 'normal = normalize(vNormal);' }, THREE.MeshLambertMaterial);
+    const C = [[0.2, 0.25, 0.07], [0.36, 0.27, 0.145], [0.17, 0.34, 0.09], [0.13, 0.27, 0.1], [0.24, 0.36, 0.08]], cells = new Map(); for (const t of world.weeds) { const k = Math.floor(t.x / 90) + ',' + Math.floor(t.z / 90); (cells.get(k) || cells.set(k, []).get(k)).push(t); }
+    for (const c of cells.values()) { const m = new THREE.InstancedMesh(g, M, c.length); for (let i = c.length - 1; i > 0; i--) { const j = (i * 7919 + 13) % (i + 1), q = c[i]; c[i] = c[j]; c[j] = q; } c.forEach((t, i) => { o.position.set(t.x, t.y, t.z); o.rotation.y = t.a; o.scale.set(t.s * (t.d > 1 ? 1.1 : 1.25), t.s, t.s * (t.d > 1 ? 1.1 : 1.25)); o.updateMatrix(); m.setMatrixAt(i, o.matrix); const q = C[t.d]; m.setColorAt(i, col.setRGB(q[0] * t.c, q[1] * t.c, q[2] * t.c)); }); m.computeBoundingSphere(); m.matrixAutoUpdate = false; m.receiveShadow = true; m.userData.n = c.length; scene.add(m); weeds.push(m); } world.weeds = null; }
   onStep(0.8);
   // 벚꽃 그림은 봄에만: 다른 계절에는 벚나무도 잎 그림을 씀
   let inBloom = true; const bloom = (on) => { if (on === inBloom) return; inBloom = on; const g = geos[0], u = g.attributes.uv, l = g.attributes.aLeaf; for (let i = 0; i < u.count; i++) if (l.getX(i) > 0.5) u.setX(i, u.getX(i) + (on ? 0.75 : -0.75)); u.needsUpdate = true; };
@@ -153,13 +162,14 @@ export async function buildFoliage(scene, renderer, world, onStep) {
     dispose() { rt.dispose(); },
     trees: T, far, near, hash, HC, lamps, grass, petals,
     setSeason(S) { bloom(!!S.fall && !/가을/.test(S.name)); leafAll = /가을/.test(S.name); S.leaves.forEach((c, i) => tint[i].set(c)); bushMat.color.copy(tint[2]).lerp(tint[1], 0.55); bake(); petals.set(S.fall); last = null; },
-    setQuality(q) { R = [44, 62, 78, 115][q]; U.uThin.value = [0.6, 0.9, 1.4, 2.2][q]; U.uNearR.value = R; grass.set([0, 5000, 11000, 16000][q]); last = null; },
+    setQuality(q) { R = [44, 62, 78, 115][q]; U.uThin.value = [0.6, 0.9, 1.4, 2.2][q]; U.uNearR.value = R; grass.set([0, 5000, 11000, 16000][q]); for (const m of weeds) m.count = Math.ceil(m.userData.n * [0.5, 0.7, 1, 1][q]); last = null; },
     /** fx, fz: 보는 방향. 등 뒤의 나무는 그림자에 필요한 것만 남김 */
     update(cam, fx = 0, fz = 0) {
       petals.m.material.uniforms.uEye.value.copy(cam); grass.u.uEye.value.copy(cam);
       if (last && last.distanceToSquared(cam) < 64 && dir.x * fx + dir.y * fz > 0.97) return;
       dir.set(fx, fz);
       last = (last || new THREE.Vector3()).copy(cam); U.uEye.value.copy(cam);
+      for (const m of weeds) { const s = m.boundingSphere; m.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) < R * 0.7 + 25 + s.radius; }
       for (const m of bushes) { const s = m.boundingSphere; m.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) < R * 0.55 + 55 + s.radius; }
       const cnt = [0, 0, 0, 0]; let pink = 0;
       const a = Math.floor((cam.x - R) / HC), b = Math.floor((cam.x + R) / HC), c = Math.floor((cam.z - R) / HC), d = Math.floor((cam.z + R) / HC);
