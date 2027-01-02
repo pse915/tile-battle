@@ -17,17 +17,18 @@ export function buildCity(scene, world) {
   const SHOP = typeof document === 'undefined' ? null : (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d'); const N = ['편의점', '분식', '카페', '약국', '미용실', '치킨', '부동산', '안경원', '베이커리', '정육점', '꽃집', '세탁소', '김밥천국', '노래연습장', '치과', '수학학원'], BG = ['#1f5fa8', '#c62828', '#2e7d32', '#f2f2ee', '#6a1b9a', '#f9a825', '#263238', '#00838f']; for (let i = 0; i < 16; i++) drawSign(x, (i % 4) * 256, Math.floor(i / 4) * 128 + 32, 256, 64, N[i], 0, [BG[i % 8], i % 8 === 3 || i % 8 === 5 ? '#1d1d1d' : '#ffffff'], i * 77 + 5); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); })();
   // 아파트 동 번호 글자판(101동~116동)
   const DONG = typeof document === 'undefined' ? null : (() => { const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#ecebe6'; x.fillRect(0, 0, 1024, 1024); x.fillStyle = '#2f3b52'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'bold 88px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'; for (let i = 0; i < 16; i++) x.fillText(101 + i + '동', (i % 4) * 256 + 128, Math.floor(i / 4) * 256 + 135); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); })();
+  const TILE = [[0.42, 0.1, 0.05], [0.07, 0.16, 0.3], [0.13, 0.14, 0.15], [0.5, 0.17, 0.05], [0.06, 0.26, 0.16]];
   const AW = [[0.55, 0.1, 0.08], [0.1, 0.32, 0.18], [0.1, 0.2, 0.45], [0.8, 0.6, 0.1], [0.45, 0.45, 0.45], [0.6, 0.3, 0.1]];
   for (const [ck, L] of cells) {
     const far = ck[0] === 'm';
     const P = [], N = [], U = [], B = [], LA = []; let cur = [0, 0, 0, -1];
-    const DP = [], DN = [], DC = [], NP = [], NU = [], SP = [], SU = [];
+    let gb = -1e9; const DP = [], DN = [], DC = [], NP = [], NU = [], SP = [], SU = [];
     // 상가 장식: 벽 위의 점(ox,oz)에서 t(벽 방향), o(바깥) 기준 상자. u0..u1 벽 따라, y0..y1 높이, w0..w1 바깥
     const dq = (a, b, c, d, col) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1; for (const p of [a, b, c, a, c, d]) { DP.push(...p); DN.push(n[0] / l, n[1] / l, n[2] / l); DC.push(...col); } };
     const dbox = (ox, oz, t, o, u0, u1, y0, y1, w0, w1, col, y0f = y0) => {
       const P3 = (u, y, w) => [ox + t[0] * u + o[0] * w, y, oz + t[1] * u + o[1] * w];
       const a = P3(u0, y0, w0), b = P3(u1, y0, w0), c = P3(u1, y0f, w1), d = P3(u0, y0f, w1), A = P3(u0, y1, w0), Bq = P3(u1, y1, w0), C = P3(u1, y1 + y0f - y0, w1), D = P3(u0, y1 + y0f - y0, w1);
-      dq(d, c, C, D, col); dq(c, b, Bq, C, col.map((x) => x * 0.85)); dq(a, d, D, A, col.map((x) => x * 0.85)); dq(D, C, Bq, A, col.map((x) => Math.min(1, x * 1.1))); dq(a, b, c, d, col.map((x) => x * 0.6));
+      dq(d, c, C, D, col); dq(c, b, Bq, C, col.map((x) => x * 0.85)); dq(a, d, D, A, col.map((x) => x * 0.85)); dq(D, C, Bq, A, col.map((x) => Math.min(1, x * 1.1))); if (Math.min(y0, y0f) > gb + 1.2) dq(a, b, c, d, col.map((x) => x * 0.6)); // 눈높이보다 낮은 밑면은 안 보임
     };
     const tri = (a, b, c, ua, ub, uc, d) => {
       const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1;
@@ -46,7 +47,7 @@ export function buildCity(scene, world) {
       let g = h.p, ar = 0; for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length]; ar += a[0] * b[1] - b[0] * a[1]; }
       if (ar > 0) g = [...g].reverse(); ar = Math.abs(ar) / 2;
       const ys = g.map((p) => world.heightAt(p[0], p[1])), lo = Math.min(...ys), hi = Math.max(...ys), yb = Math.max(lerp(lo, hi, 0.6), hi - 2.4) + 0.12;
-      const k = h.kind, lv = Math.max(1, h.lv), H = k > 3 ? 4.5 + lv * 2.2 : lv * (k === 0 || k === 1 ? 2.9 : 3.4) + (k === 1 ? 1.2 : k === 2 || k === 3 ? 0.9 : 0.35), y1 = yb + H, sd = r(), d = [k, sd, 0, H];
+      const k = h.kind, lv = (gb = yb, Math.max(1, h.lv)), H = k > 3 ? 4.5 + lv * 2.2 : lv * (k === 0 || k === 1 ? 2.9 : 3.4) + (k === 1 ? 1.2 : k === 2 || k === 3 ? 0.9 : 0.35), y1 = yb + H, sd = r(), d = [k, sd, 0, H];
       const near = world.roadDist(h.x, h.z) < h.r + 60, fr = !near || far ? null : g.map((a, i) => { // 앞면: 그 벽 앞 3m가 길(코스나 골목)에 더 가까움
         const b = g[(i + 1) % g.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, ox = -(b[1] - a[1]) / l, oz = (b[0] - a[0]) / l, st = map.street ? (x, z) => map.street(x, z) : () => 99;
         const q = world.roadDist(mx, mz); return (q < 30 && world.roadDist(mx + ox * 3, mz + oz * 3) < q - 1.2) || (st(mx + ox * 2, mz + oz * 2) < 7 && st(mx + ox * 2, mz + oz * 2) < st(mx, mz) - 0.8); });
@@ -54,7 +55,7 @@ export function buildCity(scene, world) {
       block(g, lo - 1.5, y1, yb, d, fr);
       const e = (i) => Math.hypot(g[(i + 1) % g.length][0] - g[i][0], g[(i + 1) % g.length][1] - g[i][1]);
       h._hip = false;
-      if (g.length === 4 && k === 0 && lv < 3 && r() < (island ? 0.75 : 0.4) && Math.abs(e(0) - e(2)) < 1 && Math.abs(e(1) - e(3)) < 1) { // 우진각 지붕
+      if (g.length === 4 && k === 0 && lv < 3 && r() < (island ? 0.95 : 0.55) && Math.abs(e(0) - e(2)) < 1 && Math.abs(e(1) - e(3)) < 1) { // 우진각 지붕
         h._hip = true; const q = e(0) >= e(1) ? g : [g[1], g[2], g[3], g[0]], cx = h.x, cz = h.z, o = q.map((p) => { const l = Math.hypot(p[0] - cx, p[1] - cz); return [cx + ((p[0] - cx) * (l + 0.7)) / l, y1 - 0.1, cz + ((p[1] - cz) * (l + 0.7)) / l]; });
         const L0 = Math.max(e(0), e(1)), W0 = Math.min(e(0), e(1)), t = Math.min(0.46, W0 / L0 / 2), mid = (a, b) => [(a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2], m1 = mid(o[1], o[2]), m0 = mid(o[3], o[0]), yr = y1 + W0 * 0.26, R0 = [lerp(m0[0], m1[0], t), yr, lerp(m0[2], m1[2], t)], R1 = [lerp(m1[0], m0[0], t), yr, lerp(m1[2], m0[2], t)], sl = W0 * 0.56;
         tri(o[0], o[1], R1, [0, 0], [L0, 0], [L0, sl], d); tri(o[0], R1, R0, [0, 0], [L0, sl], [0, sl], d); tri(o[2], o[3], R0, [0, 0], [L0, 0], [L0, sl], d); tri(o[2], R0, R1, [0, 0], [L0, sl], [0, sl], d); tri(o[1], o[2], R1, [0, 0], [W0, 0], [W0 / 2, sl], d); tri(o[3], o[0], R0, [0, 0], [W0, 0], [W0 / 2, sl], d);
@@ -75,7 +76,9 @@ export function buildCity(scene, world) {
           const a = g[i], b = g[(i + 1) % g.length], l = e(i); if (l < 2.5) continue;
           const t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; let o = [t[1], -t[0]]; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; if ((mx - cx) * o[0] + (mz - cz) * o[1] < 0) o = [-o[0], -o[1]];
           const rd = world.roadDist(mx, mz), front = rd < 22 && world.roadDist(mx + o[0] * 3, mz + o[1] * 3) < rd;
-          if (!(g.length === 4 && k === 0 && lv < 3 && h._hip)) dbox(a[0], a[1], t, o, -0.05, l + 0.05, y1 - 0.5, y1 + (k === 1 ? 1.1 : 0.85), -0.05, 0.16, pc); // 옥상 난간벽
+          if (!(g.length === 4 && k === 0 && lv < 3 && h._hip)) { const tl = k === 0 && lv < 2 && (island || sd > 0.45) && !h.seen; if (tl) { const c = TILE[Math.floor(sd * 91) % (island ? 5 : 3)]; dbox(a[0], a[1], t, o, -0.5, l + 0.5, y1 + 0.5, y1 + 0.62, -0.7, 0.65, c, y1 - 0.12); dbox(a[0], a[1], t, o, -0.1, l + 0.1, y1 - 0.45, y1 + 0.45, -0.1, 0.03, pc); if (rd < 26) for (let u = -0.4; u < l + 0.4; u += 0.5) dbox(a[0], a[1], t, o, u, u + 0.17, y1 + 0.62, y1 + 0.68, -0.7, 0.67, c, y1); } // 기와를 얹은 처마
+            else { const top = y1 + (k === 1 ? 1.1 : 0.72); dbox(a[0], a[1], t, o, -0.02, l + 0.02, y1 - 0.5, top, -0.12, 0.03, pc); dbox(a[0], a[1], t, o, -0.1, l + 0.1, top, top + 0.1, -0.2, 0.12, wb.map((v) => v * 0.8 + 0.08)); } } // 옥상 난간벽과 덮개돌
+          if (rd < 24) dbox(a[0], a[1], t, o, -0.06, l + 0.06, yb - 1.2, yb + (k === 2 ? 0.05 : 0.3), 0, 0.07, [0.34, 0.33, 0.31]); // 바닥 걸레받이
           if (k === 2 && lv > 1 && rd < 19) { const c = [0.62, 0.64, 0.65]; for (const y of [0.55, 1]) dbox(a[0], a[1], t, o, 0.1, l - 0.1, y1 + 0.85 + y - 0.02, y1 + 0.85 + y + 0.02, -0.06, -0.02, c); for (let u = 0.1; u < l; u += 3.2) dbox(a[0], a[1], t, o, u, u + 0.04, y1 + 0.8, y1 + 1.87, -0.06, -0.02, c); // 옥상 쇠난간
             if (l > 6) for (let q = 0; q < 2 + Math.floor(sd * 3); q++) { const u = 1 + ((sd * 31 + q * 0.37 + i * 0.21) % 1) * (l - 3); dbox(a[0], a[1], t, o, u, u + 0.95, y1 - 0.4, y1 + 0.75 + (q % 2) * 0.5, -1.5, -0.9, [0.8, 0.8, 0.78]); } } // 옥상 실외기
           if (k === 1 && lv >= 4) { // 한국 아파트: 층마다 튀어나온 발코니 슬래브와 유리 난간, 세대 칸막이, 옆면 계단실
@@ -114,6 +117,7 @@ export function buildCity(scene, world) {
             if (op.fr && lv > 1) { const nc = Math.max(1, Math.round(l / 4)), cw = l / nc; for (let q = 0; q <= nc; q++) dbox(a[0], a[1], t, o, Math.max(0, q * cw - 0.22), Math.min(l, q * cw + 0.22), yb + 3.5, y1, 0, 0.55, op.fr); for (let f = 1; f <= lv; f++) dbox(a[0], a[1], t, o, 0, l, yb + f * fh - 0.3, yb + f * fh + 0.12, 0, 0.6, op.fr); } // 창을 두른 틀
             if (op.fin && lv > 1) for (const u of [0, l - 0.5]) dbox(a[0], a[1], t, o, u, u + 0.5, yb + 3.5, y1 + 1.4, 0, 0.7, op.fin); // 양옆 세로 날개벽
             if (op.bal) for (let f = 1; f < lv; f++) { const y = yb + f * fh, nb = Math.max(2, Math.round(l / 4)), bw = l / nb; dbox(a[0], a[1], t, o, 0, l, y - 0.14, y + 0.02, 0, 1.2, [0.55, 0.53, 0.5]); for (let q = 0; q < nb; q++) { dbox(a[0], a[1], t, o, q * bw + 0.1, (q + 1) * bw - 0.1, y + 0.08, y + 1.05, 1.1, 1.17, [0.3, 0.45, 0.47]); dbox(a[0], a[1], t, o, q * bw, q * bw + 0.14, y, y + fh - 0.1, 0, 1.15, op.bal[(f + q) % op.bal.length]); } } // 색 발코니
+            if (op.can) { const D = Math.min(9, rd - 11.5); if (D > 3 && l > 8) { dbox(a[0], a[1], t, o, 0, l, yb + 4.9, yb + 5.9, 0.4, D, [0.9, 0.92, 0.92]); dbox(a[0], a[1], t, o, -0.05, l + 0.05, yb + 5.05, yb + 5.45, 0.35, D + 0.05, op.can); for (const u of [1.5, l - 2]) { dbox(a[0], a[1], t, o, u, u + 0.5, yb - 0.5, yb + 4.9, D * 0.6, D * 0.6 + 0.5, [0.85, 0.87, 0.87]); dbox(a[0], a[1], t, o, u - 0.6, u + 1.1, yb, yb + 1.7, D * 0.6 - 0.1, D * 0.6 + 0.6, op.can); } } } // 주유소 지붕과 주유기
             if (op.tw) dbox(a[0], a[1], t, o, l * 0.12, l * 0.12 + 2.2, yb, y1 + 4.2, 0, 0.9, op.tw); // 간판 기둥
             { const rx = o[1], rz = -o[0]; // 1층 가게 앞: 진열창 유리·문틀·간판판
               for (let q = 0; q < sn; q++) { const u0 = q * sw, u1 = (q + 1) * sw, s2 = (sd * 5.1 + q * 0.61) % 1;

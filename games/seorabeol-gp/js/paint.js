@@ -40,7 +40,7 @@ export function buildPaint(scene, world) {
     for (let s = 140; s < T - 60; s += 260 + r() * 240) { if (!free(s, 70)) continue; const i = p.at(n0 + Math.round(s / p.ds)), town = map.urban ? map.urban(p.x[i], p.z[i]) > 0.3 : false; lanes(s, (dir, R, two) => { const cell = r() < 0.4 ? 3 : town ? 4 : 5; for (const l of two ? [1.7, 4.7] : [1.8]) put(cell, s, R * l, cell === 3 ? 2.4 : 2, 5, dir); }); }
   }
   if (!P.length) return;
-  M ||= mat({ alphaMap: sheet(), color: '#c9c8c2', transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 });
+  M ||= mat({ alphaMap: sheet(), color: '#c9c8c2', transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -16 }, { emis: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .78, .52) * uNight * .35;' });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
   const m = new THREE.Mesh(g, M); m.receiveShadow = true; m.matrixAutoUpdate = false; m.frustumCulled = false; scene.add(m);
 }
