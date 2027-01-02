@@ -4,6 +4,7 @@ import { mat } from './gfx.js';
 import { rng } from './course.js';
 import { buildPaint } from './paint.js';
 import { MODEL_IMS } from './city.js';
+import { planTraffic, setTraffic, buildPosts } from './traffic.js';
 
 const J = 'Jua, "Malgun Gothic", sans-serif', F = '"IBM Plex Sans KR", "Malgun Gothic", sans-serif';
 /** 글자 있는 면들(1024 한 장): 배너 8, 입간판 4, 정류장 광고·노선도. 맨 오른쪽 아래는 흰 칸 */
@@ -20,6 +21,10 @@ function sheet() {
   for (let i = 0; i < 16; i++) ln(264 + i * 16, 708, 264 + i * 16, 860, 5, '#26292b'); for (const y of [716, 842]) ln(256, y, 512, y, 8, '#2b2e30'); ln(260, 700, 260, 860, 9, '#1d2022');
   x.fillStyle = '#8f8c84'; x.fillRect(512, 700, 256, 160); for (let j = 0; j < 8; j++) for (let i = -1; i < 7; i++) { const v = 128 + r() * 34; x.fillStyle = `rgb(${v + 4},${v},${v - 9})`; x.fillRect(Math.max(512, 513 + i * 42 + (j % 2) * 21), 709 + j * 19, 40, 17); } x.fillStyle = '#b3b0a8'; x.fillRect(512, 700, 256, 10); { const g2 = x.createLinearGradient(0, 700, 0, 860); g2.addColorStop(0, 'rgba(40,36,28,.3)'); g2.addColorStop(0.25, 'rgba(0,0,0,0)'); g2.addColorStop(0.7, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(30,32,18,.55)'); x.fillStyle = g2; x.fillRect(512, 700, 256, 160); }
   x.save(); x.beginPath(); x.rect(768, 700, 256, 160); x.clip(); x.fillStyle = '#1b2a14'; x.fillRect(768, 722, 256, 138); for (let i = 0; i < 2600; i++) { const a = r() * 6.28, X = 768 + r() * 256, Y = 712 + Math.pow(r(), 0.9) * 150, k = 1 - (Y - 712) / 240, v = (0.45 + r() * 0.6) * k; x.fillStyle = `rgb(${62 * v + 12},${98 * v + 14},${38 * v + 6})`; x.beginPath(); x.ellipse(X, Y, 6, 2.8, a, 0, 7); x.fill(); } x.restore();
+  // 둥근 표지판(150 칸): 제한 속도 30·50, 주정차 금지, 볼록 거울, 파라솔 줄무늬
+  x.clearRect(0, 866, 600, 158); const ring = (X, bg, rim) => { x.fillStyle = '#fff'; x.beginPath(); x.arc(X + 75, 945, 73, 0, 7); x.fill(); x.fillStyle = rim; x.beginPath(); x.arc(X + 75, 945, 69, 0, 7); x.fill(); x.fillStyle = bg; x.beginPath(); x.arc(X + 75, 945, 53, 0, 7); x.fill(); };
+  ['30', '50'].forEach((s, i) => { ring(i * 150, '#fff', '#c8202a'); x.fillStyle = '#14171a'; x.font = `800 70px ${F}`; x.fillText(s, i * 150 + 75, 949); }); ring(300, '#1c4f9e', '#c8202a'); ln(338, 908, 412, 982, 15, '#c8202a'); ln(412, 908, 338, 982, 15, '#c8202a');
+  ring(450, '#9fb4c2', '#d9731c'); { const q = x.createLinearGradient(0, 892, 0, 998); q.addColorStop(0, '#8fb3d8'); q.addColorStop(0.45, '#dfe8ec'); q.addColorStop(0.52, '#6f7c68'); q.addColorStop(0.7, '#6b6d6e'); q.addColorStop(1, '#4c4e50'); x.fillStyle = q; x.beginPath(); x.arc(525, 945, 56, 0, 7); x.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 const uvOf = (x, y, w, h) => [(x + 1) / 1024, 1 - (y + h - 1) / 1024, (x + w - 1) / 1024, 1 - (y + 1) / 1024], WH = [1000 / 1024, 20 / 1024, 1004 / 1024, 24 / 1024];
@@ -29,6 +34,7 @@ class Bag {
   constructor() { this.P = []; this.N = []; this.C = []; this.U = []; }
   at(x, y, z, a) { this.o = [x, y, z]; this.c = Math.cos(a); this.s = Math.sin(a); return this; }
   quad(p, n, col, uv = WH) { const w = (v, k) => [v[0] * this.c + v[2] * this.s + this.o[0] * k, v[1] + this.o[1] * k, -v[0] * this.s + v[2] * this.c + this.o[2] * k], U = [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]], m = w(n, 0); for (const i of [0, 1, 2, 0, 2, 3]) { this.P.push(...w(p[i], 1)); this.N.push(...m); this.C.push(...col); this.U.push(...U[i]); } }
+  face(w, h, x, y, z, uv) { this.quad([[x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z]], [0, 0, 1], [1, 1, 1], uv); }
   /** 밑 가운데가 (x,y,z)인 상자. front: 앞뒤 면에 붙일 그림 자리 */
   box(w, h, d, x, y, z, col, front) {
     const a = x - w / 2, b = x + w / 2, e = y + h, f = z + d / 2, g = z - d / 2, W = front ? [1, 1, 1] : col;
@@ -50,6 +56,10 @@ const IT = {
   bench(b) { for (let i = 0; i < 4; i++) b.box(1.7, 0.05, 0.09, 0, 0.42, -0.17 + i * 0.115, [0.42, 0.25, 0.14]); for (let i = 0; i < 2; i++) b.box(1.7, 0.1, 0.04, 0, 0.6 + i * 0.15, -0.26, [0.42, 0.25, 0.14]); for (const x of [-0.7, 0.7]) { b.box(0.06, 0.42, 0.42, x, 0, 0, dark); b.box(0.06, 0.85, 0.05, x, 0, -0.29, dark); } },
   bin(b) { b.box(0.42, 0.95, 0.42, 0, 0, 0, [0.3, 0.33, 0.35]); b.box(0.3, 0.16, 0.43, 0, 0.7, 0, dark); b.box(0.48, 0.06, 0.48, 0, 0.95, 0, [0.16, 0.18, 0.2]); },
   cone(b) { b.box(0.38, 0.04, 0.38, 0, 0, 0, [0.75, 0.2, 0.05]); b.cyl(0.14, 0.03, 0.66, 0, 0.04, 0, [0.8, 0.2, 0.05], 8); b.cyl(0.112, 0.082, 0.16, 0, 0.27, 0, [0.9, 0.9, 0.88], 8, false); },
+  sign(b, r) { const i = r() < 0.4 ? 0 : r() < 0.6 ? 1 : 2; b.cyl(0.035, 0.035, 2.9, 0, 0, 0, steel, 6, false); b.face(0.72, 0.72, 0, 2.2, 0.05, uvOf(i * 150, 870, 150, 150)); },
+  mirror(b) { b.cyl(0.05, 0.05, 2.6, 0, 0, 0, [0.8, 0.3, 0.04], 7, false); b.face(1, 1, 0, 2, 0.1, uvOf(450, 870, 150, 150)); b.box(0.3, 0.12, 0.1, 0, 2.4, 0, [0.8, 0.3, 0.04]); },
+  parasol(b, r) { const C = [[0.85, 0.1, 0.12], [0.95, 0.75, 0.08], [0.1, 0.35, 0.7], [0.1, 0.5, 0.3], [0.92, 0.9, 0.86]], o = Math.floor(r() * 5), R = 1.35; b.cyl(0.03, 0.03, 2.3, 0, 0, 0, steel, 6, false); for (let i = 0; i < 8; i++) { const t = (i / 8) * 6.28319, q = ((i + 1) / 8) * 6.28319, m = (t + q) / 2, c = C[(o + (i % 4)) % 5], A = [Math.sin(t) * R, 1.95, Math.cos(t) * R], B = [Math.sin(q) * R, 1.95, Math.cos(q) * R]; b.quad([A, B, [0, 2.5, 0], [0, 2.5, 0]], [Math.sin(m) * 0.4, 0.9, Math.cos(m) * 0.4], c); b.quad([[A[0], 1.78, A[2]], [B[0], 1.78, B[2]], B, A], [Math.sin(m), 0, Math.cos(m)], c); }
+    b.box(1.9, 0.06, 0.8, 0, 0.62, 0, [0.35, 0.5, 0.62]); for (const q of [-0.85, 0.85]) b.box(0.05, 0.62, 0.6, q, 0, 0, gray); for (let i = 0; i < 5; i++) b.box(0.32, 0.14, 0.52, -0.74 + i * 0.37, 0.68, 0, [[0.82, 0.83, 0.8], [0.75, 0.25, 0.12], [0.85, 0.62, 0.2], [0.3, 0.42, 0.2], [0.55, 0.4, 0.28]][Math.floor(r() * 5)]); },
   bollard(b) { b.cyl(0.06, 0.06, 0.85, 0, 0, 0, [0.12, 0.13, 0.14], 8); b.cyl(0.064, 0.064, 0.09, 0, 0.62, 0, [0.85, 0.68, 0.08], 8, false); },
   crates(b, r) { for (let i = 0; i < 5; i++) { const c = [[0.08, 0.25, 0.5], [0.55, 0.1, 0.06], [0.7, 0.55, 0.08], [0.1, 0.35, 0.18]][Math.floor(r() * 4)], x = (i % 2) * 0.55 - 0.27, y = Math.floor(i / 2) * 0.3; b.box(0.5, 0.28, 0.36, x, y, 0, c); b.box(0.42, 0.03, 0.37, x, y + 0.1, 0, c.map((v) => v * 0.5)); } },
   freezer(b) { b.box(1.3, 0.85, 0.68, 0, 0.06, 0, [0.82, 0.84, 0.86]); b.box(1.24, 0.34, 0.01, 0, 0.34, 0.345, [0.12, 0.35, 0.7]); b.box(1.2, 0.03, 0.6, 0, 0.91, 0, [0.25, 0.32, 0.36]); },
@@ -57,7 +67,7 @@ const IT = {
   stop(b) { const f = [0.2, 0.22, 0.24]; for (const x of [-1.9, 0, 1.9]) b.box(0.09, 2.5, 0.09, x, 0, -0.65, f); for (const x of [-1.9, 1.9]) b.box(0.09, 2.5, 0.09, x, 0, 0.5, f); b.box(4.2, 0.12, 1.6, 0, 2.5, -0.05, f); b.box(3.7, 1.6, 0.03, 0, 0.5, -0.65, [0.34, 0.42, 0.44]); b.box(1.1, 1.75, 0.09, -1.25, 0.4, -0.58, f, uvOf(512, 490, 256, 200)); b.box(0.06, 1.8, 1, 1.9, 0.4, -0.08, f); b.quad([[1.86, 0.45, -0.5], [1.86, 0.45, 0.4], [1.86, 2.1, 0.4], [1.86, 2.1, -0.5]], [-1, 0, 0], [1, 1, 1], uvOf(768, 490, 256, 200)); b.box(2.1, 0.07, 0.4, 0.55, 0.44, -0.38, [0.45, 0.28, 0.16]); for (const x of [-0.3, 1.4]) b.box(0.07, 0.44, 0.3, x, 0, -0.38, f); b.cyl(0.045, 0.045, 2.9, 2.75, 0, 0.55, steel, 8); b.box(0.55, 0.6, 0.05, 2.75, 2.3, 0.55, [0.1, 0.3, 0.62], uvOf(512, 490, 256, 200)); },
 };
 // 가게 앞에 놓이는 것과 그냥 길가에 놓이는 것 (되풀이할수록 자주 나옴)
-const SHOPF = ['banner', 'banner', 'aframe', 'aframe', 'planter', 'pot', 'crates', 'freezer', 'scooter', 'bench', 'trash'], PLAIN = ['trash', 'trash', 'cabinet', 'hydrant', 'planter', 'bench', 'bin', 'scooter', 'cone', 'pot'];
+const SHOPF = ['parasol', 'banner', 'banner', 'aframe', 'aframe', 'planter', 'pot', 'crates', 'freezer', 'scooter', 'bench', 'trash'], PLAIN = ['sign', 'mirror', 'trash', 'trash', 'cabinet', 'hydrant', 'planter', 'bench', 'bin', 'scooter', 'cone', 'pot'];
 const PAINT = ['#e9eaea', '#e9eaea', '#f4f4f2', '#16181a', '#16181a', '#4b4f54', '#8d9296', '#8d9296', '#1f2f4c', '#6c1f1c', '#3d4a43', '#b9a98c'];
 
 export async function buildStreet(scene, world, poles = []) {
@@ -84,7 +94,7 @@ export async function buildStreet(scene, world, poles = []) {
           const lot = [0, 1, 2].every((k) => { const q = at(12.6 + k * 1.9); return wall(...q)[0] > 1.35 && street(...q) > 1.2 && world.roadDist(...q) > 11.2 + k * 1.5 && !wet(...q) && Math.abs(gy(...q) - gy(x, z)) < 0.35 && Math.abs(world.heightAt(...q) - gy(...q)) < 0.3; }), [cx, cz] = at(lot ? 14.4 : 9.5, 0), q = lot ? 1.25 : 2.5;
           if (clear(cx, cz, q) && (lot || (r() < 0.85 && [-2.4, 0, 2.4].every((f) => wall(...at(9.5, f))[0] > 1.05 && street(...at(9.5, f)) > 2 && Math.abs(gy(...at(8.6, f)) - gy(...at(10.4, f))) < 0.25)))) { const t = Math.floor(r() * 6), yw = lot ? a + (r() < 0.6 ? Math.PI : 0) + (r() - 0.5) * 0.07 : Math.atan2(p.tx[i], p.tz[i]) + (sg > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.03; cars.push({ x: cx, z: cz, a: yw, t, up: lot ? 0 : 0.14 * Math.min(1, u * 3.2), c: t === 5 ? ['#eceeee', '#eceeee', '#2f5f9a'][Math.floor(r() * 3)] : PAINT[Math.floor(r() * PAINT.length)] }); put(cx, cz, q); }
         }
-        if (r() < (shop ? 0.9 : 0.5)) { const L = shop ? SHOPF : PLAIN, n = L[Math.floor(r() * L.length)], l = n === 'cabinet' || n === 'hydrant' || n === 'cone' || n === 'bin' ? 8 : Math.max(8.1, Math.min(12, 10.4 + d - 0.6)), [X, Z] = at(l); if (wall(X, Z)[0] > 0.25 && street(X, Z) > 1.5 && world.roadDist(X, Z) > 7.7 && clear(X, Z, 0.7)) { add(n, X, Z, a + (n === 'scooter' ? 1.2 + r() * 0.5 : (r() - 0.5) * 0.25)); put(X, Z, 0.7); } }
+        if (r() < (shop ? 0.9 : 0.5)) { const L = shop ? SHOPF : PLAIN, n = L[Math.floor(r() * L.length)], l = n === 'cabinet' || n === 'hydrant' || n === 'cone' || n === 'bin' || n === 'sign' || n === 'mirror' ? 8 : Math.max(8.1, Math.min(12, 10.4 + d - 0.6)), [X, Z] = at(l); if (wall(X, Z)[0] > 0.25 && street(X, Z) > 1.5 && world.roadDist(X, Z) > 7.7 && clear(X, Z, 0.7)) { add(n, X, Z, a + (n === 'sign' || n === 'mirror' ? sg * Math.PI * 0.42 : n === 'scooter' ? 1.2 + r() * 0.5 : (r() - 0.5) * 0.25)); put(X, Z, 0.7); } }
       }
     }
     // 길과 땅 사이 울타리: 집·밭·학교 앞을 따라 이어짐. 가게 앞과 골목 어귀는 비움
@@ -103,18 +113,19 @@ export async function buildStreet(scene, world, poles = []) {
   }
   const M = mat({ map: sheet(), vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, alphaTest: 0.3 }, { color: 'diffuseColor.rgb *= .84 + .26 * texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .4).g;' });
   for (const [k, b] of cells) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.N, 3)); g.setAttribute('color', new THREE.Uint8BufferAttribute(b.C.map((v) => Math.round(Math.min(1, v) * 255)), 3, true)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.U, 2)); g.computeBoundingSphere(); const m = new THREE.Mesh(g, M); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); SMALL.push(m); }
-  try { await parked(scene, world, cars, gy); } catch (e) { console.warn('세워 둔 차', e); }
+  setTraffic([]); world.posts = buildPosts(scene, world); for (const m of world.posts?.list || []) SMALL.push(m);
+  try { await parked(scene, world, cars, gy); setTraffic(await parked(scene, world, planTraffic(world), gy, true)); } catch (e) { console.warn('길가 차', e); }
   buildPaint(scene, world);
   world.streetStat = { items: used.length, cars: cars.length };
 }
 const SMALL = [];
 /** 작은 물건은 멀면 안 그림 */
-export function cullStreet(camera, R) { for (const m of SMALL) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - camera.position.x, s.center.z - camera.position.z) < R + s.radius; } }
+export function cullStreet(camera, R) { for (const m of SMALL) { const s = m.boundingSphere || m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - camera.position.x, s.center.z - camera.position.z) < R + s.radius; } }
 export const clearStreet = () => { SMALL.length = 0; };
 
 let PARK = null;
-async function parked(scene, world, cars, gy) {
-  if (!cars.length) return;
+async function parked(scene, world, cars, gy, moving) {
+  const made = []; if (!cars.length) return made;
   if (!PARK) { const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'), { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js'); const g = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(new URL('../models/parked.glb', import.meta.url).href)).scene; g.updateMatrixWorld(true); PARK = []; g.traverse((m) => m.isMesh && PARK.push(m)); }
   const M = mat({ roughness: 0.35, metalness: 0.15 }, {
     vh: 'attribute vec4 _col; varying vec4 vC; varying vec3 vP;', v: 'vC = vec4(_col.rgb * _col.rgb, _col.a); vP = vec3(1.);\n#ifdef USE_INSTANCING_COLOR\n vP = instanceColor;\n#endif',
@@ -126,6 +137,7 @@ async function parked(scene, world, cars, gy) {
     const L = cars.filter((c) => c.t === t >> 1), lod = t & 1; if (!L.length) return; const im = new THREE.InstancedMesh(m.geometry, M, L.length), cols = new Float32Array(L.length * 3), y = [];
     L.forEach((c, i) => { const f = [Math.sin(c.a) * 1.4, Math.cos(c.a) * 1.4], h0 = gy(c.x + f[0], c.z + f[1]), h1 = gy(c.x - f[0], c.z - f[1]); y[i] = (h0 + h1) / 2 + (c.up || 0); o.position.set(c.x, y[i] + 0.02, c.z); o.rotation.set(-Math.atan2(h0 - h1, 2.8), c.a, 0, 'YXZ'); o.updateMatrix(); im.setMatrixAt(i, A.multiplyMatrices(o.matrix, m.matrixWorld)); C.set(c.c).toArray(cols, i * 3); });
     im.instanceColor = new THREE.InstancedBufferAttribute(cols, 3); im.castShadow = !(t & 1); im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
-    im.userData.all = im.instanceMatrix.array.slice(); im.userData.cols = cols.slice(); if (lod) { im.userData.min = 30; im.userData.max = 240; } else im.userData.max = 30; im.userData.ball = Float32Array.from(L.flatMap((c, i) => [c.x, y[i] + 0.8, c.z, 2.8])); MODEL_IMS.push(im);
+    im.userData.all = im.instanceMatrix.array.slice(); im.userData.cols = cols.slice(); if (lod) { im.userData.min = 30; im.userData.max = 240; } else im.userData.max = 30; im.userData.ball = Float32Array.from(L.flatMap((c, i) => [c.x, y[i] + 0.8, c.z, 2.8])); MODEL_IMS.push(im); if (moving) made.push({ im, cars: L, base: m.matrixWorld });
   });
+  return made;
 }

@@ -71,7 +71,7 @@ export async function buildLand(scene, world, onStep) {
       cool = max(cool, vMix.x * smoothstep(.05, .13, chr / max(al + .1, .1) * .35) * step(a.g, max(a.r, a.b) * 1.02)); // 붉은·파란 지붕이 땅에 번진 색
       a = mix(a, al * mix(vec3(1.02, 1.1, .6), vec3(1.25, 1.12, .8), smoothstep(.05, .2, al)), cool * .85 * (1. - vMix.x)); // 항공사진의 푸르스름한 그늘진 숲·풀을 눈으로 본 색으로
       a = mix(a, vec3(.2, .195, .18) * (.75 + .5 * texture2D(uNoise, vW.xz * .09).g), cool * vMix.x * smoothstep(900., 250., vd) * smoothstep(.9, .97, vUp) * .9); // 시내: 지붕·바다가 찍힌 자국은 시멘트 바닥으로
-      { float sl = smoothstep(.96, .84, vUp) * (1. - vMix.x) * smoothstep(40., 160., vd); vec2 gx = dFdx(vW.xz), gy = dFdy(vW.xz); if (sl > .01) { vec4 f1 = textureGrad(uNoise, vW.xz * .035 + vW.y * .02, gx * .035, gy * .035), f2 = textureGrad(uNoise, vW.xz * .012, gx * .012, gy * .012); a = mix(a, mix(uGrassA, uFloor, .35) * (.35 + 1.1 * f1.b * (.5 + f1.g)) * (.8 + .5 * f2.g), sl * .78); } } // 산비탈은 나무 꼭대기가 뭉친 숲으로
+      { float sl = max(smoothstep(.96, .84, vUp), vMix.y) * (1. - vMix.x) * smoothstep(40., 170., vd); vec2 gx = dFdx(vW.xz), gy = dFdy(vW.xz); if (sl > .01) { vec4 f1 = textureGrad(uNoise, vW.xz * .035 + vW.y * .02, gx * .035, gy * .035), f2 = textureGrad(uNoise, vW.xz * .012, gx * .012, gy * .012); a = mix(a, mix(uGrassA, uFloor, .35) * (.35 + 1.1 * f1.b * (.5 + f1.g)) * (.8 + .5 * f2.g), sl * .82); vec2 cp = vW.xz * .016 + vW.y * vec2(.011, -.007), ld = normalize(uSun.xz + 1e-4) * .011; float rl = textureGrad(uNoise, cp, gx * .016, gy * .016).r - textureGrad(uNoise, cp + ld, gx * .016, gy * .016).r; a *= 1. + clamp(rl * 5., -.62, .9) * sl; } } // 산비탈은 나무 꼭대기가 뭉친 숲으로
       a *= mix(min(1., .2 / max(al, .01)), 1., max(vMix.x, smoothstep(100., 500., vd))); near = smoothstep(110., 14., vd) * (1. - .75 * vMix.x);
       float L = dot(diffuseColor.rgb, vec3(.33)), det = clamp(L / max(dot(a, vec3(.33)), .02), .7, 1.35);
       diffuseColor.rgb = mix(diffuseColor.rgb, a * mix(1., det, near * .5), e * mix(.92 - .62 * near, .12, vMix.a * smoothstep(130., 50., vd))); }` : '';
@@ -186,7 +186,7 @@ function farHills(group, map, x0, z0, x1, z1) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setIndex(idx);
-  const m = new THREE.Mesh(g, mat({ roughness: 1 }, { fh: 'uniform vec3 uFloor, uGrassA;', color: 'diffuseColor.rgb = mix(uFloor, uGrassA, texture2D(uNoise, vW.xz * .004).g) * (.35 + .5 * texture2D(uNoise, vW.xz * .02).r);' })); m.renderOrder = 2;
+  const m = new THREE.Mesh(g, mat({ roughness: 1 }, { fh: 'uniform vec3 uFloor, uGrassA;', color: 'vec2 cp = vW.xz * .0052 + vW.y * .003; diffuseColor.rgb = mix(uFloor, uGrassA, texture2D(uNoise, vW.xz * .004).g) * (.35 + .5 * texture2D(uNoise, vW.xz * .02).r) * (1. + clamp((texture2D(uNoise, cp).r - texture2D(uNoise, cp + normalize(uSun.xz + 1e-4) * .008).r) * 5., -.5, .8));' })); m.renderOrder = 2;
   m.frustumCulled = false;
   group.add(m);
 }

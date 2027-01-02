@@ -6,6 +6,7 @@ import { G, SEASONS, TIMES, makeNoise } from './gfx.js';
 import { buildLand, LOD, CELL_LOD } from './land.js';
 import { cullModels, modelDetail } from './city.js';
 import { cullStreet } from './street.js';
+import { moveTraffic } from './traffic.js';
 import { buildSky, buildWater } from './skywater.js';
 import { buildFoliage } from './foliage.js';
 import { buildCoastal } from './coastal.js';
@@ -362,6 +363,7 @@ function frame(ms) {
   proj.copy(camera.position).addScaledVector(sd, 1000).project(camera); const sv = proj.z < 1 ? clamp(1.35 - Math.max(Math.abs(proj.x), Math.abs(proj.y)), 0, 1) : 0;
   post.u.sun.value.set(proj.x / 2 + 0.5, proj.y / 2 + 0.5, quality > 0 && G.uNight.value < 0.5 && dim < 0.2 ? sv : 0);
   post.u.blur.value = S.shake && live ? clamp((Math.abs(me.b.vx) - 18) / 70, 0, 1) * (camMode ? 0.115 : 0.03) : 0; post.u.vp.value.set(0.5, 0.52);
+  moveTraffic(now, camera.position.x, camera.position.z); if (world.posts) world.posts.u.uPc.value.forEach((v, i) => { const c = cars[i]; c?.m.root.visible ? v.copy(c.m.root.position) : v.set(1e6, 0, 1e6); });
   cullModels(camera, LOD.R); cullStreet(camera, Math.min(260, LOD.R * 0.55)); renderer.shadowMap.needsUpdate = quality >= 2 || (++frameN & 1) === 0 || !sun.shadow.map; // 낮은 화질에선 그림자를 한 프레임 걸러 그림
   gpuT?.begin();
   if (Q[quality].refl && sun.shadow.map) water.reflect(renderer, scene, camera, [fx.pts, trees.grass.m].filter(Boolean)); else water.off();
