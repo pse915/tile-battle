@@ -24,7 +24,7 @@ vec3 groundCol(vec3 w, vec4 m, float up, out float h){
   float row = smoothstep(.25, .75, abs(fract(p.x * .4 + p.y * .12) - .5) * 2.);
   vec3 fi = mix(vec3(.2, .13, .07) * ps, uFieldA * 1.1 * pg, row * (.5 + .5 * c.r));
   vec3 pv = uPave * mix(vec3(dot(pp, vec3(.33))), pp, .5) * (.8 + .3 * b.g);
-  if (k * m.x > .3) { // 마당·주차장: 땜질한 아스팔트와 콘크리트가 섞이고, 금·이음매·기름때가 있음
+  if (k * m.x > .3 && distance(w, cameraPosition) < 220.) { // 마당·주차장: 땜질한 아스팔트와 콘크리트가 섞이고, 금·이음매·기름때가 있음
     vec2 q = mat2(.86, .51, -.51, .86) * p; float f = max(length(X.xz), length(Y.xz)), nr = smoothstep(.35, .06, f), as = smoothstep(.47, .5, a.g + (b.r - .5) * .05), pl = dot(pp, vec3(.33));
     vec2 jq = abs(fract(q / 3.6) - .5) * 3.6; float jt = smoothstep(1.77 - f, 1.79, max(jq.x, jq.y)), cr = smoothstep(.014, .003, abs(b.g - .5)) * smoothstep(.45, .6, a.r + c.b * .2);
     pv = mix(pv * (.92 + .16 * step(.5, fract(dot(floor(q / 3.6), vec2(.37, .61))))) * (1. - .42 * jt * nr), vec3(.135, .138, .145) * (.62 + .5 * pl) * (.82 + .4 * b.g) * (.9 + .25 * c.r), as * .85);

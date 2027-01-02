@@ -131,7 +131,7 @@ export function facade() {
         if (tz.x > 0. && k < 3.5 && (mt < 2.5 || mt > 5.5 && mt < 6.5 || flatP)) { vec2 tg = vF / tz, tf = abs(fract(tg) - .5), tw = max(vec2(.012) / tz, abs(fwidth(vF)) / tz * .75); float jt = max(smoothstep(.5 - tw.x * 2., .5 - tw.x * .5, tf.x), smoothstep(.5 - tw.y * 2., .5 - tw.y * .5, tf.y)), fd = 1. - smoothstep(.2, .6, max(tw.x, tw.y)); pw *= 1. - .22 * jt * fd; pw *= 1. + (hh(floor(tg.x) * 1.7 + floor(tg.y) * 7.3 + s) - .5) * .13 * fd;
           vec2 tl = vec2(hh(floor(tg.x) * 3.1 + floor(tg.y) * 5.7 + s), hh(floor(tg.x) * 8.3 + floor(tg.y) * 2.9 + s)) - .5; gN += (sign(fract(tg) - .5) * smoothstep(.5 - .014 / tz - abs(fwidth(vF)) / tz, vec2(.5), tf) * .16 * smoothstep(.02, .006, px) + tl * (mt < 2.5 ? .05 : .02)) * fd; } // 판 모서리의 둥글림과 조금씩 다른 기울기
       }
-      float gri = 1., old_ = .35 + .65 * hh(s * 5.9); if (vTop < .15) { float ld = (H - vF.y) / 3.6; gri -= .6 * old_ * wl(vec2(vF.x / 3.3 + s * 9., -clamp(ld, .02, .97)), fx / 3.3, fy / 3.6, 1., 0).g * (mt > 1.5 && mt < 2.5 || flatP ? .55 : 1.); } // 빗물 자국
+      float gri = 1., old_ = .35 + .65 * hh(s * 5.9); if (vTop < .15) { float ld = (H - vF.y) / 3.6; gri -= .6 * old_ * (ld > .97 ? 0. : px > .3 ? .5 * smoothstep(.9, .1, ld) : wl(vec2(vF.x / 3.3 + s * 9., -max(ld, .02)), fx / 3.3, fy / 3.6, 1., 0).g) * (mt > 1.5 && mt < 2.5 || flatP ? .55 : 1.); } // 빗물 자국
       { vec4 wb = texture2D(uNoise, vec2(vW.x + vW.z, vW.y * 1.3) * .045); gri *= 1. - .16 * smoothstep(.45, .75, wb.r) * old_; } // 오래된 벽의 큰 얼룩
       vec3 col = wall * pw * mix(vec3(.5, .48, .42), vec3(1.), gri) * (.96 + .14 * n); if (gri < 1.) gRo = mix(.95, gRo, gri);
       if (vTop > .975) { // 옥상: 초록 방수 칠이 흔함
@@ -160,7 +160,7 @@ export function facade() {
         if (!apt && st < 1.5) { float pu = back > .5 ? abs(vF.x - len * (.2 + .6 * s2)) : min(abs(vF.x - .18), abs(vF.x - len + .18)), pw1 = smoothstep(.055 + px, .055, pu); col = mix(col, vec3(.4, .4, .39) * (.6 + .5 * smoothstep(.06, .0, pu)), pw1 * (1. - far)); col *= 1. - .3 * smoothstep(.16, .05, pu) * (1. - pw1) * (1. - far); }
         vec2 z = o.zw - o.xy, q = p - o.xy; float e = px * .7, in_ = smoothstep(-e, e, q.x) * smoothstep(-e, e, q.y) * smoothstep(-e, e, z.x - q.x) * smoothstep(-e, e, z.y - q.y) * ok;
         // 창턱과 창 위 그늘
-        if (!g0 && ok > .5) { float sl = step(-.06, q.x) * step(q.x, z.x + .06); col = mix(col, wall * 1.12, sl * smoothstep(-.1 - e, -.1, q.y) * step(q.y, 0.) * (1. - far) * step(st, 1.5)); if (q.y < -.1 && q.y > -1.3 && st < 1.5) col *= mix(vec3(1.), vec3(.5, .48, .43), sl * old_ * .8 * wl(vec2(vF.x / 2.1 + id * 5., -(-.1 - q.y) / 1.25), fx / 2.1, fy / 1.25, 1., 0).g); } // 창턱 밑으로 흐른 얼룩
+        if (!g0 && ok > .5) { float sl = step(-.06, q.x) * step(q.x, z.x + .06); col = mix(col, wall * 1.12, sl * smoothstep(-.1 - e, -.1, q.y) * step(q.y, 0.) * (1. - far) * step(st, 1.5)); if (q.y < -.1 && q.y > -1.3 && st < 1.5 && px < .12) col *= mix(vec3(1.), vec3(.5, .48, .43), sl * old_ * .8 * wl(vec2(vF.x / 2.1 + id * 5., -(-.1 - q.y) / 1.25), fx / 2.1, fy / 1.25, 1., 0).g); } // 창턱 밑으로 흐른 얼룩
         if (in_ > .003) {
           vec3 Nw = normalize(vNw), Tw = vec3(Nw.z, 0., -Nw.x), V = normalize(vW - cameraPosition), vt = vec3(dot(V, Tw), V.y, max(-dot(V, Nw), .06));
           vec2 pr = vt.xy / vt.z, g = q + pr * dp * (1. - far); vec2 lo = step(vec2(0.), g) * step(g, z); float hit = lo.x * lo.y;

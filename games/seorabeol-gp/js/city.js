@@ -14,7 +14,7 @@ export function buildCity(scene, world) {
   const M = facade();
   for (const h of map.houses) { const k = Math.floor(h.x / 420) + ',' + Math.floor(h.z / 420), mk = modelSlot(world, h, slots, k) ? 'm' + k : k; (cells.get(mk) || cells.set(mk, []).get(mk)).push(h); } // m으로 시작: 모델로 바뀐 건물(멀 때만 보이는 단순한 모양)
   const DM = mat({ vertexColors: true, roughness: 0.78, side: THREE.DoubleSide }, { vh: 'varying vec3 vNd;', v: 'vNd = normal;', fh: WALL + 'varying vec3 vNd; vec4 dW;', // 장식 부품: 콘크리트 결과 물때
-    color: 'vec3 dn = abs(vNd); vec2 dq = dn.y > .6 ? vW.xz : vec2(dn.x > dn.z ? vW.z : vW.x, vW.y); dW = wl(dq, dFdx(dq), dFdy(dq), 2.3, 4); diffuseColor.rgb *= (.7 + .3 * dW.r) * (.86 + .24 * texture2D(uNoise, dq * .23).g) * (1. - .28 * texture(uWl, vec3(dq.x / 2.7, dq.y / 3.1, 0.)).g * step(dn.y, .6));',
+    color: 'vec3 dn = abs(vNd); vec2 dq = dn.y > .6 ? vW.xz : vec2(dn.x > dn.z ? vW.z : vW.x, vW.y); vec2 dx = dFdx(dq), dy = dFdy(dq); dW = vec4(1., .2, 0., 0.); float dl = .2; if (length(vViewPosition) < 70.) { dW = wl(dq, dx, dy, 2.3, 4); dl = dn.y > .6 ? 0. : textureGrad(uWl, vec3(dq.x / 2.7, dq.y / 3.1, 0.), dx / 2.7, dy / 2.7).g; } diffuseColor.rgb *= (.7 + .3 * dW.r) * (.86 + .24 * texture2D(uNoise, dq * .23).g) * (1. - .28 * dl);',
     normal: 'normal = normalize(normal + (viewMatrix * vec4(dn.y > .6 ? vec3(dW.b, 0., dW.a) : dn.x > dn.z ? vec3(0., dW.a, dW.b) : vec3(dW.b, dW.a, 0.), 0.)).xyz * .6);' });
   // 상가 간판판(가게 이름 16가지, 바탕색 여러 가지)
   const SHOP = typeof document === 'undefined' ? null : (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d'); const N = ['편의점', '분식', '카페', '약국', '미용실', '치킨', '부동산', '안경원', '베이커리', '정육점', '꽃집', '세탁소', '김밥천국', '노래연습장', '치과', '수학학원'], BG = ['#1f5fa8', '#c62828', '#2e7d32', '#f2f2ee', '#6a1b9a', '#f9a825', '#263238', '#00838f']; for (let i = 0; i < 16; i++) drawSign(x, (i % 4) * 256, Math.floor(i / 4) * 128 + 32, 256, 64, N[i], 0, [BG[i % 8], i % 8 === 3 || i % 8 === 5 ? '#1d1d1d' : '#ffffff'], i * 77 + 5); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); })();
@@ -49,7 +49,7 @@ export function buildCity(scene, world) {
       cur = h.look || [0, 0, 0, -1];
       let g = h.p, ar = 0; for (let i = 0; i < g.length; i++) { const a = g[i], b = g[(i + 1) % g.length]; ar += a[0] * b[1] - b[0] * a[1]; }
       if (ar > 0) g = [...g].reverse(); ar = Math.abs(ar) / 2;
-      const ys = g.map((p) => world.heightAt(p[0], p[1])), lo = Math.min(...ys), hi = Math.max(...ys), yb = Math.max(lerp(lo, hi, 0.6), hi - 2.4) + 0.12;
+      const ys = g.map((p) => world.heightAt(p[0], p[1])), lo = Math.min(...ys), hi = Math.max(...ys), yb = baseY(world, g);
       const k = h.kind, lv = (gb = yb, Math.max(1, h.lv)), H = k > 3 ? 4.5 + lv * 2.2 : lv * (k === 0 || k === 1 ? 2.9 : 3.4) + (k === 1 ? 1.2 : k === 2 || k === 3 ? 0.9 : 0.35), y1 = yb + H, sd = r(), d = [k, sd, 0, H];
       const near = world.roadDist(h.x, h.z) < h.r + 60, fr = !near || far ? null : g.map((a, i) => { // 앞면: 그 벽 앞 3m가 길(코스나 골목)에 더 가까움
         const b = g[(i + 1) % g.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, ox = -(b[1] - a[1]) / l, oz = (b[0] - a[0]) / l, st = map.street ? (x, z) => map.street(x, z) : () => 99;
@@ -192,7 +192,7 @@ function modelSlot(world, h, slots, ck) {
   const fh = k === 2 || k === 3 ? 3.4 : k > 3 ? 2.2 : 2.9, H = k > 3 ? 4.5 + lv * 2.2 : lv * fh + 0.9, ms = MODELS[name], q = H / ms[1];
   const n = Math.max(1, Math.round(f.w / (ms[0] * q))), w1 = f.w / n, rw = w1 / (ms[0] * q), rd = f.d / (ms[2] * q);
   if (rw < 0.55 || rw > 1.8 || rd < 0.4 || rd > 2.4) return false; // 너무 늘이거나 줄여야 하면 원래대로
-  const y = Math.max(lerp(lo, hi, 0.6), hi - 2.4) + 0.05, rot = Math.atan2(f.dx, f.dz), tx = f.dz, tz = -f.dx;
+  const y = baseY(world, g) - 0.07, rot = Math.atan2(f.dx, f.dz), tx = f.dz, tz = -f.dx;
   for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * w1; slots.push({ name, ck, x: mx + tx * o, z: mz + tz * o, y, rot, w: w1, d: f.d, h: H, lo }); }
   // 실제 간판은 모델 앞면에
   const fx = mx + f.dx * f.d / 2, fz = mz + f.dz * f.d / 2; h._front = { a: [fx - tx * f.w / 2, fz - tz * f.w / 2], b: [fx + tx * f.w / 2, fz + tz * f.w / 2], nx: f.dx, nz: f.dz, L: f.w, yb: y };
@@ -381,8 +381,12 @@ const SIGN_C = [
   [['#1d3b6e', '#ffffff'], ['#ece8df', '#1d3b6e'], ['#5a3b22', '#f4e8cf']], // 학교·관공서·아파트 이름판
 ];
 const hashS = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
-/** 건물 바닥 높이 (buildCity와 같은 셈) */
-const baseY = (world, g) => { const ys = g.map((p) => world.heightAt(p[0], p[1])), lo = Math.min(...ys), hi = Math.max(...ys); return Math.max(lerp(lo, hi, 0.6), hi - 2.4) + 0.12; };
+/** 건물 바닥 높이. 길이 둑처럼 높으면 길 쪽 벽 앞 땅에 맞춰 올려 가게 앞이 묻히지 않게 함 */
+export const baseY = (world, g) => {
+  const ys = g.map((p) => world.heightAt(p[0], p[1])), lo = Math.min(...ys), hi = Math.max(...ys), y = Math.max(lerp(lo, hi, 0.6), hi - 2.4); let cx = 0, cz = 0, b = 45, f = -1e9; for (const p of g) (cx += p[0] / g.length), (cz += p[1] / g.length);
+  for (let i = 0; i < g.length; i++) { const p = g[i], q = g[(i + 1) % g.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 2.4) continue; let nx = (q[1] - p[1]) / L, nz = -(q[0] - p[0]) / L; const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2; if (nx * (mx - cx) + nz * (mz - cz) < 0) (nx = -nx), (nz = -nz); const x = mx + nx * 1.2, z = mz + nz * 1.2, d = world.roadDist(x, z); if (d < b) (b = d), (f = world.heightAt(x, z)); }
+  return Math.max(y, Math.min(f, y + 2.6)) + 0.12;
+};
 export function buildSigns(scene, world) {
   const { map } = world, list = [...map.houses, ...(map.hanok || []).map((q) => q.src)].filter((h) => h.shops?.length && world.roadDist(h.x, h.z) < h.r + 70);
   if (!list.length) return 0;
