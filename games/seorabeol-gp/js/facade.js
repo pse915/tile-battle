@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mat } from './gfx.js';
 import { rng } from './course.js';
-import { PHOTO } from './photo.js';
+import { PHOTO, WALL } from './photo.js';
 import { AERU } from './land.js';
 
 const F = '"IBM Plex Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif', J = 'Jua, "Malgun Gothic", sans-serif';
@@ -97,14 +97,14 @@ export function facade() {
     uniforms: { uFa: { value: AT[0] }, uFm: { value: AT[1] }, ...AERU },
     vh: 'attribute vec4 aB; attribute vec4 aL; flat varying vec4 vB; flat varying vec4 vL; varying vec2 vF; flat varying vec3 vNw;', v: 'vB = aB; vL = aL; vF = uv; vNw = normal;',
     // flat: 씨앗 값이 화면에서 미세하게 흔들리면 난수가 튀어 벽에 점이 생김
-    fh: PHOTO + /* glsl */ `flat varying vec4 vB; flat varying vec4 vL; varying vec2 vF; flat varying vec3 vNw; uniform sampler2D uFa, uFm; uniform sampler2D uAer; uniform vec4 uAB; uniform float uAerOn; float gGl, gWin; vec3 gIn, gRf;
+    fh: PHOTO + WALL + /* glsl */ `flat varying vec4 vB; flat varying vec4 vL; varying vec2 vF; flat varying vec3 vNw; uniform sampler2D uFa, uFm; uniform sampler2D uAer; uniform vec4 uAB; uniform float uAerOn; float gGl, gWin, gRo; vec3 gIn, gRf; vec2 gN;
       float hh(float n){ return fract(sin(n * 91.345) * 47453.5453); }
       vec3 phb(vec2 p, vec2 dx, vec2 dy, float s, int l){ return mix(lin(textureGrad(uPh, vec3(p / s, float(l)), dx / s, dy / s).rgb) / phM[l], vec3(1.), phF(dx / s, dy / s)); } // 벽돌은 돌려 겹치지 않음
       vec3 pick(float s, vec3 a, vec3 b, vec3 c, vec3 d){ return s < .3 ? a : s < .55 ? b : s < .8 ? c : d; }
       // 그림판 한 칸: o 왼쪽 위, z 크기(0~1), q 칸 안 자리(왼쪽 아래 0,0)
       vec4 cellT(vec2 o, vec2 z, vec2 q, vec2 dx, vec2 dy){ vec2 c = o + vec2(clamp(q.x, .008, .992), clamp(1. - q.y, .008, .992)) * z; dx *= z * vec2(1., -1.); dy *= z * vec2(1., -1.); return vec4(textureGrad(uFa, c, dx, dy).rgb, textureGrad(uFm, c, dx, dy).r); }`,
     color: /* glsl */ `
-      gGl = 0.; gWin = 0.; gIn = vec3(0.); gRf = vec3(0.); float k = vB.x, s = fract(vB.y), back = step(1.5, vB.y), len = vB.z, H = vB.w, n = texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .11).g, s2 = hh(s * 7.1), s3 = hh(s * 13.7), vTop = vNw.y;
+      gGl = 0.; gWin = 0.; gRo = .88; gN = vec2(0.); gIn = vec3(0.); gRf = vec3(0.); float k = vB.x, s = fract(vB.y), back = step(1.5, vB.y), len = vB.z, H = vB.w, n = texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .11).g, s2 = hh(s * 7.1), s3 = hh(s * 13.7), vTop = vNw.y;
       float px = max(fwidth(vF.x), fwidth(vF.y)), far = smoothstep(.25, 1.1, px); vec2 fx = dFdx(vF), fy = dFdy(vF);
       vec3 wall; bool tall = H > 14. && k > 1.5 && k < 3.5;
       if (k < .5) wall = pick(s, vec3(.72, .69, .62), vec3(.62, .55, .44), vec3(.5, .25, .17), vec3(.66, .7, .7));
@@ -116,19 +116,24 @@ export function facade() {
       bool own = vL.w > -.5; float mt = vL.w; // 로드뷰로 적은 모습: 1 칠, 2 타일, 3 벽돌, 4 나무, 5 유리, 6 돌, 7 패널
       if (own) wall = mix(vec3(dot(vL.rgb, vec3(.33))), vL.rgb, .72); else wall *= .9 + .2 * hh(s * 23.1);
       if (!own) mt = tall ? (s2 < .6 ? 6. : 7.) : k > 1.5 && k < 2.5 && s >= .55 ? (s2 < .5 ? 2. : 6.) : 1.;
-      bool bk = own ? abs(mt - 3.) < .5 : wall.r > wall.b * 2.2; vec3 pw = bk ? phb(vF, fx, fy, 1.5, 5) : phg(vF, fx, fy, 3.6, 6); if (bk && !own) wall = mix(wall, vec3(.4, .2, .125), .5);
-      if (own || mt > 1.5 && !bk) { pw = mix(pw, vec3(dot(pw, vec3(.333))), .85); pw = mix(vec3(1.), pw / max(.35, dot(pw, vec3(.333))) * .92, .8); }
+      bool bk = own ? abs(mt - 3.) < .5 : wall.r > wall.b * 2.2; vec3 pw; bool flatP = mt > 6.5 && mt < 7.5 && k < 3.5 && H > 5.; // 층 있는 건물의 금속판은 골이 없는 판
+      if (bk) pw = phb(vF, fx, fy, 1.5, 5);
+      else { int wi = k > 3.5 || mt > 6.5 && !flatP ? 3 : mt < 1.5 || flatP ? 0 : mt < 2.5 ? 4 : mt < 4.5 ? 2 : mt < 5.5 ? 4 : 1; vec4 w4 = wl(vF + s * 7., fx, fy, wi == 0 ? 2.6 : wi == 1 ? 1.5 : wi == 2 ? 1.7 : wi == 3 ? 2.1 : 3.4, wi);
+        pw = vec3(wi == 1 ? mix(1., w4.r, .6) : wi == 2 ? mix(1., w4.r, .8) : flatP ? mix(1., w4.r, .35) : w4.r); gN = w4.ba * (flatP || mt > 1.5 && mt < 2.5 ? .15 : 1.); gRo = wi == 3 || flatP ? .42 : wi == 1 ? .4 : mt > 1.5 && mt < 2.5 ? .22 : wi == 2 ? .62 : .88; }
+      if (bk && !own) wall = mix(wall, vec3(.4, .2, .125), .5);
       if (k > .5 && k < 1.5) pw = mix(vec3(1.), pw, .4); // 아파트: 고르게 칠한 벽
       if (bk && vTop < .15) { // 벽돌 한 장 한 장: 장마다 구운 색이 다르고 줄눈은 옅은 회색
         vec2 tz = vec2(.23, .078), tg = vF / tz; tg.x += .5 * mod(floor(tg.y), 2.); vec2 tf = abs(fract(tg) - .5), tw = abs(fwidth(vF)) / tz; float fd = 1. - smoothstep(.25, .9, max(tw.x, tw.y)), jt = max(smoothstep(.45 - tw.x, .47 + tw.x, tf.x), smoothstep(.39 - tw.y, .43 + tw.y, tf.y)), hb = hh(floor(tg.x) * 1.37 + floor(tg.y) * 7.91 + s);
-        pw = mix(vec3(1.), pw, .5) * mix(1., .72 + .56 * hb, fd); wall = mix(wall, vec3(dot(wall, vec3(.33))) * 1.35 + .05, jt * fd * .7); }
+        pw = mix(vec3(1.), pw, .5) * mix(1., .72 + .56 * hb, fd); wall = mix(wall, vec3(dot(wall, vec3(.33))) * 1.35 + .05, jt * fd * .7);
+        gN = (sign(fract(tg) - .5) * smoothstep(vec2(.44, .36), vec2(.5, .47), tf) * .3 + (vec2(hb, hh(hb * 77.)) - .5) * .1) * fd; }
       if (!bk) { // 타일·돌판·패널의 줄눈: 판마다 밝기가 조금씩 다름
         vec2 tz = mt < 1.5 ? vec2(0.) : mt < 2.5 ? vec2(.3, .1) : mt < 6.5 ? vec2(.9, .6) : vec2(1.2, 3.4);
-        if (tz.x > 0. && (mt < 2.5 || mt > 5.5)) { vec2 tg = vF / tz, tf = abs(fract(tg) - .5), tw = max(vec2(.012) / tz, abs(fwidth(vF)) / tz * .75); float jt = max(smoothstep(.5 - tw.x * 2., .5 - tw.x * .5, tf.x), smoothstep(.5 - tw.y * 2., .5 - tw.y * .5, tf.y)), fd = 1. - smoothstep(.2, .6, max(tw.x, tw.y)); pw *= 1. - .22 * jt * fd; pw *= 1. + (hh(floor(tg.x) * 1.7 + floor(tg.y) * 7.3 + s) - .5) * .13 * fd; }
+        if (tz.x > 0. && k < 3.5 && (mt < 2.5 || mt > 5.5 && mt < 6.5 || flatP)) { vec2 tg = vF / tz, tf = abs(fract(tg) - .5), tw = max(vec2(.012) / tz, abs(fwidth(vF)) / tz * .75); float jt = max(smoothstep(.5 - tw.x * 2., .5 - tw.x * .5, tf.x), smoothstep(.5 - tw.y * 2., .5 - tw.y * .5, tf.y)), fd = 1. - smoothstep(.2, .6, max(tw.x, tw.y)); pw *= 1. - .22 * jt * fd; pw *= 1. + (hh(floor(tg.x) * 1.7 + floor(tg.y) * 7.3 + s) - .5) * .13 * fd;
+          vec2 tl = vec2(hh(floor(tg.x) * 3.1 + floor(tg.y) * 5.7 + s), hh(floor(tg.x) * 8.3 + floor(tg.y) * 2.9 + s)) - .5; gN += (sign(fract(tg) - .5) * smoothstep(.5 - .014 / tz - abs(fwidth(vF)) / tz, vec2(.5), tf) * .16 * smoothstep(.02, .006, px) + tl * (mt < 2.5 ? .05 : .02)) * fd; } // 판 모서리의 둥글림과 조금씩 다른 기울기
       }
-      float str = texture2D(uNoise, vec2(vW.x + vW.z, vW.y * .05) * .5).r, gri = 1. - .3 * smoothstep(.46, .8, str) * step(vTop, .15) * (.3 + .7 * smoothstep(H - 3.4, H - .2, vF.y)); // 빗물 자국
-      { vec4 wb = texture2D(uNoise, vec2(vW.x + vW.z, vW.y * 1.3) * .045); gri *= 1. - .22 * smoothstep(.45, .75, wb.r) * (1. - .5 * smoothstep(.5, 1., hh(s * 5.9))); } // 오래된 벽의 큰 얼룩
-      vec3 col = wall * pw * gri * (.94 + .2 * n);
+      float gri = 1., old_ = .35 + .65 * hh(s * 5.9); if (vTop < .15) { float ld = (H - vF.y) / 3.6; gri -= .6 * old_ * (ld > .97 ? 0. : px > .3 ? .5 * smoothstep(.9, .1, ld) : wl(vec2(vF.x / 3.3 + s * 9., -max(ld, .02)), fx / 3.3, fy / 3.6, 1., 0).g) * (mt > 1.5 && mt < 2.5 || flatP ? .55 : 1.); } // 빗물 자국
+      { vec4 wb = texture2D(uNoise, vec2(vW.x + vW.z, vW.y * 1.3) * .045); gri *= 1. - .16 * smoothstep(.45, .75, wb.r) * old_; } // 오래된 벽의 큰 얼룩
+      vec3 col = wall * pw * mix(vec3(.5, .48, .42), vec3(1.), gri) * (.96 + .14 * n); if (gri < 1.) gRo = mix(.95, gRo, gri);
       if (vTop > .975) { // 옥상: 초록 방수 칠이 흔함
         col = s2 < .5 ? vec3(.12, .3, .17) : s2 < .7 ? vec3(.36, .36, .35) : s2 < .85 ? vec3(.42, .17, .1) : vec3(.15, .26, .38);
         if (k > .5 && k < 1.5) col = vec3(.34, .34, .33); if (k > 3.5) col = s2 < .5 ? vec3(.2, .34, .5) : vec3(.5, .52, .53);
@@ -136,7 +141,7 @@ export function facade() {
       } else if (vTop > .15) { // 기운 지붕
         col = s2 < .35 ? vec3(.44, .1, .045) : s2 < .5 ? vec3(.5, .19, .07) : s2 < .66 ? vec3(.06, .16, .34) : s2 < .8 ? vec3(.13, .14, .16) : vec3(.12, .28, .18);
         if (own && mt > 7.5) col = vL.rgb;
-        vec2 gf = abs(fwidth(vF)); col *= .75 + .4 * n; col *= mix(.72 + .28 * smoothstep(.0, .3, fract(vF.y / .36)), .9, smoothstep(.1, .36, gf.y)) * mix(.62 + .62 * pow(abs(sin(vF.x * 10.47)), .7), 1.04, smoothstep(.06, .24, gf.x)); // 기왓골과 기와 줄
+        vec4 gw = wl(vF, fx, fy, 3.4, 5); col *= (.8 + .3 * n) * gw.r * 1.1; gN = gw.ba; gRo = .5; // 기왓골과 기와 줄
       } else if (k < 3.5 && len > 2.4 && vF.y > 0.) {
         bool apt = k > .5 && k < 1.5, shop = k > 1.5 && k < 2.5; float fh = apt || k < .5 ? 2.9 : 3.4;
         // 창 모양: 0 창 하나씩, 1 넓은 창, 2 벽 전체 유리
@@ -155,7 +160,7 @@ export function facade() {
         if (!apt && st < 1.5) { float pu = back > .5 ? abs(vF.x - len * (.2 + .6 * s2)) : min(abs(vF.x - .18), abs(vF.x - len + .18)), pw1 = smoothstep(.055 + px, .055, pu); col = mix(col, vec3(.4, .4, .39) * (.6 + .5 * smoothstep(.06, .0, pu)), pw1 * (1. - far)); col *= 1. - .3 * smoothstep(.16, .05, pu) * (1. - pw1) * (1. - far); }
         vec2 z = o.zw - o.xy, q = p - o.xy; float e = px * .7, in_ = smoothstep(-e, e, q.x) * smoothstep(-e, e, q.y) * smoothstep(-e, e, z.x - q.x) * smoothstep(-e, e, z.y - q.y) * ok;
         // 창턱과 창 위 그늘
-        if (!g0 && ok > .5) { float sl = step(-.06, q.x) * step(q.x, z.x + .06); col = mix(col, wall * 1.12, sl * smoothstep(-.1 - e, -.1, q.y) * step(q.y, 0.) * (1. - far) * step(st, 1.5)); col *= 1. - .35 * sl * smoothstep(-.1 - .5 * hh(id * 3.), -.1, q.y) * step(q.y, -.1) * (1. - far) * smoothstep(.3, .7, str); }
+        if (!g0 && ok > .5) { float sl = step(-.06, q.x) * step(q.x, z.x + .06); col = mix(col, wall * 1.12, sl * smoothstep(-.1 - e, -.1, q.y) * step(q.y, 0.) * (1. - far) * step(st, 1.5)); if (q.y < -.1 && q.y > -1.3 && st < 1.5 && px < .12) col *= mix(vec3(1.), vec3(.5, .48, .43), sl * old_ * .8 * wl(vec2(vF.x / 2.1 + id * 5., -(-.1 - q.y) / 1.25), fx / 2.1, fy / 1.25, 1., 0).g); } // 창턱 밑으로 흐른 얼룩
         if (in_ > .003) {
           vec3 Nw = normalize(vNw), Tw = vec3(Nw.z, 0., -Nw.x), V = normalize(vW - cameraPosition), vt = vec3(dot(V, Tw), V.y, max(-dot(V, Nw), .06));
           vec2 pr = vt.xy / vt.z, g = q + pr * dp * (1. - far); vec2 lo = step(vec2(0.), g) * step(g, z); float hit = lo.x * lo.y;
@@ -173,32 +178,57 @@ export function facade() {
           else room = (g0 ? vec3(.34, .3, .25) : vec3(.07, .075, .08) + step(tt, min(tx, D)) * step(0., pr.y) * .35 * step(abs(fract(h3.z / 1.2) - .5), .2));
           vec3 Nt = normalize(Nw + Tw * (hh(id * 3.1 + floor(uq.x * 2.)) - .5) * .09 + vec3(0., (hh(id * 7.7 + floor(uq.x * 2.)) - .5) * .07, 0.) + Tw * sin(g.y * 2.1 + id * 20.) * .012), R3 = reflect(V, Nt); /* 창짝마다 조금씩 다른 각도와 유리 물결 */ float fre = .12 + .88 * pow(1. - min(vt.z, 1.), 4.); fre = mix(fre, .42, g0 ? .1 : .5);
           float sk = texture2D(uNoise, vec2(R3.x + R3.z * 1.7 + vW.x * .006 + vW.z * .006, .3) * .22).r; vec3 env = mix(mix(uHor * vec3(.34, .31, .28), uHor * .2, hh(floor((R3.x + R3.z) * 9.))), mix(uHor, mix(uHor, uZen, .62), sqrt(clamp(R3.y * 1.3, 0., 1.))) * (.86 + .3 * texture2D(uNoise, R3.xz / (abs(R3.y) + .25) * .1).g), smoothstep(-.02, .03, R3.y - sk * (g0 ? .34 : .2) + .03));
-          gGl = gm * in_; gWin = gGl * (g0 ? 1. : step(apt ? .55 : .72, id)); gRf = env * tint * fre * gGl; gIn = room * tint * gGl * (1. - fre * .6);
+          gGl = gm * in_; gN *= 1. - in_; gWin = gGl * (g0 ? 1. : step(apt ? .55 : .72, id)); gRf = env * tint * fre * gGl; gIn = room * tint * gGl * (1. - fre * .6);
           float ao = mix(1., .5, smoothstep(.34, 0., z.y - g.y)) * mix(1., .8, smoothstep(.14, 0., min(g.x, z.x - g.x)));
           vec3 w3 = mix(rv, fc * .82 * ao, hit); col = mix(col, mix(w3, room * .3 * ao, gm), in_);
         } else if (g0 && vF.y < 3.4) { col = mix(wall * pw * .8, vec3(.16, .165, .17), step(2.42, vF.y)) * (.75 + .3 * n); } // 가게 사이 기둥, 간판 틀
         col *= mix(.86 + .14 * smoothstep(0., .5, fv * fh), .97, far);
-      } else if (k > 3.5) { col *= mix(.8 + .2 * smoothstep(.2, .5, abs(fract(vF.x / .9) - .5)), .93, far); col *= 1. - .25 * step(H - .35, vF.y); }
+      } else if (k > 3.5) { col *= 1. - .25 * step(H - .35, vF.y); }
       if (vTop > .15 && uAerOn > .5 && mt < 7.5) { vec3 ac = texture2D(uAer, (vW.xz - uAB.xy) / uAB.zw).rgb * 1.12; col = mix(col, ac * (.88 + .24 * n), vTop > .975 ? .85 : .25); } // 항공사진 지붕 색
       if (vTop < .15) col = mix(col, col * vec3(.62, .58, .52), smoothstep(.9, .0, vF.y + n * .5) * .7); // 땅에서 튄 흙때
       col *= .7 + .3 * smoothstep(-.3, 1.6, vF.y); diffuseColor.rgb = col;`,
-    rough: 'roughnessFactor = mix(roughnessFactor, .16, gGl);',
+    rough: 'roughnessFactor = mix(gRo, .16, gGl);',
+    normal: `if (vNw.y < .97) { vec3 wN = normalize(vNw), wT = normalize(vec3(wN.z, 0., -wN.x)), wB = cross(wN, wT); normal = normalize((viewMatrix * vec4(wN + wT * gN.x + wB * gN.y, 0.)).xyz); }`,
     emis: `{ float nt = smoothstep(.12, 1., uNight); totalEmissiveRadiance += gRf + gIn * (.1 + .0 * nt) + (gIn * 1.3 + gGl * .1) * mix(vec3(1., .72, .4), vec3(.85, .93, 1.), step(.5, hh(fract(vB.y) * 3.))) * gWin * nt; if (vNw.y < .15) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .66, .36) * nt * .35 * exp(-max(vF.y, 0.) / 5.); }`,
   });
 }
 
 // ---- 간판 그림 ----
 const SUB = ['', '포장 · 배달 환영', '정품 취급점', '신입생 모집', '진료 상담', '친절 상담', '단체 환영', '회원 모집', '매매 · 전세 · 월세', '상담 환영', ''];
-/** 간판 한 칸: 불 들어오는 판, 어두운 판에 튀어나온 글자, 흰 판에 색 글자, 색 띠 */
-export function drawSign(c, x, y, w, h, name, cat, [bg, fg], seed) {
-  const r = rng(seed % 99991 + 3), st = Math.floor(r() * 5), f = (px, w8 = '') => `${w8} ${px}px ${r() < 0.6 ? J : F}`; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.textBaseline = 'middle';
-  const dark = ['#26282b', '#3b2b20', '#1f2a33', '#45474a'][Math.floor(r() * 4)], B = st === 1 ? dark : st === 2 ? '#f4f3ee' : bg, T = st === 1 ? ['#ffffff', '#ffe2a0'][Math.floor(r() * 2)] : st === 2 ? (fg === '#ffffff' ? bg : fg) : fg;
-  c.fillStyle = B; c.fillRect(x, y, w, h);
-  if (st === 1) { c.fillStyle = 'rgba(255,255,255,.05)'; for (let q = 0; q < w; q += h * 0.3) c.fillRect(x + q, y, h * 0.03, h); }
-  if (st === 3) { c.fillStyle = T; c.globalAlpha = 0.9; c.fillRect(x, y + h * 0.9, w, h * 0.1); c.globalAlpha = 1; }
-  let x0 = x + h * 0.15, w0 = w - h * 0.3; if (st === 0 || st === 4) { c.fillStyle = T; c.beginPath(); if (st) c.arc(x + h * 0.55, y + h * 0.5, h * 0.3, 0, 7); else c.rect(x + h * 0.16, y + h * 0.18, h * 0.64, h * 0.64); c.fill(); c.fillStyle = B; c.font = `${h * 0.42}px ${J}`; c.textAlign = 'center'; c.fillText(name[0], x + h * (st ? 0.55 : 0.48), y + h * 0.53); x0 += h * 0.85; w0 -= h * 0.85; }
-  const sub = cat > 0 && SUB[cat] && name.length < 9 && r() < 0.6 ? SUB[cat] : '', px = h * (sub ? 0.56 : 0.7), cy = y + h * (sub ? 0.4 : 0.53); c.textAlign = 'center'; c.font = f(px, '600'); const cx = x0 + w0 / 2;
-  if (st === 1) { c.fillStyle = 'rgba(0,0,0,.65)'; c.fillText(name, cx + h * 0.04, cy + h * 0.05, w0); } c.fillStyle = T; c.fillText(name, cx, cy, w0);
-  if (sub) { c.font = `600 ${h * 0.2}px ${F}`; c.globalAlpha = 0.85; c.fillText(sub, cx, y + h * 0.82, w0); c.globalAlpha = 1; }
-  c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = Math.max(1.5, h * 0.05); c.strokeRect(x, y, w, h); c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(x, y, w, h * 0.05); c.restore();
+/** 업종 그림: 그릇·장바구니·책·십자·가위·집 */
+function icon(c, cat, x, y, z) {
+  c.save(); c.translate(x, y); c.scale(z, z); c.lineWidth = 0.13; c.strokeStyle = c.fillStyle; c.lineCap = 'round'; c.beginPath(); const L = (...p) => { c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); };
+  if (cat === 1) { c.arc(0, 0, 0.42, 0, Math.PI); c.fill(); c.beginPath(); for (const q of [-0.2, 0, 0.2]) { c.moveTo(q, -0.1); c.quadraticCurveTo(q + 0.1, -0.22, q, -0.38); } c.stroke(); }
+  else if (cat === 2) { L(-0.34, -0.1, 0.34, -0.1, 0.26, 0.4, -0.26, 0.4); c.fill(); c.beginPath(); c.arc(0, -0.1, 0.2, Math.PI, 0); c.stroke(); }
+  else if (cat === 3) { L(0, -0.22, -0.42, -0.32, -0.42, 0.28, 0, 0.38, 0.42, 0.28, 0.42, -0.32); c.fill(); }
+  else if (cat === 4) { c.fillRect(-0.14, -0.42, 0.28, 0.84); c.fillRect(-0.42, -0.14, 0.84, 0.28); }
+  else if (cat === 5) { L(-0.3, -0.4, 0.16, 0.16); L(0.3, -0.4, -0.16, 0.16); c.stroke(); c.beginPath(); c.arc(-0.24, 0.28, 0.14, 0, 7); c.stroke(); c.beginPath(); c.arc(0.24, 0.28, 0.14, 0, 7); c.stroke(); }
+  else if (cat === 8) { L(0, -0.44, 0.46, 0, 0.3, 0, 0.3, 0.4, -0.3, 0.4, -0.3, 0, -0.46, 0); c.fill(); }
+  c.restore();
+}
+/** 간판 한 칸(asp: 벽에 붙는 가로÷세로. 그만큼 미리 눌러 그려 글자가 늘어나지 않음): 불 들어오는 천 간판, 어두운 판에 튀어나온 글자, 흰 판, 두 색 판, 나무 판 */
+export function drawSign(c, x, y, w, h, name, cat, [bg, fg], seed, asp = w / h) {
+  const r = rng(seed % 99991 + 3), s0 = Math.floor(r() * 6), st = cat === 10 || cat === 9 ? [0, 2, 4][s0 % 3] : s0 === 5 && ![1, 5, 6].includes(cat) ? 1 : s0, W = h * asp, face = r() < 0.55 ? J : F; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); c.scale(w / W, 1); c.textBaseline = 'middle'; c.textAlign = 'center';
+  const white = [1, 3, 5].every((i) => parseInt(bg.slice(i, i + 2), 16) > 200), pic = [1, 2, 3, 4, 5, 8].includes(cat), ch = st === 1 || st === 5, pal = ['#1f2123', '#2c2420', '#1d2830', '#3a3c3e', '#4a4038'], B = st === 1 ? pal[Math.floor(r() * 5)] : st === 5 ? ['#6b4a30', '#8a6a48', '#4a3626'][Math.floor(r() * 3)] : st === 2 ? '#f1f0ea' : bg, T = ch ? ['#ffffff', '#ffe7b0', '#f4f1e8'][Math.floor(r() * 3)] : st === 2 ? (white ? fg : parseInt(bg.slice(3, 5), 16) > 140 ? '#2b2018' : bg) : fg;
+  c.fillStyle = B; c.fillRect(0, 0, W, h);
+  if (st === 5) for (let q = 0; q < 6; q++) { c.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,225,180'},${0.05 + r() * 0.1})`; c.fillRect(0, q * h / 6, W, h / 6); c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(0, q * h / 6, W, h * 0.014); for (let j = 0; j < 9; j++) { c.fillStyle = 'rgba(20,10,0,.12)'; c.fillRect(r() * W, (q + r()) * h / 6, h * (0.4 + r() * 1.5), h * 0.008); } }
+  else if (st === 1) { c.fillStyle = 'rgba(255,255,255,.06)'; for (let q = 0; q < W; q += h * 0.22) c.fillRect(q, 0, h * 0.02, h); }
+  else { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(0,0,0,.14)'); g.addColorStop(0.3, 'rgba(255,255,255,.1)'); g.addColorStop(0.7, 'rgba(255,255,255,.04)'); g.addColorStop(1, 'rgba(0,0,0,.2)'); c.fillStyle = g; c.fillRect(0, 0, W, h); } // 속에 든 형광등 자리는 밝고 위아래는 어두움
+  let x0 = h * 0.16, w0 = W - h * 0.32; const ink = white || st === 2 ? T : fg, sub = cat > 0 && SUB[cat] ? SUB[cat] : '';
+  if (st === 3 && W > h * 4) { const k = Math.min(W * 0.26, h * 2.4); c.fillStyle = white ? T : '#f3f1ea'; c.fillRect(0, 0, k, h); c.fillStyle = white ? B : bg; if (k > h * 1.7 && sub) { icon(c, cat, h * 0.42, h * 0.5, h * 0.56); c.font = `600 ${h * 0.25}px ${F}`; const p = sub.split(' · '); p.slice(0, 2).forEach((q, i) => c.fillText(q, h * 0.8 + (k - h * 0.86) / 2, h * (p.length > 1 ? 0.33 + i * 0.34 : 0.5), k - h * 0.95)); } else if (pic) icon(c, cat, k / 2, h * 0.5, h * 0.6); else { c.font = `600 ${h * 0.5}px ${face}`; c.fillText(name[0], k / 2, h * 0.53); } x0 += k; w0 -= k; }
+  else if (st === 4) { c.fillStyle = ink; c.fillRect(0, h * 0.86, W, h * 0.14); }
+  const top = st === 4 ? 0.43 : 0.5; if (pic && W > h * 3.4 && (st === 0 || st === 1 || st === 2 || st === 4) && r() < 0.75) { c.fillStyle = st === 2 && r() < 0.5 ? '#c8372d' : T; icon(c, cat, x0 + h * 0.38, h * top, h * (st === 4 ? 0.58 : 0.66)); x0 += h * 0.84; w0 -= h * 0.84; }
+  const px = h * (st === 4 ? 0.6 : 0.68); c.font = `600 ${px}px ${face}`; let tw = c.measureText(name).width; const tail = sub && !(st === 3) && w0 > tw + h * 2.2; // 자리가 남으면 오른쪽에 작은 글
+  const sc = Math.min(1, w0 / tw), gap = Math.max(0, Math.min(px * 0.22, ((tail ? w0 - h * 2 : w0) * 0.94 - tw) / Math.max(1, name.length))), cx = x0 + (tail ? w0 - h * 1.9 : w0) / 2; tw = Math.min(w0, tw * sc + gap * (name.length - 1));
+  const put = (dx, dy) => { if (gap < 1) return c.fillText(name, cx + dx, h * (top + 0.03) + dy, w0); c.textAlign = 'left'; let q = cx - tw / 2 + dx; for (const k of name) { c.fillText(k, q, h * (top + 0.03) + dy); q += c.measureText(k).width + gap; } c.textAlign = 'center'; };
+  if (ch) { c.fillStyle = 'rgba(0,0,0,.5)'; put(h * 0.07, h * 0.09); c.fillStyle = 'rgba(120,115,105,1)'; for (let i = 3; i > 0; i--) put(h * 0.012 * i, h * 0.014 * i); } // 튀어나온 글자의 옆면과 그림자
+  else if (st === 0 && r() < 0.5 && !white) { c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = h * 0.07; c.lineJoin = 'round'; if (gap < 1) c.strokeText(name, cx, h * (top + 0.03), w0); }
+  c.fillStyle = T; put(0, 0);
+  if (tail) { c.font = `600 ${h * 0.24}px ${F}`; const p = sub.split(' · '), X = W - h * 1.1; c.globalAlpha = 0.95; p.slice(0, 2).forEach((q, i) => c.fillText(q, X, h * (top + (p.length > 1 ? i * 0.3 - 0.13 : 0.02)), h * 1.8)); c.globalAlpha = 1; }
+  // 낡음: 천 이음매, 밑에 고인 먼지, 위에서 흐른 물때, 알루미늄 테두리
+  c.fillStyle = 'rgba(0,0,0,.1)'; if (!ch) for (let q = h * 1.6; q < W - h; q += h * 1.6) c.fillRect(q, 0, h * 0.012, h);
+  for (let i = 0; i < W / h * 5; i++) { const q = r() * W, l = h * (0.1 + 0.5 * r() * r()), g = c.createLinearGradient(0, 0, 0, l); g.addColorStop(0, `rgba(45,40,32,${0.05 + r() * 0.15})`); g.addColorStop(1, 'rgba(45,40,32,0)'); c.fillStyle = g; c.fillRect(q, 0, h * (0.02 + r() * 0.07), l); }
+  { const g = c.createLinearGradient(0, h * 0.82, 0, h); g.addColorStop(0, 'rgba(50,44,35,0)'); g.addColorStop(1, 'rgba(50,44,35,.3)'); c.fillStyle = g; c.fillRect(0, h * 0.82, W, h * 0.18); }
+  const e = h * 0.035; c.fillStyle = ch ? '#151617' : '#a9acad'; c.fillRect(0, 0, W, e); c.fillRect(0, h - e, W, e); c.fillRect(0, 0, e, h); c.fillRect(W - e, 0, e, h); c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(e, e, W - 2 * e, h * 0.02);
+  c.restore();
 }
