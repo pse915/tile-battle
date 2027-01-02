@@ -46,7 +46,7 @@ export class Post {
         if (sun.z > .01) { vec2 s = (sun.xy - vUv) * .16; vec3 g = vec3(0.); vec2 u = vUv; float w = 1.; for (int i = 0; i < 9; i++) { u += s; g += texture2D(b, u).rgb * w; w *= .86; } c += g * .014 * sun.z; }
         c *= exp * warm; c = aces(c);
         c = pow(c, vec3(1. / 2.2)); float l = dot(c, vec3(.3, .59, .11));
-        c = mix(vec3(l), c, 1.02); c = mix(c, c * c * (3. - 2. * c), .1);
+        c = mix(vec3(l), c, 1.07); c = mix(c, c * c * (3. - 2. * c), .34);
         vec2 q = vUv - .5; c *= 1. - dot(q, q) * .2;
         c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5) - .5) * .008; // 띠 막는 잔잡티: 매 프레임 바꾸면 밝은 길이 자글거려 고정
         gl_FragColor = vec4(c * (1. - fade), 1.); }`);

@@ -127,11 +127,19 @@ export function coastMap(J) {
       const r = rng(77), T = [[], [], [], []], put = (k, x, z, sc = 1) => T[k].push({ x, z, y: w.heightAt(x, z) - 0.15, s: sc * (0.82 + r() * 0.4), a: r() * 6.28, c: 0.78 + r() * 0.42 });
       const free = (x, z, pad) => w.roadDist(x, z) > 9.8 && shore(x, z) > 2.5 && !(inland && tombH(x, z) > 0) && street(x, z) > 1 && !busy(x, z) && river(x, z) > 2 && !J.places.some((q) => q.r && Math.hypot(q.x - x, q.z - z) < q.r * scale + pad);
       // 로드뷰에서 본 가로수: 시내는 은행나무·느티나무가 드문드문, 섬과 바닷길은 소나무, 벚나무는 가끔
-      const main = { tongyeong: 3, jungnim: 2, hansando: 1, gohyeon: 3, geoga: 1, sadeung: 1, old: 0, lake: 0, grand: 0 }[J.id] ?? 2, alt = { tongyeong: 2, jungnim: 3, hansando: 2, gohyeon: 2, geoga: 2, sadeung: 0, old: 1, lake: 0, grand: 1 }[J.id] ?? 1;
+      const main = { tongyeong: 3, jungnim: 2, hansando: 1, gohyeon: 3, geoga: 2, sadeung: 0, old: 3, lake: 0, grand: 0 }[J.id] ?? 2, alt = { tongyeong: 2, jungnim: 3, hansando: 2, gohyeon: 2, geoga: 1, sadeung: 2, old: 0, lake: 2, grand: 2 }[J.id] ?? 1;
       for (let i = 3; i < path.n - 3; i++) for (const g of [-1, 1]) {
         if (kind[i] || (i + (g > 0 ? 2 : 0)) % (urban(path.x[i], path.z[i]) > 0.3 ? 14 : 6)) continue;
         const l = g * (10.5 + r() * 0.7), x = path.x[i] + path.nx[i] * l, z = path.z[i] + path.nz[i] * l;
         if (w.roadDist(x, z) > 9.8 && shore(x, z) > 2.5 && street(x, z) > 0.6 && !houses.some((h) => Math.hypot(h.x - x, h.z - z) < h.r * 0.75 + 1.2)) put(Math.floor(i / 220) % 3 === 2 ? alt : main, x, z, 0.82);
+      }
+      // 길에서 바로 보이는 산비탈은 숲답게 빽빽하게
+      for (let i = 4, left = 5000; i < path.n - 4 && left > 0; i += 2) for (const g of [-1, 1]) {
+        if (kind[i] > 1) continue;
+        const l = g * (19 + 125 * r()), x = path.x[i] + path.nx[i] * l, z = path.z[i] + path.nz[i] * l; if (x < x0 + 30 || x > x1 - 30 || z < z0 + 30 || z > z1 - 30 || shore(x, z) < 4) continue;
+        const h = w.heightAt(x, z) - SEA - (inland ? J.wood : 0), sl = Math.abs(w.heightAt(x + 8, z) - w.heightAt(x - 8, z)) + Math.abs(w.heightAt(x, z + 8) - w.heightAt(x, z - 8));
+        if (r() > Math.max(ss(9, 22, h), ss(2.5, 5, sl)) || w.roadDist(x, z) < 14 || !free(x, z, 5)) continue;
+        put(r() < 0.5 ? 1 : r() < 0.7 ? 2 : 3, x, z, 0.85 + r() * 0.4); left--;
       }
       const A = (x1 - x0) * (z1 - z0), N = Math.min(150000, A / 130), cap = 36000; let made = 0;
       for (let n = 0; n < N && made < cap; n++) {

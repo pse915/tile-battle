@@ -155,10 +155,10 @@ export const canvasTex = (w, h, draw, srgb = true) => {
 export const SEASONS = {
   spring: { name: '봄 벚꽃', grassA: '#56692f', grassB: '#8a8c4e', field: '#8a8a4c', floor: '#4b5430', leaves: ['#f6dbe2', '#566a47', '#718a43', '#8a9a4c'], fall: '#ffdfe9' },
   summer: { name: '여름', grassA: '#425c2b', grassB: '#6b7c3c', field: '#5c7d38', floor: '#364727', leaves: ['#53713a', '#455c39', '#4a6a34', '#637f3e'], fall: null },
-  autumn: { name: '가을 단풍', grassA: '#8a7a35', grassB: '#b39a4c', field: '#c9a13c', floor: '#7a5526', leaves: ['#c9552a', '#466238', '#b8391f', '#f0b81e'], fall: '#e89a2c' },
+  autumn: { name: '가을 단풍', grassA: '#8a7a35', grassB: '#b39a4c', field: '#c9a13c', floor: '#7a5526', leaves: ['#8f5a3a', '#4a5f3c', '#8a5440', '#b8963f'], fall: '#e89a2c' },
 };
 export const TIMES = {
-  day: { name: '맑은 낮', sun: [-0.55, 0.5, 0.5], sunCol: '#fff3e2', sunI: 3.9, zen: '#4f8ad0', hor: '#cfdee9', glow: '#ffeccb', glowK: 0.4, env: 0.8, fog: 0.00034, cloud: 0.55, exp: 0.92, sky: [0.66, 1.9], night: 0 },
+  day: { name: '맑은 낮', sun: [-0.55, 0.5, 0.5], sunCol: '#fff3e2', sunI: 3.9, zen: '#6a9fd6', hor: '#cfdee9', glow: '#ffeccb', glowK: 0.4, env: 0.7, fog: 0.00034, cloud: 0.55, exp: 0.92, sky: [0.44, 2.15], night: 0 },
   sunset: { name: '노을', sun: [-0.86, 0.17, -0.2], sunCol: '#ffc48c', sunI: 4.6, zen: '#4a6aa8', hor: '#e9bfa2', glow: '#ff8a3c', glowK: 0.62, env: 0.95, fog: 0.0003, cloud: 0.7, exp: 0.98, night: 0.25 },
-  night: { name: '달밤', sun: [0.35, 0.42, -0.6], sunCol: '#9db8ff', sunI: 1.3, zen: '#0a1330', hor: '#243357', glow: '#4a6096', glowK: 0.3, env: 1.5, fog: 0.00034, cloud: 0.4, exp: 1.25, night: 1 },
+  night: { name: '달밤', sun: [0.35, 0.42, -0.6], sunCol: '#b4c2e6', sunI: 1.1, zen: '#0b1120', hor: '#2b3347', glow: '#4a6096', glowK: 0.3, env: 1.5, fog: 0.00034, cloud: 0.4, exp: 1.25, night: 1 },
 };

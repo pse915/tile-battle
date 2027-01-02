@@ -119,11 +119,14 @@ export function facade() {
       bool bk = own ? abs(mt - 3.) < .5 : wall.r > wall.b * 2.2; vec3 pw = bk ? phb(vF, fx, fy, 1.5, 5) : phg(vF, fx, fy, 3.6, 6); if (bk && !own) wall = mix(wall, vec3(.4, .2, .125), .5);
       if (own || mt > 1.5 && !bk) { pw = mix(pw, vec3(dot(pw, vec3(.333))), .85); pw = mix(vec3(1.), pw / max(.35, dot(pw, vec3(.333))) * .92, .8); }
       if (k > .5 && k < 1.5) pw = mix(vec3(1.), pw, .4); // 아파트: 고르게 칠한 벽
+      if (bk && vTop < .15) { // 벽돌 한 장 한 장: 장마다 구운 색이 다르고 줄눈은 옅은 회색
+        vec2 tz = vec2(.23, .078), tg = vF / tz; tg.x += .5 * mod(floor(tg.y), 2.); vec2 tf = abs(fract(tg) - .5), tw = abs(fwidth(vF)) / tz; float fd = 1. - smoothstep(.25, .9, max(tw.x, tw.y)), jt = max(smoothstep(.45 - tw.x, .47 + tw.x, tf.x), smoothstep(.39 - tw.y, .43 + tw.y, tf.y)), hb = hh(floor(tg.x) * 1.37 + floor(tg.y) * 7.91 + s);
+        pw = mix(vec3(1.), pw, .5) * mix(1., .72 + .56 * hb, fd); wall = mix(wall, vec3(dot(wall, vec3(.33))) * 1.35 + .05, jt * fd * .7); }
       if (!bk) { // 타일·돌판·패널의 줄눈: 판마다 밝기가 조금씩 다름
         vec2 tz = mt < 1.5 ? vec2(0.) : mt < 2.5 ? vec2(.3, .1) : mt < 6.5 ? vec2(.9, .6) : vec2(1.2, 3.4);
         if (tz.x > 0. && (mt < 2.5 || mt > 5.5)) { vec2 tg = vF / tz, tf = abs(fract(tg) - .5), tw = max(vec2(.012) / tz, abs(fwidth(vF)) / tz * .75); float jt = max(smoothstep(.5 - tw.x * 2., .5 - tw.x * .5, tf.x), smoothstep(.5 - tw.y * 2., .5 - tw.y * .5, tf.y)), fd = 1. - smoothstep(.2, .6, max(tw.x, tw.y)); pw *= 1. - .22 * jt * fd; pw *= 1. + (hh(floor(tg.x) * 1.7 + floor(tg.y) * 7.3 + s) - .5) * .13 * fd; }
       }
-      float str = texture2D(uNoise, vec2(vW.x + vW.z, vW.y * .05) * .5).r, gri = 1. - .2 * smoothstep(.45, .75, str) * step(vTop, .15); // 빗물 자국
+      float str = texture2D(uNoise, vec2(vW.x + vW.z, vW.y * .05) * .5).r, gri = 1. - .16 * smoothstep(.5, .8, str) * step(vTop, .15) * (.25 + .75 * smoothstep(H - 2.6, H - .2, vF.y)); // 빗물 자국
       vec3 col = wall * pw * gri * (.94 + .2 * n);
       if (vTop > .5) { // 옥상: 초록 방수 칠이 흔함
         col = s2 < .5 ? vec3(.12, .3, .17) : s2 < .7 ? vec3(.36, .36, .35) : s2 < .85 ? vec3(.42, .17, .1) : vec3(.15, .26, .38);
@@ -177,7 +180,7 @@ export function facade() {
       if (vTop < .15) col = mix(col, col * vec3(.62, .58, .52), smoothstep(.9, .0, vF.y + n * .5) * .7); // 땅에서 튄 흙때
       col *= .7 + .3 * smoothstep(-.3, 1.6, vF.y); diffuseColor.rgb = col;`,
     rough: 'roughnessFactor = mix(roughnessFactor, .16, gGl);',
-    emis: `{ float nt = smoothstep(.12, 1., uNight); totalEmissiveRadiance += gRf + gIn * (.1 + .0 * nt) + (gIn * 2.2 + gGl * .12) * mix(vec3(1., .72, .4), vec3(.85, .93, 1.), step(.5, hh(fract(vB.y) * 3.))) * gWin * nt; if (vNw.y < .15) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .66, .36) * nt * .35 * exp(-max(vF.y, 0.) / 5.); }`,
+    emis: `{ float nt = smoothstep(.12, 1., uNight); totalEmissiveRadiance += gRf + gIn * (.1 + .0 * nt) + (gIn * 1.3 + gGl * .1) * mix(vec3(1., .72, .4), vec3(.85, .93, 1.), step(.5, hh(fract(vB.y) * 3.))) * gWin * nt; if (vNw.y < .15) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .66, .36) * nt * .35 * exp(-max(vF.y, 0.) / 5.); }`,
   });
 }
 

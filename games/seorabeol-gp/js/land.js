@@ -67,9 +67,11 @@ export async function buildLand(scene, world, onStep) {
   if (aer) { U.uAer = AERU.uAer; U.uAB = { value: new THREE.Vector4(x0, z0, x1 - x0, z1 - z0) }; }
   const photo = aer ? `{ vec2 t = (vW.xz - uAB.xy) / uAB.zw; vec3 a = texture2D(uAer, t).rgb * 1.08;
       float e = smoothstep(0., .012, min(min(t.x, t.y), min(1. - t.x, 1. - t.y))) * step(.03, a.r + a.g + a.b), near = smoothstep(60., 6., distance(vW, cameraPosition));
-      float vd = distance(vW, cameraPosition), al = dot(a, vec3(.3, .55, .15)), cool = smoothstep(-.01, .025, a.b - a.r);
+      float vd = distance(vW, cameraPosition), al = dot(a, vec3(.3, .55, .15)), cool = smoothstep(-.01, .025, a.b - a.r), chr = max(a.r, max(a.g, a.b)) - min(a.r, min(a.g, a.b));
+      cool = max(cool, vMix.x * smoothstep(.05, .13, chr / max(al + .1, .1) * .35) * step(a.g, max(a.r, a.b) * 1.02)); // 붉은·파란 지붕이 땅에 번진 색
       a = mix(a, al * mix(vec3(1.02, 1.1, .6), vec3(1.25, 1.12, .8), smoothstep(.05, .2, al)), cool * .85 * (1. - vMix.x)); // 항공사진의 푸르스름한 그늘진 숲·풀을 눈으로 본 색으로
       a = mix(a, vec3(.2, .195, .18) * (.75 + .5 * texture2D(uNoise, vW.xz * .09).g), cool * vMix.x * smoothstep(900., 250., vd) * smoothstep(.9, .97, vUp) * .9); // 시내: 지붕·바다가 찍힌 자국은 시멘트 바닥으로
+      { float sl = smoothstep(.96, .84, vUp) * (1. - vMix.x) * smoothstep(40., 160., vd); vec2 gx = dFdx(vW.xz), gy = dFdy(vW.xz); if (sl > .01) { vec4 f1 = textureGrad(uNoise, vW.xz * .035 + vW.y * .02, gx * .035, gy * .035), f2 = textureGrad(uNoise, vW.xz * .012, gx * .012, gy * .012); a = mix(a, mix(uGrassA, uFloor, .35) * (.35 + 1.1 * f1.b * (.5 + f1.g)) * (.8 + .5 * f2.g), sl * .78); } } // 산비탈은 나무 꼭대기가 뭉친 숲으로
       a *= mix(min(1., .2 / max(al, .01)), 1., max(vMix.x, smoothstep(100., 500., vd))); near = smoothstep(110., 14., vd) * (1. - .75 * vMix.x);
       float L = dot(diffuseColor.rgb, vec3(.33)), det = clamp(L / max(dot(a, vec3(.33)), .02), .7, 1.35);
       diffuseColor.rgb = mix(diffuseColor.rgb, a * mix(1., det, near * .5), e * mix(.92 - .62 * near, .12, vMix.a * smoothstep(130., 50., vd))); }` : '';
@@ -199,14 +201,23 @@ function buildRoads(group, world) {
       float lat = vRoad.x, sD = vRoad.y, al = abs(lat);
       vec4 n1 = texture2D(uNoise, vW.xz * .9), n2 = texture2D(uNoise, vW.xz * .06), n3 = texture2D(uNoise, vW.xz * 3.7);
       float far = smoothstep(30., 160., length(vViewPosition));
-      vec3 pa = ph2(vW.xz / 3.6, 0); vec3 asp = vec3(.168, .166, .163) * mix(vec3(dot(pa, vec3(.33))), pa, .5) * (.8 + .4 * n2.g);
-      float track = exp(-pow((abs(al - 3.25) - .85) * 2.2, 2.)); asp *= 1. - .2 * track * (.6 + n2.r);
-      float crack = smoothstep(.02, .0, abs(texture2D(uNoise, vW.xz * .021).r - .5)) * smoothstep(.45, .7, n2.r); asp *= 1. - .35 * crack * (1. - far);
+      vec3 pa = ph2(vW.xz / 3.6, 0); float one = step(vLn.x, 1.5), pg = dot(pa, vec3(.333)); vec3 asp = vec3(.2, .204, .21) * mix(1., pg, 1.15) * (.8 + .4 * n2.g);
+      // 로드뷰: 구간·차로마다 깐 때가 달라 새까만 새 아스팔트와 희끗하게 바랜 헌 아스팔트가 이어 붙음
+      float li = floor((lat + 6.5) / 6.5) * 2. + step(.62, fract(sin(floor(sD / 410.) * 7.3) * 437.5)) * step(3.25, al), bs = (sD + li * 41.7 + n3.r * .12) / 97., bi = floor(bs), ha = fract(sin(bi * 12.99 + li * 78.2) * 43758.5), hp = fract(sin((bi - 1.) * 12.99 + li * 78.2) * 43758.5);
+      float be = smoothstep(0., max(fwidth(sD) / 97., .0006), fract(bs)); ha = mix(hp, ha, be); float old = smoothstep(.3, .62, ha); asp *= mix(.56, mix(.92, 1.3, smoothstep(.5, 1., ha)), old);
+      asp *= 1. - .45 * smoothstep(.0022, .0008, min(fract(bs), 1. - fract(bs))) * (1. - far); // 이어 붙인 금
+      vec2 kx = dFdx(vW.xz), ky = dFdy(vW.xz);
+      if (length(vViewPosition) < 38. && old > .03) { vec4 k1 = textureGrad(uNoise, vW.xz * .047, kx * .047, ky * .047), k2 = textureGrad(uNoise, vW.xz * .19 + .3, kx * .19, ky * .19); float r1 = smoothstep(.0042, .0012, abs(k1.g - .5)) * smoothstep(.4, .55, k2.b), r2 = smoothstep(.016, .004, abs(k2.r - .5)) * smoothstep(.5, .6, k1.b); // 잔금과 거북 등 모양 금
+        float tr = smoothstep(.035, .012, abs(fract((sD + (k2.g - .5) * 3.) / 13.7) - .5) * 13.7 - .0) * step(.45, fract(sin(floor((sD) / 13.7) * 5.1 + step(0., lat)) * 917.3));
+        asp *= 1. - old * smoothstep(38., 9., length(vViewPosition)) * min(.5, .42 * r1 + .36 * r2 + .36 * tr); }
+      asp *= 1. - .4 * (1. - one) * smoothstep(.035 + fwidth(al), .012, abs(al - 3.4 - .05 * n1.r)) * old * (1. - far); // 차로 사이 이음매
+      asp = mix(asp, vec3(.2, .19, .17), .4 * smoothstep(5.7, 6.5, al + (n1.r - .5) * .6)); // 길섶에 쌓인 먼지
+      float lc = one > .5 ? 1.8 : al < 3.25 ? 1.7 : 4.75, tk = (abs(al - lc) - .78) * 3., om = (al - lc) * 2.6; asp *= (1. - .22 * exp(-tk * tk) * (.5 + n2.r)) * (1. - .17 * exp(-om * om) * smoothstep(.3, .7, n2.g)); // 바퀴 자국과 가운데 기름때
       float wear = .55 + .45 * smoothstep(.25, .6, n1.r * .6 + n3.r * .4);
       float dash = step(fract(sD / 16.), .5);
-      float one = step(vLn.x, 1.5); // 왕복 2차로: 차선은 3.5m에서 끝나고 바깥은 낡은 갓길
+      // 왕복 2차로: 차선은 3.5m에서 끝나고 바깥은 낡은 갓길
       float wh = mix(max(line(al, 3.25, .07) * dash, line(al, 6.12, .09)), line(al, 3.55, .08), one);
-      float sh = one * smoothstep(3.7, 3.9, al) * (1. - smoothstep(6.45, 6.5, al)); asp = mix(asp, (asp * 1.5 + vec3(.025, .022, .018)) * (.8 + .4 * n1.g), sh * .85);
+      float sh = one * smoothstep(3.7, 3.9, al) * (1. - smoothstep(6.45, 6.5, al)); asp = mix(asp, (asp * 1.12 + vec3(.02, .018, .014)) * (.85 + .3 * n1.g), sh * .85);
       // 횡단보도(실제 자리): 폭 4.8m, 45cm 흰 띠가 차 가는 방향으로 나란히. 앞에 정지선, 안에서는 차선을 지움
       float dc = vLn.y, cz = 1. - smoothstep(2.35, 2.45, abs(dc)), ez = max(fwidth(lat), 1e-4);
       float near = step(abs(dc), 29.); // 횡단보도가 30m 안에 없으면(30 고정) 횡단보도·정지선을 아예 안 그림
@@ -214,7 +225,7 @@ function buildRoads(group, world) {
       // 횡단보도가 없는 길은 dc가 30으로 고정돼 fwidth(dc)가 0: 두 끝이 같은 smoothstep은 휴대폰 칩에서 1이 나와 길 전체가 흰 정지선이 됐음
       float fd = max(fwidth(dc), 1e-3), stp = step(.35, al) * (1. - smoothstep(6.05, 6.15, al)) * near * (1. - smoothstep(.23 - fd, .23 + fd, abs(dc + sign(lat) * 4.9)));
       float keep = 1. - (1. - smoothstep(4.6, 5.2, abs(dc))) * step(abs(dc), 29.);
-      vec3 col = mix(asp, vec3(.78, .46, .04), line(al, .16, .07) * wear * keep);
+      vec3 col = mix(asp, vec3(.62, .385, .06), mix(line(al, .19, .055), line(al, 0., .075), one) * wear * keep);
       // 로드뷰에서 본 것: 덧씌운 아스팔트 자리, 맨홀, 시내 길가의 노란 주정차 금지선
       { float ps = floor(sD / 23.), h1 = fract(sin(ps * 12.99 + step(0., lat) * 4.1) * 43758.5), h2 = fract(h1 * 91.7), h3 = fract(h2 * 57.3); vec2 c = vec2(mix(1.4, 5., h2), (ps + .2 + .6 * h3) * 23.), q = vec2(al, sD) - c, hw = vec2(.5 + h3 * .9, 1. + h2 * 3.2), e2 = max(vec2(fwidth(al), fwidth(sD)), 1e-4);
         float pt = (1. - smoothstep(-e2.x, e2.x, abs(q.x) - hw.x)) * (1. - smoothstep(-e2.y, e2.y, abs(q.y) - hw.y)) * step(h1, .42), rim = pt * (1. - (1. - smoothstep(-e2.x, e2.x, abs(q.x) - hw.x + .05)) * (1. - smoothstep(-e2.y, e2.y, abs(q.y) - hw.y + .05)));
@@ -222,7 +233,7 @@ function buildRoads(group, world) {
         vec2 mq = vec2(al - mix(1.9, 4.9, step(.5, h3)), sD - (ps + h2) * 23.); float mr = length(mq), me = max(fwidth(mr), 1e-4), mh = (1. - smoothstep(.33 - me, .33 + me, mr)) * step(.6, h1) * (1. - far); vec2 mg = abs(fract(mq / .09) - .5);
         col = mix(col, vec3(.11, .105, .1) * (.7 + .6 * smoothstep(.3, .4, max(mg.x, mg.y))) * (1. - .6 * smoothstep(.26, .28, mr) * smoothstep(.32, .3, mr)), mh); }
       float yl = clamp(vRoad.w, 0., 1.) * step(vRoad.w, 1.5) * (1. - one); // 시가지만
-      col = mix(col, mix(vec3(.72), vec3(.74, .47, .06), step(5.8, al) * smoothstep(.45, .6, yl) * (1. - max(zb, stp))), max(wh * keep, max(zb, stp)) * wear);
+      col = mix(col, mix(vec3(.66), vec3(.62, .39, .07), step(5.8, al) * smoothstep(.45, .6, yl) * (1. - max(zb, stp))), max(wh * keep, max(zb, stp)) * wear);
       float cb = smoothstep(6.48, 6.52, al) * (1. - smoothstep(7.08, 7.12, al));
       vec3 cc = vec3(.4, .39, .37) * (.8 + .4 * n1.r); // 실제 길처럼 회색 콘크리트 연석 (경주용 빨강·흰 연석 없음)
       col = mix(col, cc, cb);
@@ -247,7 +258,7 @@ function buildRoads(group, world) {
     emis: /* glsl */ `{
       float q = (fract(vRoad.y / 40.) - .5) * 40., side = step(.5, fract(vRoad.y / 80.)) * 2. - 1.;
       float L = exp(-(q * q) / 90. - pow(vRoad.x - side * 5., 2.) / 50.);
-      totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .62, .3) * L * 3.8 * smoothstep(.2, 1., uNight) * (1. - gTun);
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .76, .5) * L * 1.9 * smoothstep(.2, 1., uNight) * (1. - gTun);
       float t = (fract(vRoad.y / 12.) - .5) * 12.; totalEmissiveRadiance += gAlb * gTun * vec3(1., .9, .72) * (1.1 + .9 * exp(-t * t / 8.)) * 1.5; }`,
   });
   world.roads.forEach((r, ri) => {

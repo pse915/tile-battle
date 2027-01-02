@@ -85,7 +85,11 @@ export async function buildCoastal(scene, world, onStep) {
   // ---- 굴 양식장 부표 ----
   const bu = [];
   for (const [x, z] of S.buoys || []) { const a = r() * 3.14, c = Math.cos(a), s = Math.sin(a); for (let i = -6; i <= 6; i++) for (let j = -18; j <= 18; j++) { const X = x + c * i * 12 - s * j * 4.5, Z = z + s * i * 12 + c * j * 4.5; if (okSea(X, Z, -10)) bu.push([X, Z]); } }
-  if (bu.length) { const im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.62, 7, 5), mat({ color: '#f1f2ee', roughness: 0.6 }), bu.length), m = new THREE.Matrix4(); bu.forEach(([x, z], i) => im.setMatrixAt(i, m.makeTranslation(x, sea + 0.12, z))); im.frustumCulled = false; scene.add(im); }
+  if (bu.length) { // 작은 부표: 면을 줄이고 900m 구역으로 나눠 안 보이는 구역은 안 그림
+    const g = new THREE.SphereGeometry(0.62, 6, 3), bm = mat({ color: '#f1f2ee', roughness: 0.6 }), m = new THREE.Matrix4(), cells = new Map();
+    for (const q of bu) { const k = Math.floor(q[0] / 900) + ',' + Math.floor(q[1] / 900); (cells.get(k) || cells.set(k, []).get(k)).push(q); }
+    for (const L of cells.values()) { const im = new THREE.InstancedMesh(g, bm, L.length); L.forEach(([x, z], i) => im.setMatrixAt(i, m.makeTranslation(x, sea + 0.12, z))); im.computeBoundingSphere(); im.matrixAutoUpdate = false; scene.add(im); }
+  }
 
   // ---- 큰 배와 거북선 ----
   const ship = (x, z, a, len, col, kind, y = sea - 0.6) => {

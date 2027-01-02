@@ -268,7 +268,7 @@ export function buildSilla(scene, world, K, done) {
     else {
       const hh = 2.6; K.box('stone', w + 0.8, 0.55, d + 0.8); K.box('white', w, hh, d, 0, 0.55); K.box('stone', w + 0.06, 0.7, d + 0.06, 0, 0.55);
       const m = Math.max(2, Math.round(w / 2.6)); for (let i = 0; i <= m; i++) for (const s of [-1, 1]) K.box('wood', 0.22, hh, 0.22, -w / 2 + (w * i) / m, 0.55, (s * d) / 2);
-      for (let i = 0; i < m; i++) if (h.src.shops && r() < 0.85) for (const s of [-1, 1]) { const x = -w / 2 + (w * (i + 0.5)) / m, q = w / m - 0.35, z = s * (d / 2 + 0.05); K.box('dark', q, 2.1, 0.06, x, 0.62, z); K.box('wood', q, 0.1, 0.12, x, 2.66, z); K.box('wood', q, 0.45, 0.12, x, 0.58, z); K.box('wood', 0.08, 2.1, 0.12, x, 0.62, z); } // 가게로 쓰는 한옥: 나무 틀 유리문
+      for (let i = 0; i < m; i++) if ((h.src.shops || (map.id === 'old' && world.roadDist(h.x, h.z) < h.src.r + 16)) && r() < 0.85) for (const s of [-1, 1]) { const x = -w / 2 + (w * (i + 0.5)) / m, q = w / m - 0.35, z = s * (d / 2 + 0.05); K.box('dark', q, 2.1, 0.06, x, 0.62, z); K.box('wood', q, 0.1, 0.12, x, 2.66, z); K.box('wood', q, 0.45, 0.12, x, 0.58, z); K.box('wood', 0.08, 2.1, 0.12, x, 0.62, z); } // 가게로 쓰는 한옥: 나무 틀 유리문
       else if (r() < 0.7) for (const s of [-1, 1]) K.box('win', w / m - 0.7, 1.6, 0.08, -w / 2 + (w * (i + 0.5)) / m, 1.05, s * (d / 2 + 0.05), 0, 1.6);
       K.box('wood', w + 0.4, 0.3, d + 0.4, 0, 0.55 + hh); roof(K, w + 2.4, d + 2.4, Math.min(2.6, 1.2 + d * 0.16), 3.45, { n: 6, lift: 0.6, eave: 'wood' }); // 단청은 전각에만
     }
