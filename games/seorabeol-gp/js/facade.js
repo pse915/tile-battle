@@ -144,7 +144,7 @@ export function facade() {
         float nc = max(1., floor(len / ww)), cw = len / nc, cu = vF.x / cw, fl = floor(vF.y / fh), id = hh(s * 17. + floor(cu) * 3.7 + fl * 11.3 + floor(len * 10.)), fv = fract(vF.y / fh);
         float ok = step(fl, floor(H / fh + .05) - .5); bool side = apt && len < 15.;
         vec4 o = apt ? vec4(.3, .95, cw - .3, 2.5) : k < .5 ? vec4(cw * .25, .95, cw * .75, 2.2) : st > 1.5 ? vec4(.03, .12, cw - .03, 3.28) : st > .5 ? vec4(.22, .85, cw - .22, 2.75) : vec4(.3, .9, cw - .3, 2.65); // 창 구멍: 왼쪽·아래·오른쪽·위(m)
-        if (back > .5 && !apt) { o = vec4(cw * .32, 1.1, cw * .68, 2.2); ok *= step(.45, id); } if (side) ok = 0.;
+        if (back > .5 && !apt) { o = vec4(cw * .32, 1.1, cw * .68, 2.2); ok *= step(.4, id); } if (side) ok = 0.;
         vec2 p = vec2(fract(cu) * cw, fv * fh); bool g0 = shop && fl < .5 && back < .5; float dp = st > 1.5 ? .05 : apt ? .12 : .16;
         float sn = max(1., floor(len / 4.4)), sw = len / sn, sid = 0.;
         if (g0) { p = vec2(mod(vF.x, sw), vF.y); sid = floor(vF.x / sw); id = hh(s * 5. + sid * 2.3 + floor(len)); o = vec4(.14, .06, sw - .14, 2.42); ok = 1.; dp = .14; nc = sn; cw = sw; }

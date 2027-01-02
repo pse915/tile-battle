@@ -110,6 +110,18 @@ export async function buildStreet(scene, world, poles = []) {
       const face = (o, hh = H) => b.quad([[A[0] + nx * o, ya - 0.1, A[1] + nz * o], [B[0] + nx * o, yb - 0.1, B[1] + nz * o], [B[0] + nx * o, yb + hh, B[1] + nz * o], [A[0] + nx * o, ya + hh, A[1] + nz * o]], [-nx, 0.15, -nz], W, uv); face(0);
       if (K > 1) { const t = K === 2 ? 0.16 : 0.6, y = K === 2 ? 0 : 0.14, top = K === 2 ? [0.55, 0.54, 0.51] : W; face(t); b.quad([[A[0], ya + H - y, A[1]], [B[0], yb + H - y, B[1]], [B[0] + nx * t, yb + H - y, B[1] + nz * t], [A[0] + nx * t, ya + H - y, A[1] + nz * t]], [0, 1, 0], top, K === 2 ? WH : uvOf(768, 760, 256, 60)); } });
     } flush(); }
+    // 차도와 보도 사이 낮은 산울타리: 시내 군데군데. 횡단보도·정류장·골목 어귀는 비움
+    for (const sg of [-1, 1]) for (let s = 20, end = 0, on = false; s < T - 20; s += 2.4) {
+      if (s > end) { on = !on && r() < 0.6; end = s + (on ? 50 + r() * 90 : 30 + r() * 110); } if (!on || (s % 21) < 2.4) continue;
+      const e = [0, 2.4].map((d) => { const i = p.at(Math.round(rd.from + (s + d) / p.ds)), f = (L) => [p.x[i] + p.nx[i] * sg * L, p.z[i] + p.nz[i] * sg * L]; return p.kind?.[i] ? null : [f(7.35), f(7.95)]; }); if (!e[0] || !e[1]) continue;
+      const [[A, C], [B, D]] = e, mx = (A[0] + D[0]) / 2, mz = (A[1] + D[1]) / 2;
+      if (town(mx, mz) < 0.5 || wet(mx, mz) || used.some((u) => Math.hypot(u[0] - mx, u[1] - mz) < (u[2] > 3 ? 7 : u[2] < 0.35 ? 1.6 : 0.95)) || (map.cross || []).some((c) => Math.hypot(c.x - mx, c.z - mz) < 13) || [A, B, C, D].some((q) => world.roadDist(...q) < 7.2 || street(...q) < 3.5)) continue;
+      const y = [A, B, C, D].map((q) => gy(...q)), uv = uvOf(768, 716, 256, 144), b = bag(mx, mz).at(0, 0, 0, 0), i = p.at(Math.round(rd.from + s / p.ds)), n = [p.nx[i] * sg, 0.15, p.nz[i] * sg], W = [1, 1, 1], H = 0.52, v = (q, h, k) => [q[0], k + h, q[1]];
+      if (Math.max(...y) - Math.min(...y) > 0.5) continue;
+      b.quad([v(A, -0.1, y[0]), v(B, -0.1, y[1]), v(B, H, y[1]), v(A, H, y[0])], [-n[0], 0.15, -n[2]], W, uv); b.quad([v(D, -0.1, y[3]), v(C, -0.1, y[2]), v(C, H, y[2]), v(D, H, y[3])], n, W, uv);
+      b.quad([v(A, H - 0.06, y[0]), v(B, H - 0.06, y[1]), v(D, H - 0.06, y[3]), v(C, H - 0.06, y[2])], [0, 1, 0], W, uvOf(768, 760, 256, 60));
+      for (const [P, Q, k, l, g] of [[A, C, 0, 2, -1], [B, D, 1, 3, 1]]) b.quad([v(P, -0.1, y[k]), v(Q, -0.1, y[l]), v(Q, H, y[l]), v(P, H, y[k])], [p.tx[i] * g, 0.15, p.tz[i] * g], W, uvOf(768, 716, 64, 144));
+    }
     for (const c of map.cross || []) { const q = world.near(c.x, c.z, tmp); if (q.road !== rd || Math.abs(q.lat) > 16) continue; const i = q.i; for (const sg of [-1, 1]) for (const f of [-1.5, 0, 1.5]) { const x = p.x[i] + p.nx[i] * sg * 7.75 + p.tx[i] * f, z = p.z[i] + p.nz[i] * sg * 7.75 + p.tz[i] * f; if (!p.kind?.[i] && world.roadDist(x, z) > 7.5 && street(x, z) > 1 && clear(x, z, 0.1)) { add('bollard', x, z, 0); put(x, z, 0.3); } } }
   }
   const M = mat({ map: sheet(), vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, alphaTest: 0.3 }, { color: 'diffuseColor.rgb *= .84 + .26 * texture2D(uNoise, vec2(vW.x + vW.z, vW.y) * .4).g;' });
