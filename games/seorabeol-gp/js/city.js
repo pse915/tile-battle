@@ -297,10 +297,10 @@ export function buildPoles(scene, world) {
   const { map } = world, r = rng(23), GAP = 34, OFF = 9.4, spots = [], wires = [];
   if (map.poles === false) return spots;
   const box = (w, h, d, x, y, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-  const geo = mergeAll([new THREE.CylinderGeometry(0.13, 0.2, 10.6, 8).translate(0, 5.3, 0), box(0.11, 0.11, 2.3, 0, 9.7, 0), box(0.1, 0.1, 1.5, 0, 8.7, 0), box(0.16, 0.5, 0.16, 0, 10.5, 0)]);
+  const geo = mergeAll([new THREE.CylinderGeometry(0.13, 0.2, 10.6, 8).translate(0, 5.3, 0), box(0.11, 0.11, 2.3, 0, 9.7, 0), box(0.1, 0.1, 1.5, 0, 8.7, 0), box(0.16, 0.5, 0.16, 0, 10.5, 0), ...[[-1.05, 9.78], [-0.55, 9.78], [0.55, 9.78], [1.05, 9.78], [-0.7, 8.78], [0.7, 8.78]].map(([x, y]) => new THREE.CylinderGeometry(0.05, 0.07, 0.2, 6).translate(0, y + 0.1, x)), box(0.34, 0.42, 0.22, 0, 5.9, 0.22)]); // 애자와 통신함
   const can = new THREE.CylinderGeometry(0.26, 0.26, 0.9, 10).translate(0.36, 7.6, 0);
   // 전선이 걸리는 곳(전봇대 기준): 위 가로대 양 끝과 가운데, 아래 가로대 양 끝, 통신선 두 가닥
-  const HOOK = [[-1.05, 9.78], [1.05, 9.78], [0, 10.72], [-0.7, 8.78], [0.7, 8.78], [0.2, 6.3], [-0.2, 5.9]];
+  const HOOK = [[-1.05, 9.78], [1.05, 9.78], [0, 10.72], [-0.7, 8.78], [0.7, 8.78], [0.2, 6.5], [-0.2, 6.2], [0.28, 5.95], [0.05, 5.7], [-0.3, 5.45]];
   for (const rd of world.roads) {
     const p = rd.path, sg = rd.from % 2 ? -1 : 1; let prev = null;
     for (let s = rd.from * p.ds + 7; s < rd.to * p.ds; s += GAP) {
@@ -315,7 +315,7 @@ export function buildPoles(scene, world) {
   }
   const W = [], hook = (q, h) => [q.x + q.nx * h[0], q.y + h[1], q.z + q.nz * h[0]];
   for (const [a, b] of wires) for (const h of HOOK) {
-    const A = hook(a, h), B = hook(b, h), sag = 0.35 + Math.hypot(A[0] - B[0], A[2] - B[2]) * 0.012;
+    const A = hook(a, h), B = hook(b, h), sag = 0.35 + Math.hypot(A[0] - B[0], A[2] - B[2]) * 0.012 + (h[1] < 7 ? r() * 0.55 : 0); // 통신선은 제각각 처짐
     for (let k = 0; k < 8; k++) for (const t of [k / 8, (k + 1) / 8]) W.push(lerp(A[0], B[0], t), lerp(A[1], B[1], t) - sag * 4 * t * (1 - t), lerp(A[2], B[2], t));
   }
   for (const q of spots) { const L = map.houses.filter((h) => h.lv < 6 && Math.hypot(h.x - q.x, h.z - q.z) < h.r + 16).slice(0, 3); for (const h of L) { let bd = 1e9, c = null; for (const g of h.p) { const d = Math.hypot(g[0] - q.x, g[1] - q.z); if (d < bd) (bd = d), (c = g); } if (bd > 22 || world.roadDist((c[0] + q.x) / 2, (c[1] + q.z) / 2) < 8) continue; const A = [q.x, q.y + 7.2, q.z], B = [c[0], world.heightAt(c[0], c[1]) + Math.min(6.2, h.lv * 3), c[1]]; for (const e of [0, 0.35]) for (let k = 0; k < 5; k++) for (const t of [k / 5, (k + 1) / 5]) W.push(lerp(A[0], B[0], t), lerp(A[1] - e, B[1], t) - (0.5 + e) * 4 * t * (1 - t), lerp(A[2], B[2], t)); } }
@@ -386,12 +386,12 @@ export function buildSigns(scene, world) {
     if (!best) continue;
     const { L, nx, nz } = best, rx = nz, rz = -nx; // 벽을 마주 본 사람의 오른쪽
     let [a, b] = [best.a, best.b]; if ((b[0] - a[0]) * rx + (b[1] - a[1]) * rz < 0) [a, b] = [b, a];
-    const yb = h._front ? h._front.yb : baseY(world, g), fh = h.kind === 1 ? 2.9 : 3.4, at = (t, o) => [a[0] + (b[0] - a[0]) * t + nx * o, a[1] + (b[1] - a[1]) * t + nz * o];
+    const hk = h.kind >= 6, yb = h._front ? h._front.yb : hk ? Math.min(...g.map((p) => world.heightAt(p[0], p[1]))) + 0.1 : baseY(world, g), fh = h.kind === 1 ? 2.9 : 3.4, at = (t, o) => [a[0] + (b[0] - a[0]) * t + nx * o, a[1] + (b[1] - a[1]) * t + nz * o];
     if (h.lv > 1 && h.kind === 2 && L > 5) { // 층마다 든 가게 이름을 쌓은 돌출 간판(양면)
       const T = h.shops.filter((s) => s.c !== 10 && slot.has(s.n + '|' + s.c)).slice(0, 7), q = hashS(h.shops[0].n) % 2 ? 0.04 : 0.96;
       if (T.length > 1) T.forEach((s, j) => { const k = slot.get(s.n + '|' + s.c), y = yb + fh + 0.55 + j * 0.47, A = at(q, 0.2), B = at(q, 1.75), rt = [rx, rz]; if (y + 0.42 > yb + h.lv * fh + 0.4) return; const d = 0.11, A1 = [A[0] + rt[0] * d, A[1] + rt[1] * d], B1 = [B[0] + rt[0] * d, B[1] + rt[1] * d], A2 = [A[0] - rt[0] * d, A[1] - rt[1] * d], B2 = [B[0] - rt[0] * d, B[1] - rt[1] * d]; quad(B1, A1, y, y + 0.42, rt, k, 0.22); quad(A2, B2, y, y + 0.42, [-rt[0], -rt[1]], k, 0); });
     }
-    const pop = h.kind === 1 && h.lv > 3 ? 1.38 : 0.24; // 아파트 상가는 발코니보다 앞으로
+    const pop = hk ? 0.5 : h.kind === 1 && h.lv > 3 ? 1.38 : 0.24; // 한옥은 처마 끝 바로 밑, 아파트 상가는 발코니보다 앞으로
     const floors = new Map(); for (const s of h.shops) { const f = Math.min(s.f, Math.max(1, h.lv)) * (s.c === 10 ? -1 : 1); (floors.get(f) || floors.set(f, []).get(f)).push(s); }
     for (const [f, F] of floors) {
       if (f < 0) { // 건물 이름판: 한 장, 크게, 그 층 윗부분
@@ -400,6 +400,7 @@ export function buildSigns(scene, world) {
         quad(at(0.5 - ww / 2 / L, 0.2), at(0.5 + ww / 2 / L, 0.2), y0, y0 + 1.1, [nx, nz], k); made++; continue;
       }
       const m = Math.min(F.length, Math.max(1, Math.floor(L / (f === 1 ? 2.2 : 2.8)))), span = f === 1 ? L : L * 0.82, w = span / m, t0 = (L - span) / 2 / L;
+      if (hk && f > 1) continue;
       const y0 = f === 1 ? yb + 2.55 : yb + (f - 1) * fh + fh * 0.18, y1 = f === 1 ? yb + 3.4 : y0 + Math.min(0.85, fh * 0.3);
       for (let j = 0; j < m; j++) {
         const k = slot.get(F[j].n + '|' + F[j].c); if (k === undefined) continue;
@@ -409,7 +410,7 @@ export function buildSigns(scene, world) {
     }
   }
   const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); G.computeBoundingSphere();
-  const m = new THREE.Mesh(G, mat({ map: tex, roughness: 0.55 }, { emis: 'totalEmissiveRadiance += diffuseColor.rgb * (.06 + 1.6 * smoothstep(.12, 1., uNight));' }));
+  const m = new THREE.Mesh(G, mat({ map: tex, roughness: 0.55 }, { emis: 'totalEmissiveRadiance += diffuseColor.rgb * (.04 + .62 * smoothstep(.12, 1., uNight));' }));
   m.matrixAutoUpdate = false; m.receiveShadow = true; scene.add(m);
   return made;
 }

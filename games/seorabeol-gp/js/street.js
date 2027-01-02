@@ -80,9 +80,9 @@ export async function buildStreet(scene, world, poles = []) {
         const [d, h] = wall(...at(10.4)), shop = h && d < 4 && h.kind === 2; if (u < 0.3 && !(h && d < 9)) continue; // 시골길은 집 앞에만
         if (s > bus && wall(...at(9.2))[0] > 1.6 && street(...at(9, 4)) > 3 && street(...at(9, -4)) > 3 && clear(x, z, 3.2)) { add('stop', ...at(9), a); put(x, z, 3.4); bus = s + 380 + r() * 260; continue; }
         // 세워 둔 차: 건물 앞 빈터에 세로로, 자리가 좁으면 보도에 나란히
-        if (r() < (shop ? 0.6 : 0.42)) {
+        if (r() < (shop ? 0.75 : 0.62)) {
           const lot = [0, 1, 2].every((k) => { const q = at(12.6 + k * 1.9); return wall(...q)[0] > 1.35 && street(...q) > 1.2 && world.roadDist(...q) > 11.2 + k * 1.5 && !wet(...q) && Math.abs(gy(...q) - gy(x, z)) < 0.35 && Math.abs(world.heightAt(...q) - gy(...q)) < 0.3; }), [cx, cz] = at(lot ? 14.4 : 9.5, 0), q = lot ? 1.25 : 2.5;
-          if (clear(cx, cz, q) && (lot || (r() < 0.6 && [-2.4, 0, 2.4].every((f) => wall(...at(9.5, f))[0] > 1.05 && street(...at(9.5, f)) > 2 && Math.abs(gy(...at(8.6, f)) - gy(...at(10.4, f))) < 0.25)))) { const t = Math.floor(r() * 6), yw = lot ? a + (r() < 0.6 ? Math.PI : 0) + (r() - 0.5) * 0.07 : Math.atan2(p.tx[i], p.tz[i]) + (sg > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.03; cars.push({ x: cx, z: cz, a: yw, t, up: lot ? 0 : 0.14 * Math.min(1, u * 3.2), c: t === 5 ? ['#eceeee', '#eceeee', '#2f5f9a'][Math.floor(r() * 3)] : PAINT[Math.floor(r() * PAINT.length)] }); put(cx, cz, q); }
+          if (clear(cx, cz, q) && (lot || (r() < 0.85 && [-2.4, 0, 2.4].every((f) => wall(...at(9.5, f))[0] > 1.05 && street(...at(9.5, f)) > 2 && Math.abs(gy(...at(8.6, f)) - gy(...at(10.4, f))) < 0.25)))) { const t = Math.floor(r() * 6), yw = lot ? a + (r() < 0.6 ? Math.PI : 0) + (r() - 0.5) * 0.07 : Math.atan2(p.tx[i], p.tz[i]) + (sg > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.03; cars.push({ x: cx, z: cz, a: yw, t, up: lot ? 0 : 0.14 * Math.min(1, u * 3.2), c: t === 5 ? ['#eceeee', '#eceeee', '#2f5f9a'][Math.floor(r() * 3)] : PAINT[Math.floor(r() * PAINT.length)] }); put(cx, cz, q); }
         }
         if (r() < (shop ? 0.9 : 0.5)) { const L = shop ? SHOPF : PLAIN, n = L[Math.floor(r() * L.length)], l = n === 'cabinet' || n === 'hydrant' || n === 'cone' || n === 'bin' ? 8 : Math.max(8.1, Math.min(12, 10.4 + d - 0.6)), [X, Z] = at(l); if (wall(X, Z)[0] > 0.25 && street(X, Z) > 1.5 && world.roadDist(X, Z) > 7.7 && clear(X, Z, 0.7)) { add(n, X, Z, a + (n === 'scooter' ? 1.2 + r() * 0.5 : (r() - 0.5) * 0.25)); put(X, Z, 0.7); } }
       }
@@ -94,7 +94,8 @@ export async function buildStreet(scene, world, poles = []) {
       const e = [0, 2.4].map((d) => { const i = p.at(Math.round(rd.from + (s + d) / p.ds)), L = 11.7; return p.kind?.[i] ? null : [p.x[i] + p.nx[i] * sg * L, p.z[i] + p.nz[i] * sg * L]; }); if (!e[0] || !e[1]) continue;
       const [A, B] = e, mx = (A[0] + B[0]) / 2, mz = (A[1] + B[1]) / 2, [d, h] = wall(mx, mz); if (town(mx, mz) < 0.12 && d > 25) continue;
       if (d < 0.7 || (h?.kind === 2 && d < 9) || [A, B].some((q) => street(...q) < 2.6 || world.roadDist(...q) < 11 || wet(...q)) || !clear(mx, mz, 1.1)) continue;
-      const ya = gy(...A), yb = gy(...B); if (Math.abs(ya - yb) > 0.7 || (map.shore && map.shore(mx, mz) < 8)) continue; lk = s; run.push(() => { const H = [1.55, 1.15, 1.35, 1.1][K], uv = uvOf(K * 256, 700, 256, 160), b = bag(mx, mz).at(0, 0, 0, 0), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = (-(B[1] - A[1]) / l) * sg, nz = ((B[0] - A[0]) / l) * sg, W = [1, 1, 1];
+      const ya = gy(...A), yb = gy(...B); if (Math.abs(ya - yb) > 0.7 || (map.shore && map.shore(mx, mz) < 8) || map.hanok?.some((h) => Math.hypot(h.x - mx, h.z - mz) < h.src.r + 5)) continue; // 한옥 거리에는 철망이 없음
+       lk = s; run.push(() => { const H = [1.55, 1.15, 1.35, 1.1][K], uv = uvOf(K * 256, 700, 256, 160), b = bag(mx, mz).at(0, 0, 0, 0), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = (-(B[1] - A[1]) / l) * sg, nz = ((B[0] - A[0]) / l) * sg, W = [1, 1, 1];
       const face = (o, hh = H) => b.quad([[A[0] + nx * o, ya - 0.1, A[1] + nz * o], [B[0] + nx * o, yb - 0.1, B[1] + nz * o], [B[0] + nx * o, yb + hh, B[1] + nz * o], [A[0] + nx * o, ya + hh, A[1] + nz * o]], [-nx, 0.15, -nz], W, uv); face(0);
       if (K > 1) { const t = K === 2 ? 0.16 : 0.6, y = K === 2 ? 0 : 0.14, top = K === 2 ? [0.55, 0.54, 0.51] : W; face(t); b.quad([[A[0], ya + H - y, A[1]], [B[0], yb + H - y, B[1]], [B[0] + nx * t, yb + H - y, B[1] + nz * t], [A[0] + nx * t, ya + H - y, A[1] + nz * t]], [0, 1, 0], top, K === 2 ? WH : uvOf(768, 760, 256, 60)); } });
     } flush(); }
@@ -118,7 +119,7 @@ async function parked(scene, world, cars, gy) {
   const M = mat({ roughness: 0.35, metalness: 0.15 }, {
     vh: 'attribute vec4 _col; varying vec4 vC; varying vec3 vP;', v: 'vC = vec4(_col.rgb * _col.rgb, _col.a); vP = vec3(1.);\n#ifdef USE_INSTANCING_COLOR\n vP = instanceColor;\n#endif',
     fh: 'varying vec4 vC; varying vec3 vP;', color: 'diffuseColor.rgb = mix(vC.rgb, vP, smoothstep(.6, .9, vC.a)) * (.9 + .16 * texture2D(uNoise, vW.xz * .3 + vW.y).g);',
-    rough: 'roughnessFactor = vC.a > .75 ? .28 : vC.a > .3 ? .07 : .75;', metal: 'metalnessFactor = vC.a > .75 ? .3 : 0.;',
+    rough: 'roughnessFactor = vC.a > .75 ? .36 : vC.a > .3 ? .2 : .8;', metal: 'metalnessFactor = vC.a > .75 ? .3 : 0.;',
   });
   const o = new THREE.Object3D(), A = new THREE.Matrix4(), C = new THREE.Color();
   PARK.forEach((m, t) => {
