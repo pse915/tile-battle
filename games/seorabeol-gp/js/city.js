@@ -54,8 +54,22 @@ export function buildCity(scene, world) {
       if (fr && !fr.some(Boolean)) { let bi = 0, bd = 1e9; for (let i = 0; i < g.length; i++) { const b = g[(i + 1) % g.length], q = world.roadDist((g[i][0] + b[0]) / 2, (g[i][1] + b[1]) / 2); if (q < bd) (bd = q), (bi = i); } fr[bi] = true; }
       block(g, lo - 1.5, y1, yb, d, fr);
       const e = (i) => Math.hypot(g[(i + 1) % g.length][0] - g[i][0], g[(i + 1) % g.length][1] - g[i][1]);
-      h._hip = false;
-      if (g.length === 4 && k === 0 && lv < 3 && r() < (island ? 0.95 : 0.55) && Math.abs(e(0) - e(2)) < 1 && Math.abs(e(1) - e(3)) < 1) { // 우진각 지붕
+      h._hip = h._giwa = false;
+      if (h.opt?.tile && k === 2 && lv < 4) { // 기와 얹은 가게: 평면에 꼭 맞는 네모를 찾아 팔작 비슷한 기운 지붕을 올림
+        let bb = null; for (let i = 0; i < g.length; i++) { const b = g[(i + 1) % g.length], l = e(i); if (l < 2) continue; const c = (b[0] - g[i][0]) / l, s = (b[1] - g[i][1]) / l; let u0 = 1e9, u1 = -1e9, w0 = 1e9, w1 = -1e9; for (const p of g) { const u = p[0] * c + p[1] * s, w = -p[0] * s + p[1] * c; u0 = Math.min(u0, u); u1 = Math.max(u1, u); w0 = Math.min(w0, w); w1 = Math.max(w1, w); } const A = (u1 - u0) * (w1 - w0); if (!bb || A < bb.A) bb = { A, c, s, u0, u1, w0, w1 }; }
+        if (bb && ar / bb.A > 0.66) {
+          h._hip = h._giwa = true; let { c, s, u0, u1, w0, w1 } = bb; if (u1 - u0 < w1 - w0) { [c, s, u0, u1, w0, w1] = [-s, c, w0, w1, -u1, -u0]; }
+          const ov = 0.75, L0 = u1 - u0 + ov * 2, W0 = w1 - w0 + ov * 2, rise = Math.min(3.6, W0 * 0.27), ye = y1 + 0.02, yr = ye + rise, hp = Math.min(W0 * 0.3, L0 * 0.3), wm = (w0 + w1) / 2, V = (u, w, y) => [u * c - w * s, y, u * s + w * c], sl = Math.hypot(W0 / 2, rise);
+          const o = [V(u0 - ov, w0 - ov, ye), V(u0 - ov, w1 + ov, ye), V(u1 + ov, w1 + ov, ye), V(u1 + ov, w0 - ov, ye)], R0 = V(u0 - ov + hp, wm, yr), R1 = V(u1 + ov - hp, wm, yr); cur = [...h.opt.tile, 8];
+          const up = (a, b, q, ua, ub, uc) => { const ny = (b[2] - a[2]) * (q[0] - a[0]) - (b[0] - a[0]) * (q[2] - a[2]); if (ny > 0) tri(a, b, q, ua, ub, uc, d); else tri(a, q, b, ua, uc, ub, d); };
+          for (const [A, B2] of [[o[0], o[3]], [o[1], o[2]]]) { up(A, B2, R1, [0, 0], [L0, 0], [L0 - hp, sl]); up(A, R1, R0, [0, 0], [L0 - hp, sl], [hp, sl]); }
+          up(o[0], o[1], R0, [0, 0], [W0, 0], [W0 / 2, sl]); up(o[3], o[2], R1, [0, 0], [W0, 0], [W0 / 2, sl]); cur = h.look || [0, 0, 0, -1];
+          const tc = h.opt.tile.map((v) => v * 0.8), dd = [0.42, 0.34, 0.26], eb = (A, B2, col, hh, th) => { const l = Math.hypot(B2[0] - A[0], B2[2] - A[2]), t = [(B2[0] - A[0]) / l, (B2[2] - A[2]) / l]; dbox(A[0], A[2], t, [t[1], -t[0]], 0, l, A[1] - 0.05, A[1] + hh, -th, th, col); };
+          eb(R0, R1, tc, 0.42, 0.16); for (let i = 0; i < 4; i++) eb(o[i], o[(i + 1) % 4], tc, 0.13, 0.07); // 용마루와 처마 끝
+          const S = o.map((p) => [p[0], ye - 0.06, p[2]]), nd = (S[1][2] - S[0][2]) * (S[2][0] - S[0][0]) - (S[1][0] - S[0][0]) * (S[2][2] - S[0][2]); if (nd < 0) dq(S[0], S[1], S[2], S[3], dd); else dq(S[3], S[2], S[1], S[0], dd); // 처마 밑 나무
+        }
+      }
+      if (h._giwa); else if (g.length === 4 && k === 0 && lv < 3 && r() < (island ? 0.95 : 0.55) && Math.abs(e(0) - e(2)) < 1 && Math.abs(e(1) - e(3)) < 1) { // 우진각 지붕
         h._hip = true; const q = e(0) >= e(1) ? g : [g[1], g[2], g[3], g[0]], cx = h.x, cz = h.z, o = q.map((p) => { const l = Math.hypot(p[0] - cx, p[1] - cz); return [cx + ((p[0] - cx) * (l + 0.7)) / l, y1 - 0.1, cz + ((p[1] - cz) * (l + 0.7)) / l]; });
         const L0 = Math.max(e(0), e(1)), W0 = Math.min(e(0), e(1)), t = Math.min(0.46, W0 / L0 / 2), mid = (a, b) => [(a[0] + b[0]) / 2, 0, (a[2] + b[2]) / 2], m1 = mid(o[1], o[2]), m0 = mid(o[3], o[0]), yr = y1 + W0 * 0.26, R0 = [lerp(m0[0], m1[0], t), yr, lerp(m0[2], m1[2], t)], R1 = [lerp(m1[0], m0[0], t), yr, lerp(m1[2], m0[2], t)], sl = W0 * 0.56;
         tri(o[0], o[1], R1, [0, 0], [L0, 0], [L0, sl], d); tri(o[0], R1, R0, [0, 0], [L0, sl], [0, sl], d); tri(o[2], o[3], R0, [0, 0], [L0, 0], [L0, sl], d); tri(o[2], R0, R1, [0, 0], [L0, sl], [0, sl], d); tri(o[1], o[2], R1, [0, 0], [W0, 0], [W0 / 2, sl], d); tri(o[3], o[0], R0, [0, 0], [W0, 0], [W0 / 2, sl], d);
@@ -76,10 +90,10 @@ export function buildCity(scene, world) {
           const a = g[i], b = g[(i + 1) % g.length], l = e(i); if (l < 2.5) continue;
           const t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; let o = [t[1], -t[0]]; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2; if ((mx - cx) * o[0] + (mz - cz) * o[1] < 0) o = [-o[0], -o[1]];
           const rd = world.roadDist(mx, mz), front = rd < 22 && world.roadDist(mx + o[0] * 3, mz + o[1] * 3) < rd;
-          if (!(g.length === 4 && k === 0 && lv < 3 && h._hip)) { const tl = k === 0 && lv < 2 && (island || sd > 0.45) && !h.seen; if (tl) { const c = TILE[Math.floor(sd * 91) % (island ? 5 : 3)]; dbox(a[0], a[1], t, o, -0.5, l + 0.5, y1 + 0.5, y1 + 0.62, -0.7, 0.65, c, y1 - 0.12); dbox(a[0], a[1], t, o, -0.1, l + 0.1, y1 - 0.45, y1 + 0.45, -0.1, 0.03, pc); if (rd < 26) for (let u = -0.4; u < l + 0.4; u += 0.5) dbox(a[0], a[1], t, o, u, u + 0.17, y1 + 0.62, y1 + 0.68, -0.7, 0.67, c, y1); } // 기와를 얹은 처마
+          if (!h._hip) { const tl = k === 0 && lv < 2 && (island || sd > 0.45) && !h.seen; if (tl) { const c = TILE[Math.floor(sd * 91) % (island ? 5 : 3)]; dbox(a[0], a[1], t, o, -0.5, l + 0.5, y1 + 0.5, y1 + 0.62, -0.7, 0.65, c, y1 - 0.12); dbox(a[0], a[1], t, o, -0.1, l + 0.1, y1 - 0.45, y1 + 0.45, -0.1, 0.03, pc); if (rd < 26) for (let u = -0.4; u < l + 0.4; u += 0.5) dbox(a[0], a[1], t, o, u, u + 0.17, y1 + 0.62, y1 + 0.68, -0.7, 0.67, c, y1); } // 기와를 얹은 처마
             else { const top = y1 + (k === 1 ? 1.1 : 0.72); dbox(a[0], a[1], t, o, -0.02, l + 0.02, y1 - 0.5, top, -0.12, 0.03, pc); dbox(a[0], a[1], t, o, -0.1, l + 0.1, top, top + 0.1, -0.2, 0.12, wb.map((v) => v * 0.8 + 0.08)); } } // 옥상 난간벽과 덮개돌
           if (rd < 24) dbox(a[0], a[1], t, o, -0.06, l + 0.06, yb - 1.2, yb + (k === 2 ? 0.05 : 0.3), 0, 0.07, [0.34, 0.33, 0.31]); // 바닥 걸레받이
-          if (k === 2 && lv > 1 && rd < 19) { const c = [0.62, 0.64, 0.65]; for (const y of [0.55, 1]) dbox(a[0], a[1], t, o, 0.1, l - 0.1, y1 + 0.85 + y - 0.02, y1 + 0.85 + y + 0.02, -0.06, -0.02, c); for (let u = 0.1; u < l; u += 3.2) dbox(a[0], a[1], t, o, u, u + 0.04, y1 + 0.8, y1 + 1.87, -0.06, -0.02, c); // 옥상 쇠난간
+          if (k === 2 && lv > 1 && rd < 19 && !h._hip) { const c = [0.62, 0.64, 0.65]; for (const y of [0.55, 1]) dbox(a[0], a[1], t, o, 0.1, l - 0.1, y1 + 0.85 + y - 0.02, y1 + 0.85 + y + 0.02, -0.06, -0.02, c); for (let u = 0.1; u < l; u += 3.2) dbox(a[0], a[1], t, o, u, u + 0.04, y1 + 0.8, y1 + 1.87, -0.06, -0.02, c); // 옥상 쇠난간
             if (l > 6) for (let q = 0; q < 2 + Math.floor(sd * 3); q++) { const u = 1 + ((sd * 31 + q * 0.37 + i * 0.21) % 1) * (l - 3); dbox(a[0], a[1], t, o, u, u + 0.95, y1 - 0.4, y1 + 0.75 + (q % 2) * 0.5, -1.5, -0.9, [0.8, 0.8, 0.78]); } } // 옥상 실외기
           if (k === 1 && lv >= 4) { // 한국 아파트: 층마다 튀어나온 발코니 슬래브와 유리 난간, 세대 칸막이, 옆면 계단실
             const lmax = Math.max(...g.map((_, j) => e(j)));
@@ -112,7 +126,7 @@ export function buildCity(scene, world) {
             dbox(a[0], a[1], t, o, -0.1, l + 0.1, yb + 3.36, yb + 3.48, 0, 0.3, wc); // 간판 위 처마
             const op = h.opt || (sd < 0.16 && lv > 2 ? { fr: wb.map((v) => v * 0.92) } : sd > 0.42 && sd < 0.58 && lv > 2 ? { fin: wb.map((v) => v * 0.8) } : sd > 0.86 ? { top: [[0.1, 0.25, 0.45], [0.45, 0.07, 0.06], [0.12, 0.3, 0.2], [0.2, 0.21, 0.22]][Math.floor(sd * 97) % 4] } : {});
             if (op.top) dbox(a[0], a[1], t, o, -0.1, l + 0.1, y1 - 0.75, y1 + 0.95, 0.1, 0.34, op.top); // 꼭대기 색 띠
-            if (op.tile) { const c = op.tile; dbox(a[0], a[1], t, o, -0.35, l + 0.35, y1 + 0.95, y1 + 1.15, -0.5, 0.95, c, y1 + 0.3); for (let u = -0.3; u < l + 0.3; u += 0.42) dbox(a[0], a[1], t, o, u, u + 0.16, y1 + 1.15, y1 + 1.24, -0.5, 0.98, c.map((v) => v * 1.6), y1 + 0.5); dbox(a[0], a[1], t, o, -0.4, l + 0.4, y1 + 1.1, y1 + 1.42, -0.62, -0.38, c); } // 기와 처마와 용마루
+            if (op.tile && !h._giwa) { const c = op.tile; dbox(a[0], a[1], t, o, -0.35, l + 0.35, y1 + 0.95, y1 + 1.15, -0.5, 0.95, c, y1 + 0.3); for (let u = -0.3; u < l + 0.3; u += 0.42) dbox(a[0], a[1], t, o, u, u + 0.16, y1 + 1.15, y1 + 1.24, -0.5, 0.98, c.map((v) => v * 1.6), y1 + 0.5); dbox(a[0], a[1], t, o, -0.4, l + 0.4, y1 + 1.1, y1 + 1.42, -0.62, -0.38, c); } // 기와 처마와 용마루
             if (op.slat) { for (let u = 0; u < l; u += 0.9) { dbox(a[0], a[1], t, o, u, u + 0.09, y1 + 0.85, y1 + 2.1, 0.02, 0.1, op.slat); dbox(a[0], a[1], t, o, u, u + 0.6, y1 + 1.2 + (Math.round(u / 0.9) % 2) * 0.45, y1 + 1.29 + (Math.round(u / 0.9) % 2) * 0.45, 0.02, 0.1, op.slat); } dbox(a[0], a[1], t, o, 0, l, y1 + 2.05, y1 + 2.14, 0.02, 0.1, op.slat); } // 전통 격자 난간
             if (op.fr && lv > 1) { const nc = Math.max(1, Math.round(l / 4)), cw = l / nc; for (let q = 0; q <= nc; q++) dbox(a[0], a[1], t, o, Math.max(0, q * cw - 0.22), Math.min(l, q * cw + 0.22), yb + 3.5, y1, 0, 0.55, op.fr); for (let f = 1; f <= lv; f++) dbox(a[0], a[1], t, o, 0, l, yb + f * fh - 0.3, yb + f * fh + 0.12, 0, 0.6, op.fr); } // 창을 두른 틀
             if (op.fin && lv > 1) for (const u of [0, l - 0.5]) dbox(a[0], a[1], t, o, u, u + 0.5, yb + 3.5, y1 + 1.4, 0, 0.7, op.fin); // 양옆 세로 날개벽

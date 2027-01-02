@@ -135,7 +135,8 @@ export function facade() {
         col *= (.7 + .5 * n) * dot(ph2(vW.xz / 4., 6), vec3(.33));
       } else if (vTop > .15) { // 기운 지붕
         col = s2 < .35 ? vec3(.44, .1, .045) : s2 < .5 ? vec3(.5, .19, .07) : s2 < .66 ? vec3(.06, .16, .34) : s2 < .8 ? vec3(.13, .14, .16) : vec3(.12, .28, .18);
-        col *= .75 + .4 * n; col *= mix(.8 + .2 * step(.2, fract(vF.y / .42)), .96, far);
+        if (own && mt > 7.5) col = vL.rgb;
+        vec2 gf = abs(fwidth(vF)); col *= .75 + .4 * n; col *= mix(.72 + .28 * smoothstep(.0, .3, fract(vF.y / .36)), .9, smoothstep(.1, .36, gf.y)) * mix(.62 + .62 * pow(abs(sin(vF.x * 10.47)), .7), 1.04, smoothstep(.06, .24, gf.x)); // 기왓골과 기와 줄
       } else if (k < 3.5 && len > 2.4 && vF.y > 0.) {
         bool apt = k > .5 && k < 1.5, shop = k > 1.5 && k < 2.5; float fh = apt || k < .5 ? 2.9 : 3.4;
         // 창 모양: 0 창 하나씩, 1 넓은 창, 2 벽 전체 유리
@@ -178,7 +179,7 @@ export function facade() {
         } else if (g0 && vF.y < 3.4) { col = mix(wall * pw * .8, vec3(.16, .165, .17), step(2.42, vF.y)) * (.75 + .3 * n); } // 가게 사이 기둥, 간판 틀
         col *= mix(.86 + .14 * smoothstep(0., .5, fv * fh), .97, far);
       } else if (k > 3.5) { col *= mix(.8 + .2 * smoothstep(.2, .5, abs(fract(vF.x / .9) - .5)), .93, far); col *= 1. - .25 * step(H - .35, vF.y); }
-      if (vTop > .15 && uAerOn > .5) { vec3 ac = texture2D(uAer, (vW.xz - uAB.xy) / uAB.zw).rgb * 1.12; col = mix(col, ac * (.88 + .24 * n), vTop > .975 ? .85 : .25); } // 항공사진 지붕 색
+      if (vTop > .15 && uAerOn > .5 && mt < 7.5) { vec3 ac = texture2D(uAer, (vW.xz - uAB.xy) / uAB.zw).rgb * 1.12; col = mix(col, ac * (.88 + .24 * n), vTop > .975 ? .85 : .25); } // 항공사진 지붕 색
       if (vTop < .15) col = mix(col, col * vec3(.62, .58, .52), smoothstep(.9, .0, vF.y + n * .5) * .7); // 땅에서 튄 흙때
       col *= .7 + .3 * smoothstep(-.3, 1.6, vF.y); diffuseColor.rgb = col;`,
     rough: 'roughnessFactor = mix(roughnessFactor, .16, gGl);',
